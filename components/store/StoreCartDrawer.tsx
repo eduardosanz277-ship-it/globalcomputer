@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreCartCompatibles } from "@/components/store/StoreCartCompatibles";
 import { StoreCartLineItems } from "@/components/store/StoreCartLineItems";
 import { CartProductsLoadError } from "@/components/store/CartProductsLoadError";
 import { ManualQuoteShippingAddressForm } from "@/components/store/ManualQuoteShippingAddressForm";
@@ -198,6 +199,12 @@ export function StoreCartDrawer({
             runCartMutation={runCartMutation}
             tier={tier}
             dense
+            onProductNavigate={handleClose}
+          />
+          <StoreCartCompatibles
+            items={items}
+            tier={tier}
+            enabled={drawerActive}
             onProductNavigate={handleClose}
           />
         </div>

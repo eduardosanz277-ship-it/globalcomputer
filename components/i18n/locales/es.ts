@@ -466,6 +466,10 @@ export const es = {
       drawerTitle: "Tu carrito de compras",
       drawerDescription: "Revisa los artículos añadidos antes de continuar.",
       drawerContentAria: "Lista de productos en el carrito",
+      compatiblesTitle: "Completa tu compra",
+      compatiblesSubtitle:
+        "Compatibles con lo que llevas, según el fabricante.",
+      compatiblesAdd: "Añadir",
       emptyTitle: "Tu carrito está vacío",
       emptyDescription:
         "Añade productos desde el catálogo para verlos aquí.",

@@ -2,6 +2,7 @@
 
 import { useI18n } from "@/components/i18n/I18nProvider";
 import { CartProductsLoadError } from "@/components/store/CartProductsLoadError";
+import { StoreCartCompatibles } from "@/components/store/StoreCartCompatibles";
 import { StoreCartLineItems } from "@/components/store/StoreCartLineItems";
 import { StoreCartOrderSummary } from "@/components/store/StoreCartOrderSummary";
 import { ManualQuoteShippingAddressSlideOver } from "@/components/store/ManualQuoteShippingAddressSlideOver";
@@ -84,6 +85,7 @@ export function StoreCartView({ tier }: { tier: StorefrontPriceTier }) {
           runCartMutation={runCartMutation}
           tier={tier}
         />
+        <StoreCartCompatibles items={items} tier={tier} />
         <div
           className="h-px bg-border lg:hidden"
           role="separator"
