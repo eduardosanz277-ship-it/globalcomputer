@@ -80,6 +80,10 @@ async function ghlFetch(
         Version: GHL_API_VERSION,
         "Content-Type": "application/json",
         Accept: "application/json",
+        // Cloudflare (delante de la API de GHL) bloquea por firma ciertos
+        // User-Agent por defecto (error 1010); se envía uno descriptivo.
+        "User-Agent":
+          "GlobalComputersUsa-Web/1.0 (+https://www.globalcomputersusa.com)",
       },
     });
   } finally {
