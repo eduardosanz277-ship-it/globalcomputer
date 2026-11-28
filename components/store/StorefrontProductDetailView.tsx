@@ -35,6 +35,8 @@ import {
 import { StoreQuantityStepper } from "@/components/store/StoreQuantityStepper";
 import { ProductTrustBar } from "@/components/store/ProductTrustBar";
 import { ProductStickyBuyBar } from "@/components/store/ProductStickyBuyBar";
+import { StorefrontColorSelector } from "@/components/store/StorefrontColorSelector";
+import type { ProductColorVariantInfo } from "@/lib/product-color-variants";
 import {
   PRODUCT_REVIEW_FORM_ID,
   ProductReviewForm,
@@ -81,6 +83,7 @@ type Props = {
   initialProductReviews: ProductReviewDetailListItem[];
   similarProducts: StorefrontProduct[];
   accessoryProducts: StorefrontProduct[];
+  colorVariants?: ProductColorVariantInfo | null;
 };
 
 type ProductDescriptionCollapsibleProps = {
@@ -704,6 +707,7 @@ export function StorefrontProductDetailView({
   initialProductReviews,
   similarProducts,
   accessoryProducts,
+  colorVariants,
 }: Props) {
   const { t, locale } = useI18n();
   const router = useRouter();
@@ -1126,6 +1130,10 @@ export function StorefrontProductDetailView({
                   : t("storefront.productDetail.priceTierClient"),
               )}
             </p>
+
+            {colorVariants ? (
+              <StorefrontColorSelector info={colorVariants} />
+            ) : null}
 
             <div
               className={cn(

@@ -533,6 +533,7 @@ export const es = {
       trustSupport: "Soporte experto",
       googleRatingLabel: "{rating} en Google · {count} reseñas de clientes",
       priceByProfile: "Precio según tu perfil ({tier}). Incluye descuento aplicable si corresponde.",
+      colorLabel: "Color",
       priceTierBusiness: "empresa",
       priceTierClient: "cliente / invitado",
       back: "Volver",

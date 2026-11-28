@@ -1,0 +1,113 @@
+/**
+ * Variantes de color entre productos (mismo modelo, distinto color).
+ * Archivo GENERADO desde el catálogo (Supabase) por el script
+ * `generar_variantes_color.py` de la producción del catálogo.
+ * No editar a mano: regenerar tras crear pares de colores nuevos.
+ */
+
+export type ProductColorSibling = {
+  slug: string;
+  colorEs: string;
+  colorEn: string;
+};
+
+export type ProductColorVariantInfo = {
+  ownColorEs: string;
+  ownColorEn: string;
+  siblings: ProductColorSibling[];
+};
+
+export const PRODUCT_COLOR_VARIANTS: Record<string, ProductColorVariantInfo> = {
+  "ajax-brandplate-for-streetsiren-doubledeck-black-asp": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-brandplate-for-streetsiren-doubledeck-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-brandplate-for-streetsiren-doubledeck-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-brandplate-for-streetsiren-doubledeck-black-asp", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-bulletcam-5-mp-2-8-mm-asp-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-bulletcam-5-mp-2-8-mm-negra", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-bulletcam-5-mp-2-8-mm-negra": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-bulletcam-5-mp-2-8-mm-asp-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-button-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-button-9na-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-button-9na-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-button-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-combiprotect-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-combiprotect-9na-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-combiprotect-9na-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-combiprotect-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-doorprotect-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-doorprotect-9na-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-doorprotect-9na-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-doorprotect-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-doorprotect-plus-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-doorprotect-plus-9na-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-doorprotect-plus-9na-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-doorprotect-plus-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-fireprotect-2-rb-co-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "fireprotect-2-rb-co-jeweller", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-fireprotect-2-rb-heat-co-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-fireprotect-2-rb-heat-co-9na-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-fireprotect-2-rb-heat-co-9na-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-fireprotect-2-rb-heat-co-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-fireprotect-2-rb-heat-smoke-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-fireprotect-2-rb-heat-smoke-9na-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-fireprotect-2-rb-heat-smoke-9na-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-fireprotect-2-rb-heat-smoke-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-fireprotect-2-rb-heat-smoke-co-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-fireprotect-2-rb-heat-smoke-co-9na-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-fireprotect-2-rb-heat-smoke-co-9na-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-fireprotect-2-rb-heat-smoke-co-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-glassprotect-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-glassprotect-9na-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-glassprotect-9na-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-glassprotect-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-holder-for-button-doublebutton-asp-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-holder-for-button-doublebutton-asp-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-holder-for-button-doublebutton-asp-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-holder-for-button-doublebutton-asp-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-homesiren-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-homesiren-9na-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-homesiren-9na-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-homesiren-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-hub-2-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-hub2-ethernet-control-panel-for-100-devices-50-users-9-partitions-16h-battery-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-hub-2-plus-9na-aux-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-hub-2-plus-9na-aux-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-hub-2-plus-9na-aux-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-hub-2-plus-9na-aux-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-hub-4g-9na-ula-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-hub-4g-9na-ula-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-hub-4g-9na-ula-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-hub-4g-9na-ula-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-hub2-ethernet-control-panel-for-100-devices-50-users-9-partitions-16h-battery-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-hub-2-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-keypad-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-keypad-9na-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-keypad-9na-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-keypad-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-keypad-combi-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-keypad-combi-9na-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-keypad-combi-9na-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-keypad-combi-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-keypad-plus-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-keypad-plus-9na-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-keypad-plus-9na-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-keypad-plus-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-keypad-touchscreen-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-keypad-touchscreen-9na-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-keypad-touchscreen-9na-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-keypad-touchscreen-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-leaksprotect-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-leaksprotect-9na-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-leaksprotect-9na-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-leaksprotect-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-lifequality-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-lifequality-9na-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-lifequality-9na-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-lifequality-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-manual-call-point-green-9na": {"ownColorEs": "Verde", "ownColorEn": "Green", "siblings": [{"slug": "manualcallpoint-white-jeweller", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-motioncam-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-motioncam-9na-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-motioncam-9na-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-motioncam-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-motioncam-phod-jeweller-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-wh3-motioncam-phod-jeweller-wireless-motion-detector-with-photo-verification-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-motionprotect-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-motionprotect-9na-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-motionprotect-9na-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-motionprotect-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-multitransmitter-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-multitransmitter-9na-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-multitransmitter-9na-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-multitransmitter-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-pass-asp-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-pass-asp-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-pass-asp-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-pass-asp-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-socket-type-b-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-socket-type-b-9na-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-socket-type-b-9na-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-socket-type-b-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-spacecontrol-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-spacecontrol-9na-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-spacecontrol-9na-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-spacecontrol-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-streetsiren-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-streetsiren-9na-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-streetsiren-9na-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-streetsiren-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-streetsiren-doubledeck-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-streetsiren-doubledeck-9na-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-streetsiren-doubledeck-9na-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-streetsiren-doubledeck-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-tag-asp-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-tag-asp-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-tag-asp-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-tag-asp-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-turretcam-8-mp-2-8-mm-asp-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-turretcam-8-mp-2-8-mm-asp-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-turretcam-8-mp-2-8-mm-asp-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-turretcam-8-mp-2-8-mm-asp-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-waterstop-1-2-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-waterstop-1-2-9na-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-waterstop-1-2-9na-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-waterstop-1-2-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-waterstop-1-9na-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "ajax-waterstop-1-9na-white", "colorEs": "Blanco", "colorEn": "White"}]},
+  "ajax-waterstop-1-9na-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-waterstop-1-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "ajax-wh3-motioncam-phod-jeweller-wireless-motion-detector-with-photo-verification-white": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-motioncam-phod-jeweller-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "fireprotect-2-rb-co-jeweller": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-fireprotect-2-rb-co-9na-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "manualcallpoint-white-jeweller": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "ajax-manual-call-point-green-9na", "colorEs": "Verde", "colorEn": "Green"}]},
+  "uniview-4-channel-surveillance-kit-with-4-x-4mp-dual-light-turret-cameras-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "uniview-dual-light-4-channel-surveillance-kit-4mp-turret-domes-4k-4-channel-nvr-and-1tb-hdd", "colorEs": "Blanco", "colorEn": "White"}]},
+  "uniview-4k-hd-colorhunter-omniview-series-light-and-audible-warning-fixed-turret-network-camera": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "uniview-8mp-omniview-180-colorhunter-smart-dual-light-turret-network-camera-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "uniview-4mp-colorhunter-smart-dual-light-turret-ip-camera-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "uniview-4mp-hd-colorhunter-fixed-eyeball-network-camera", "colorEs": "Blanco", "colorEn": "White"}]},
+  "uniview-4mp-colorhunter-with-wise-isp-fixed-eyeball-network-camera": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "uniview-4mp-owlview-colorhunter-turret-camera-with-mic-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "uniview-4mp-dual-light-ip-turret-dome-camera-black-ndaa": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "uniview-4mp-ip-turret-camera-dual-light-ec-t4f28dl", "colorEs": "Blanco", "colorEn": "White"}]},
+  "uniview-4mp-hd-colorhunter-fixed-eyeball-network-camera": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "uniview-4mp-colorhunter-smart-dual-light-turret-ip-camera-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "uniview-4mp-ip-turret-camera-dual-light-ec-t4f28dl": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "uniview-4mp-dual-light-ip-turret-dome-camera-black-ndaa", "colorEs": "Negro", "colorEn": "Black"}]},
+  "uniview-4mp-owlview-colorhunter-turret-camera-with-mic-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "uniview-4mp-colorhunter-with-wise-isp-fixed-eyeball-network-camera", "colorEs": "Blanco", "colorEn": "White"}]},
+  "uniview-6pcs-4mp-turret-dual-light-camera-1pcs-8ch-4k-nvr-1pcs-2tb-hdd-1pcs-2m-hdmi-cable-1pcs-2m-network-cable": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "uniview-kit-6pcs-4mp-turret-dual-light-camera-1pcs-8ch-4k-nvr-1pcs-2tb-hdd-1pcs-2m-hdmi-cable-1pcs-2m-network-cable", "colorEs": "Blanco", "colorEn": "White"}]},
+  "uniview-8mp-colorhunter-smart-dual-light-fixed-turret-ip-camera-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "uniview-8mp-wdr-dual-light-eyeball-network-camera", "colorEs": "Blanco", "colorEn": "White"}]},
+  "uniview-8mp-omniview-180-colorhunter-smart-dual-light-turret-network-camera-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "uniview-4k-hd-colorhunter-omniview-series-light-and-audible-warning-fixed-turret-network-camera", "colorEs": "Blanco", "colorEn": "White"}]},
+  "uniview-8mp-prime-series-ip-turret-camera-with-heater": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "uniview-8mp-prime-series-ip-turret-camera-with-heater-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "uniview-8mp-prime-series-ip-turret-camera-with-heater-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "uniview-8mp-prime-series-ip-turret-camera-with-heater", "colorEs": "Blanco", "colorEn": "White"}]},
+  "uniview-8mp-wdr-dual-light-eyeball-network-camera": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "uniview-8mp-colorhunter-smart-dual-light-fixed-turret-ip-camera-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "uniview-aluminum-junction-box-for-ipc32x-ipc31x-ipcd1xx-fixed-dome-cameras-tr-jb03-g-in": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "uniview-junction-box-for-ip-cameras-black-tr-jb03-g-in-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "uniview-dual-light-4-channel-surveillance-kit-4mp-turret-domes-4k-4-channel-nvr-and-1tb-hdd": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "uniview-4-channel-surveillance-kit-with-4-x-4mp-dual-light-turret-cameras-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "uniview-junction-box-bracket-tr-jb03-h-in-v2": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "uniview-junction-box-for-turret-cameras-black-tr-jb03-h-in-v2-black", "colorEs": "Negro", "colorEn": "Black"}]},
+  "uniview-junction-box-for-ip-cameras-black-tr-jb03-g-in-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "uniview-aluminum-junction-box-for-ipc32x-ipc31x-ipcd1xx-fixed-dome-cameras-tr-jb03-g-in", "colorEs": "Blanco", "colorEn": "White"}]},
+  "uniview-junction-box-for-turret-cameras-black-tr-jb03-h-in-v2-black": {"ownColorEs": "Negro", "ownColorEn": "Black", "siblings": [{"slug": "uniview-junction-box-bracket-tr-jb03-h-in-v2", "colorEs": "Blanco", "colorEn": "White"}]},
+  "uniview-kit-6pcs-4mp-turret-dual-light-camera-1pcs-8ch-4k-nvr-1pcs-2tb-hdd-1pcs-2m-hdmi-cable-1pcs-2m-network-cable": {"ownColorEs": "Blanco", "ownColorEn": "White", "siblings": [{"slug": "uniview-6pcs-4mp-turret-dual-light-camera-1pcs-8ch-4k-nvr-1pcs-2tb-hdd-1pcs-2m-hdmi-cable-1pcs-2m-network-cable", "colorEs": "Negro", "colorEn": "Black"}]},
+};

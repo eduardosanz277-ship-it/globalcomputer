@@ -3,6 +3,7 @@ import { LocalizedText } from "@/components/i18n/LocalizedText";
 import { StorefrontLocalizedName } from "@/components/store/StorefrontLocalizedName";
 import { StorefrontProductBackLink } from "@/components/store/StorefrontProductBackLink";
 import { StorefrontProductDetailView } from "@/components/store/StorefrontProductDetailView";
+import { PRODUCT_COLOR_VARIANTS } from "@/lib/product-color-variants";
 import { getServerLocale } from "@/lib/i18n/server-locale";
 import { plainTextFromHtml, resolveLocalizedRichHtml } from "@/lib/plainTextFromHtml";
 import { normalizeStorefrontFromPath } from "@/lib/storefront-product-nav";
@@ -172,6 +173,7 @@ export default async function ProductoDetallePage({
           initialProductReviews={productReviews}
           similarProducts={similarProducts}
           accessoryProducts={accessoryProducts}
+          colorVariants={PRODUCT_COLOR_VARIANTS[product.slug] ?? null}
         />
       </div>
     </main>

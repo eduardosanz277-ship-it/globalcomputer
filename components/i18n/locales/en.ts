@@ -527,6 +527,7 @@ export const en = {
       googleRatingLabel: "{rating} on Google · {count} customer reviews",
       priceByProfile:
         "Price based on your profile ({tier}). Includes any applicable discount.",
+      colorLabel: "Color",
       priceTierBusiness: "business",
       priceTierClient: "customer / guest",
       back: "Back",
