@@ -8,6 +8,8 @@ import { verifyTurnstileToken } from "@/lib/turnstile";
 import {
   CONTACT_HONEYPOT_FIELD,
   contactRequestFormSchema,
+  getContactPropertyTypeOption,
+  getContactServiceOption,
   isContactHoneypotFilled,
 } from "@/modules/site/contact-requests.schema";
 import {
@@ -78,21 +80,36 @@ export async function POST(req: Request) {
       spamReason: honeypotFilled ? "honeypot" : undefined,
     });
     // Puente al CRM (GoHighLevel): los envíos legítimos entran como contacto
-    // con la etiqueta lead-web. upsertGhlContact nunca lanza, así que un
-    // fallo del CRM no afecta la respuesta del formulario. El formulario no
-    // captura servicio ni tipo residencial/comercial como campos, por eso
-    // el asunto y el mensaje viajan en la nota.
+    // con la etiqueta lead-web más la del servicio y la del tipo de
+    // propiedad que el cliente seleccionó en el formulario. upsertGhlContact
+    // nunca lanza, así que un fallo del CRM no afecta la respuesta del
+    // formulario. El asunto, el servicio y el tipo viajan también en texto
+    // claro dentro de la nota.
     if (!honeypotFilled) {
       const { firstName, lastName } = splitFullName(parsed.data.name);
+      const serviceOption = getContactServiceOption(parsed.data.service);
+      const propertyTypeOption = getContactPropertyTypeOption(
+        parsed.data.property_type,
+      );
       await upsertGhlContact({
         firstName,
         lastName,
         email: parsed.data.email,
         phone: parsed.data.phone,
-        tags: ["lead-web"],
+        tags: [
+          "lead-web",
+          ...(serviceOption ? [serviceOption.tag] : []),
+          ...(propertyTypeOption ? [propertyTypeOption.tag] : []),
+        ],
         source: "Sitio web - Formulario de contacto",
         note: [
           `Asunto: ${parsed.data.subject}`,
+          ...(serviceOption
+            ? [`Servicio: ${serviceOption.labelEs}`]
+            : []),
+          ...(propertyTypeOption
+            ? [`Tipo de propiedad: ${propertyTypeOption.labelEs}`]
+            : []),
           "",
           parsed.data.message,
           ...(parsed.data.sms_consent

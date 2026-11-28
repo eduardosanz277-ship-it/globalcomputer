@@ -14,6 +14,8 @@ export async function createContactRequest(
     phone: data.phone ?? null,
     subject: data.subject,
     message: data.message,
+    service: data.service,
+    propertyType: data.property_type,
     smsConsent: data.sms_consent ?? false,
     isSpam: options?.isSpam ?? false,
     spamReason: options?.spamReason ?? null,

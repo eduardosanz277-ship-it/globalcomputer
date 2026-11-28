@@ -11,6 +11,64 @@ const MAX_MESSAGE_URLS = 2;
 // Campo honeypot oculto. Usamos un nombre poco común para reducir autofill.
 export const CONTACT_HONEYPOT_FIELD = "extra_info";
 
+// Servicio que busca el cliente (selector obligatorio del formulario).
+// `tag` es la etiqueta que recibe el contacto en el CRM por ese servicio.
+export const CONTACT_SERVICE_OPTIONS = [
+  {
+    value: "camaras",
+    tag: "servicio-camaras",
+    labelEs: "Cámaras de seguridad",
+    labelEn: "Security cameras",
+  },
+  {
+    value: "alarmas",
+    tag: "servicio-alarmas",
+    labelEs: "Alarmas",
+    labelEn: "Alarm systems",
+  },
+  {
+    value: "control-acceso",
+    tag: "servicio-control-acceso",
+    labelEs: "Control de acceso",
+    labelEn: "Access control",
+  },
+  { value: "otro", tag: "servicio-otro", labelEs: "Otro", labelEn: "Other" },
+] as const;
+
+export type ContactServiceValue =
+  (typeof CONTACT_SERVICE_OPTIONS)[number]["value"];
+
+export function getContactServiceOption(value: string | undefined | null) {
+  return CONTACT_SERVICE_OPTIONS.find((option) => option.value === value);
+}
+
+// Tipo de propiedad del cliente (selector obligatorio del formulario).
+export const CONTACT_PROPERTY_TYPE_OPTIONS = [
+  {
+    value: "residencial",
+    tag: "tipo-residencial",
+    labelEs: "Residencial",
+    labelEn: "Residential",
+  },
+  {
+    value: "comercial",
+    tag: "tipo-comercial",
+    labelEs: "Comercial",
+    labelEn: "Commercial",
+  },
+] as const;
+
+export type ContactPropertyTypeValue =
+  (typeof CONTACT_PROPERTY_TYPE_OPTIONS)[number]["value"];
+
+export function getContactPropertyTypeOption(
+  value: string | undefined | null,
+) {
+  return CONTACT_PROPERTY_TYPE_OPTIONS.find(
+    (option) => option.value === value,
+  );
+}
+
 export type ContactRequestFormMessages = {
   nameRequired: string;
   nameMin: string;
@@ -26,6 +84,8 @@ export type ContactRequestFormMessages = {
   subjectMin: string;
   subjectMax: string;
   subjectChars?: string;
+  serviceRequired: string;
+  propertyTypeRequired: string;
   messageRequired: string;
   messageMin: string;
   messageMax: string;
@@ -51,6 +111,8 @@ const DEFAULT_MESSAGES: ContactRequestFormMessages = {
   subjectMax: "Máximo 150 caracteres",
   subjectChars:
     "El asunto solo puede incluir letras, números, espacios y signos de puntuación básicos.",
+  serviceRequired: "Selecciona un servicio",
+  propertyTypeRequired: "Selecciona el tipo de propiedad",
   messageRequired: "El mensaje es obligatorio",
   messageMin: "El mensaje debe tener al menos 10 caracteres",
   messageMax: "Máximo 2000 caracteres",
@@ -160,6 +222,20 @@ export function createContactRequestFormSchema(
       minLen: 5,
       maxLen: 100,
     }).refine((s) => isValidSubject(s), messages.subjectChars ?? messages.subjectMax),
+    service: z.enum(
+      CONTACT_SERVICE_OPTIONS.map((option) => option.value) as [
+        ContactServiceValue,
+        ...ContactServiceValue[],
+      ],
+      { errorMap: () => ({ message: messages.serviceRequired }) },
+    ),
+    property_type: z.enum(
+      CONTACT_PROPERTY_TYPE_OPTIONS.map((option) => option.value) as [
+        ContactPropertyTypeValue,
+        ...ContactPropertyTypeValue[],
+      ],
+      { errorMap: () => ({ message: messages.propertyTypeRequired }) },
+    ),
     message: z
       .string()
       .max(2000, messages.messageMax)

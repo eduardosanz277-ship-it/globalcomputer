@@ -22,9 +22,13 @@ import type { PublicSiteContact } from "@/lib/site";
 import { siteContactMapsUrl } from "@/lib/site";
 import {
   CONTACT_HONEYPOT_FIELD,
+  CONTACT_PROPERTY_TYPE_OPTIONS,
+  CONTACT_SERVICE_OPTIONS,
   US_PHONE_DIGIT_COUNT,
   createContactRequestFormSchema,
+  type ContactPropertyTypeValue,
   type ContactRequestFormValues,
+  type ContactServiceValue,
 } from "@/modules/site/contact-requests.schema";
 import { Form, FormField } from "@/components/ui/form";
 import { Button } from "@/components/ui/button";
@@ -55,6 +59,18 @@ type Props = {
 };
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
+
+const SERVICE_LABEL_KEYS: Record<ContactServiceValue, string> = {
+  camaras: "contactPage.serviceCameras",
+  alarmas: "contactPage.serviceAlarms",
+  "control-acceso": "contactPage.serviceAccessControl",
+  otro: "contactPage.serviceOther",
+};
+
+const PROPERTY_TYPE_LABEL_KEYS: Record<ContactPropertyTypeValue, string> = {
+  residencial: "contactPage.propertyResidential",
+  comercial: "contactPage.propertyCommercial",
+};
 
 function SmsConsentCheckbox({
   control,
@@ -126,6 +142,8 @@ export function ContactPageClient({ contact, initialSubject = "" }: Props) {
           subjectMin: t("contactPage.errors.subjectMin"),
           subjectMax: t("contactPage.errors.subjectMax"),
           subjectChars: t("contactPage.errors.subjectChars"),
+          serviceRequired: t("contactPage.errors.serviceRequired"),
+          propertyTypeRequired: t("contactPage.errors.propertyTypeRequired"),
           messageRequired: t("contactPage.errors.messageRequired"),
           messageMin: t("contactPage.errors.messageMin"),
           messageMax: t("contactPage.errors.messageMax"),
@@ -138,6 +156,8 @@ export function ContactPageClient({ contact, initialSubject = "" }: Props) {
       email: "",
       phone: "",
       subject: initialSubject,
+      service: undefined,
+      property_type: undefined,
       message: "",
       sms_consent: false,
       [CONTACT_HONEYPOT_FIELD]: "",
@@ -353,6 +373,88 @@ export function ContactPageClient({ contact, initialSubject = "" }: Props) {
                 className={INPUT_CLASS}
                 placeholder={t("contactPage.phonePlaceholder")}
               />
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="contact-service">
+                  {t("contactPage.serviceLabel")}
+                  <RequiredMark />
+                </Label>
+                <select
+                  id="contact-service"
+                  disabled={isSubmitting}
+                  aria-invalid={errors.service ? true : undefined}
+                  aria-describedby={
+                    errors.service ? "contact-service-error" : undefined
+                  }
+                  className={cn(
+                    INPUT_CLASS,
+                    errors.service &&
+                      "border-destructive focus-visible:border-destructive focus-visible:ring-destructive/30",
+                  )}
+                  {...register("service")}
+                >
+                  <option value="">
+                    {t("contactPage.servicePlaceholder")}
+                  </option>
+                  {CONTACT_SERVICE_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {t(SERVICE_LABEL_KEYS[option.value])}
+                    </option>
+                  ))}
+                </select>
+                {errors.service?.message ? (
+                  <p
+                    id="contact-service-error"
+                    className="text-sm text-destructive"
+                    role="alert"
+                  >
+                    {errors.service.message}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="contact-property-type">
+                  {t("contactPage.propertyTypeLabel")}
+                  <RequiredMark />
+                </Label>
+                <select
+                  id="contact-property-type"
+                  disabled={isSubmitting}
+                  aria-invalid={errors.property_type ? true : undefined}
+                  aria-describedby={
+                    errors.property_type
+                      ? "contact-property-type-error"
+                      : undefined
+                  }
+                  className={cn(
+                    INPUT_CLASS,
+                    errors.property_type &&
+                      "border-destructive focus-visible:border-destructive focus-visible:ring-destructive/30",
+                  )}
+                  {...register("property_type")}
+                >
+                  <option value="">
+                    {t("contactPage.propertyTypePlaceholder")}
+                  </option>
+                  {CONTACT_PROPERTY_TYPE_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {t(PROPERTY_TYPE_LABEL_KEYS[option.value])}
+                    </option>
+                  ))}
+                </select>
+                {errors.property_type?.message ? (
+                  <p
+                    id="contact-property-type-error"
+                    className="text-sm text-destructive"
+                    role="alert"
+                  >
+                    {errors.property_type.message}
+                  </p>
+                ) : null}
+              </div>
             </div>
 
             <FormField
