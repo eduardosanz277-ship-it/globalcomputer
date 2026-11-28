@@ -16,6 +16,7 @@ import {
   recordContactRequestSubmission,
 } from "@/modules/site/contact-request-rate-limit";
 import { createContactRequest } from "@/modules/site/contact-requests.service";
+import { splitFullName, upsertGhlContact } from "@/lib/ghl";
 
 export async function POST(req: Request) {
   if (!isSameOriginFormRequest(req)) {
@@ -76,6 +77,30 @@ export async function POST(req: Request) {
       isSpam: honeypotFilled,
       spamReason: honeypotFilled ? "honeypot" : undefined,
     });
+    // Puente al CRM (GoHighLevel): los envíos legítimos entran como contacto
+    // con la etiqueta lead-web. upsertGhlContact nunca lanza, así que un
+    // fallo del CRM no afecta la respuesta del formulario. El formulario no
+    // captura servicio ni tipo residencial/comercial como campos, por eso
+    // el asunto y el mensaje viajan en la nota.
+    if (!honeypotFilled) {
+      const { firstName, lastName } = splitFullName(parsed.data.name);
+      await upsertGhlContact({
+        firstName,
+        lastName,
+        email: parsed.data.email,
+        phone: parsed.data.phone,
+        tags: ["lead-web"],
+        source: "Sitio web - Formulario de contacto",
+        note: [
+          `Asunto: ${parsed.data.subject}`,
+          "",
+          parsed.data.message,
+          ...(parsed.data.sms_consent
+            ? ["", "El cliente aceptó recibir mensajes SMS."]
+            : []),
+        ].join("\n"),
+      });
+    }
     await recordContactRequestSubmission(req, parsed.data.email);
     return NextResponse.json(
       { message: "Mensaje enviado correctamente" },

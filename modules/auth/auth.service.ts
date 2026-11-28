@@ -31,6 +31,7 @@ import {
   isNetworkActionError,
 } from "@/lib/errors/network-action-error";
 import { createSupabaseServerClient } from "@/lib/supabaseServer";
+import { splitFullName, upsertGhlContact } from "@/lib/ghl";
 
 /** Convierte errores de `signInWithOtp` (p. ej. límite de envío de email) en mensajes legibles. */
 function mapSignInWithOtpError(error: unknown, locale: Locale): Error {
@@ -283,6 +284,18 @@ export async function registerService(
   } catch (error: unknown) {
     throw mapRegisterClientError(error, locale);
   }
+
+  // Puente al CRM (GoHighLevel): el registro personal no captura teléfono,
+  // solo nombre completo y correo. upsertGhlContact nunca lanza.
+  const { firstName, lastName } = splitFullName(parsed.data.fullName);
+  await upsertGhlContact({
+    firstName,
+    lastName,
+    email: parsed.data.email,
+    tags: ["registrado-web"],
+    source: "Sitio web - Registro de cliente",
+  });
+
   return { success: true };
 }
 
@@ -328,6 +341,22 @@ export async function registerBusinessService(
   } catch (error: unknown) {
     throw mapRegisterBusinessError(error, locale);
   }
+
+  // Puente al CRM (GoHighLevel): la cuenta de empresa entra como contacto
+  // con la etiqueta registrado-empresa. upsertGhlContact nunca lanza.
+  await upsertGhlContact({
+    firstName: parsed.data.businessName,
+    companyName: parsed.data.businessName,
+    email: parsed.data.email,
+    phone: parsed.data.phone,
+    tags: ["registrado-empresa"],
+    source: "Sitio web - Registro de empresa",
+    note: [
+      "Registro de cuenta de empresa desde el sitio web (pendiente de aprobación).",
+      `Empresa: ${parsed.data.businessName}`,
+      `EIN: ${parsed.data.employerIdentificationNumber}`,
+    ].join("\n"),
+  });
 
   try {
     await sendBusinessPendingRequestEmail(
