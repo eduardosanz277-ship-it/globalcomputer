@@ -12,6 +12,14 @@
  * `ScrollToTopOnPathname` (layout raíz): conserva la pila de URLs de la
  * sesión y el índice actual, siguiendo pushes, reemplazos (`replace`, p. ej.
  * la paginación del catálogo) y pops.
+ *
+ * La sincronización corre también en cambios de solo query (paginación,
+ * filtros, búsqueda): antes el rastro solo veía cambios de ruta y su tope
+ * quedaba desfasado de la URL real, así que al volver el índice no casaba
+ * con el historial y el botón «Volver» caía al respaldo por ruta (un salto
+ * al inicio o a la marca) habiendo un paso real. Push y `replace` se
+ * distinguen por el delta de `history.length` (el push crece, el replace
+ * no), que se guarda junto al rastro y sobrevive a las cargas completas.
  */
 
 const HISTORY_TRAIL_KEY = "gc:history-trail";
@@ -20,6 +28,8 @@ const TRAIL_MAX_ENTRIES = 50;
 export type HistoryTrail = {
   stack: string[];
   index: number;
+  /** `history.length` de la pestaña en la última sincronización. */
+  lastHistoryLength?: number;
 };
 
 export function currentHistoryHref(): string {
@@ -42,6 +52,10 @@ function readHistoryTrail(): HistoryTrail {
           (item: unknown): item is string => typeof item === "string",
         ),
         index: parsed.index,
+        lastHistoryLength:
+          typeof parsed.lastHistoryLength === "number"
+            ? parsed.lastHistoryLength
+            : undefined,
       };
     }
   } catch {
@@ -68,52 +82,91 @@ function writeHistoryTrail(trail: HistoryTrail): void {
 export type HistorySyncKind = "init" | "push" | "pop";
 
 /**
+ * Índice de la ocurrencia de `href` en la pila más cercana a `index`
+ * (ante empate, la anterior: volver atrás es el caso común), o -1.
+ */
+function nearestStackIndex(stack: string[], href: string, index: number): number {
+  let best = -1;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < stack.length; i += 1) {
+    if (stack[i] !== href) continue;
+    const distance = Math.abs(i - index);
+    if (distance < bestDistance || (distance === bestDistance && i < best)) {
+      best = i;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+/**
  * Actualiza el rastro con la URL actual.
- * - `init`: primer render tras una carga completa; conserva la pila si la
- *   URL coincide con la posición guardada (recarga) y la reinicia si la
- *   pestaña llegó a otra página por fuera de la SPA.
- * - `push`: navegación nueva; descarta el «adelante» y apila.
- * - `pop`: atrás/adelante; mueve el índice a la entrada coincidente.
+ * - `init`: primer render tras una carga completa. Conserva la pila si la
+ *   URL coincide con la posición guardada (recarga); si la carga fue una
+ *   navegación dura dentro del sitio, el delta de `history.length` dice si
+ *   apiló (push) o sustituyó (replace) y la pila se ajusta sin perder los
+ *   pasos anteriores.
+ * - `push`: navegación nueva. Si `history.length` creció es un push real:
+ *   descarta el «adelante» y apila. Si no creció, fue un `replace` (p. ej.
+ *   la paginación del catálogo): sustituye la entrada actual, sin mover el
+ *   índice ni inventar un paso que el historial no tiene.
+ * - `pop`: atrás/adelante; mueve el índice a la ocurrencia más cercana del
+ *   destino en la pila (la búsqueda ya no se limita a las entradas
+ *   adyacentes: un índice desfasado por un paso no registrado se corrige
+ *   aquí en vez de quedarse mal para el siguiente «Volver»).
  */
 export function syncHistoryTrail(href: string, kind: HistorySyncKind): void {
   if (typeof window === "undefined" || !href) return;
+  const historyLength = window.history.length;
   const trail = readHistoryTrail();
 
+  if (kind !== "pop") {
+    /** Una navegación nueva supera al último pop registrado. */
+    lastPopHref = null;
+  }
+
   if (trail.stack.length === 0 || trail.index < 0) {
-    writeHistoryTrail({ stack: [href], index: 0 });
+    writeHistoryTrail({ stack: [href], index: 0, lastHistoryLength: historyLength });
     return;
   }
 
-  if (kind === "push") {
-    if (trail.stack[trail.index] === href) return;
+  if (kind === "pop") {
+    if (trail.stack[trail.index] !== href) {
+      const found = nearestStackIndex(trail.stack, href, trail.index);
+      if (found >= 0) trail.index = found;
+      /** Sin coincidencia se conserva la pila: el índice se corrige en la
+       *  siguiente sincronización con coincidencia. */
+    }
+    writeHistoryTrail({ ...trail, lastHistoryLength: historyLength });
+    return;
+  }
+
+  /** `init` y `push` comparten la lógica de navegación nueva. */
+  if (trail.stack[trail.index] === href) {
+    writeHistoryTrail({ ...trail, lastHistoryLength: historyLength });
+    return;
+  }
+
+  const grew =
+    typeof trail.lastHistoryLength === "number"
+      ? historyLength > trail.lastHistoryLength
+      : kind === "push";
+
+  if (grew) {
     trail.stack = trail.stack.slice(0, trail.index + 1);
     trail.stack.push(href);
     trail.index += 1;
-    writeHistoryTrail(trail);
-    return;
+  } else if (trail.stack.includes(href)) {
+    /** Sin crecimiento y con la URL ya en la pila: una travesía que no dejó
+     *  `popstate` consumible (p. ej. retorno con recarga completa). Se mueve
+     *  el índice a la ocurrencia más cercana, como en un `pop`. */
+    trail.index = nearestStackIndex(trail.stack, href, trail.index);
+  } else {
+    /** `replace`: la entrada actual cambia de URL (query de paginación o
+     *  filtros) sin crear un paso nuevo en el historial. */
+    trail.stack[trail.index] = href;
   }
-
-  /** `init` y `pop` comparten la búsqueda de la URL en la pila. */
-  if (trail.stack[trail.index] === href) {
-    if (kind === "init") writeHistoryTrail(trail);
-    return;
-  }
-  if (trail.stack[trail.index - 1] === href) {
-    trail.index -= 1;
-    writeHistoryTrail(trail);
-    return;
-  }
-  if (trail.stack[trail.index + 1] === href) {
-    trail.index += 1;
-    writeHistoryTrail(trail);
-    return;
-  }
-  if (kind === "init") {
-    /** Carga completa en una URL que la pila no conoce: sesión nueva de hecho. */
-    writeHistoryTrail({ stack: [href], index: 0 });
-  }
-  /** En `pop` sin coincidencia se conserva la pila: el índice se corrige
-   *  en la siguiente sincronización con coincidencia. */
+  writeHistoryTrail({ ...trail, lastHistoryLength: historyLength });
 }
 
 /** ¿Hay una entrada anterior del propio sitio en el historial? */
@@ -148,6 +201,15 @@ export function historyTrailBackHref(): string | null {
 /* ------------------------------------------------------------------ */
 
 let pendingPopHref: string | null = null;
+/**
+ * Destino del último `popstate`, para consumidores que necesitan saber si
+ * el aterrizaje actual fue un paso atrás (p. ej. el header, que restaura el
+ * menú «Categorías» abierto solo al volver a la vista que lo tenía). A
+ * diferencia de la señal de scroll, NO se consume al leerla: la limpia la
+ * siguiente sincronización que no sea `pop` (una navegación nueva la
+ * supera). Vive en memoria, no en el rastro guardado.
+ */
+let lastPopHref: string | null = null;
 let popTrackingInitialized = false;
 
 export function initPopNavigationTracking(): void {
@@ -155,7 +217,13 @@ export function initPopNavigationTracking(): void {
   popTrackingInitialized = true;
   window.addEventListener("popstate", () => {
     pendingPopHref = currentHistoryHref();
+    lastPopHref = pendingPopHref;
   });
+}
+
+/** Destino del último paso atrás/adelante, o `null` si el último movimiento no fue un `pop`. */
+export function peekLastPopHref(): string | null {
+  return lastPopHref;
 }
 
 /**

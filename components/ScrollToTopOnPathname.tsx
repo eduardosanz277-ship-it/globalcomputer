@@ -1,7 +1,7 @@
 "use client";
 
-import { usePathname } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useLayoutEffect, useRef } from "react";
 import {
   consumePopNavigation,
   currentHistoryHref,
@@ -31,10 +31,18 @@ import {
  * El mismo efecto mantiene el rastro de historial de la pestaña
  * (`lib/history-trail`) con el que los botones «Volver» deciden si pueden
  * usar el historial real sin salir del sitio.
+ *
+ * El efecto corre también en cambios de SOLO query (paginación y filtros
+ * del catálogo, búsqueda): el rastro tiene que registrarlos para no quedar
+ * desfasado de la URL real (un `replace` de paginación sustituye la entrada
+ * actual; un push con query apila), pero el scroll NO se toca en ese caso,
+ * igual que no se tocaba cuando esos cambios no disparaban ningún efecto.
  */
-export function ScrollToTopOnPathname() {
+function ScrollToTopOnPathnameInner() {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const isFirstSyncRef = useRef(true);
+  const prevPathnameRef = useRef<string | null>(null);
 
   useEffect(() => {
     initPopNavigationTracking();
@@ -47,9 +55,19 @@ export function ScrollToTopOnPathname() {
       href,
       wasPopNavigation ? "pop" : isFirstSyncRef.current ? "init" : "push",
     );
+    const isFirstSync = isFirstSyncRef.current;
     isFirstSyncRef.current = false;
+    const pathnameChanged = prevPathnameRef.current !== pathname;
+    prevPathnameRef.current = pathname;
 
     if (wasPopNavigation) return;
+
+    /**
+     * Cambio de solo query (misma ruta): el rastro ya quedó sincronizado
+     * arriba y el scroll se queda donde está — la paginación decide su
+     * propio scroll en su componente y los filtros usan `scroll: false`.
+     */
+    if (!isFirstSync && !pathnameChanged) return;
 
     const sectionId = parseHomeSectionId(window.location.hash);
     const shouldSmoothHomeSection = pathname === "/" && sectionId != null;
@@ -68,7 +86,19 @@ export function ScrollToTopOnPathname() {
       cancelled = true;
       window.cancelAnimationFrame(raf);
     };
-  }, [pathname]);
+  }, [pathname, searchParams]);
 
   return null;
+}
+
+export function ScrollToTopOnPathname() {
+  /**
+   * `useSearchParams` exige frontera de Suspense para no forzar la salida
+   * del renderizado estático de las páginas que comparten el layout raíz.
+   */
+  return (
+    <Suspense fallback={null}>
+      <ScrollToTopOnPathnameInner />
+    </Suspense>
+  );
 }

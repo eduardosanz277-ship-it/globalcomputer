@@ -10,6 +10,12 @@ import { useGcCart } from "@/components/store/useGcCart";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { SITE_BRAND_NAME } from "@/lib/site";
+import {
+  clearCategoriesMenuSnapshot,
+  readCategoriesMenuSnapshot,
+  saveCategoriesMenuSnapshot,
+} from "@/lib/categories-menu-state";
+import { currentHistoryHref, peekLastPopHref } from "@/lib/history-trail";
 import { GC_CART_OPEN_EVENT, gcCartTotalUnits } from "@/lib/store-cart";
 import { resolveStorefrontPriceTier } from "@/lib/storefront-pricing";
 import { slugify } from "@/lib/slugify";
@@ -401,21 +407,33 @@ function MobileNavSplitRow({
 /**
  * Fila móvil de solo despliegue (familias del menú «Categorías»): la cabecera
  * no navega a ninguna página, solo abre las hojas Marca + Tipo.
+ * Acepta apertura controlada (`open`/`onOpenChange`) para que el panel de
+ * Categorías recuerde qué familia quedó desplegada y pueda restaurarla al
+ * volver con el paso atrás; sin esas props usa su estado interno.
  */
 function MobileNavAccordionRow({
   label,
   headingClassName,
   expandLabel,
   collapseLabel,
+  open: openProp,
+  onOpenChange,
   children,
 }: {
   label: string;
   headingClassName: string;
   expandLabel: string;
   collapseLabel: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = openProp ?? internalOpen;
+  const toggleOpen = () => {
+    if (onOpenChange) onOpenChange(!open);
+    else setInternalOpen((v) => !v);
+  };
 
   return (
     <div className="rounded-lg">
@@ -423,7 +441,7 @@ function MobileNavAccordionRow({
         <button
           type="button"
           aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
+          onClick={toggleOpen}
           className={cn(
             "min-w-0 flex-1 rounded-lg px-3 py-2 text-left transition hover:bg-muted",
             headingClassName,
@@ -435,7 +453,7 @@ function MobileNavAccordionRow({
           type="button"
           aria-expanded={open}
           aria-label={open ? collapseLabel : expandLabel}
-          onClick={() => setOpen((v) => !v)}
+          onClick={toggleOpen}
           className="flex shrink-0 items-center justify-center rounded-lg px-3 py-2 text-foreground/80 transition hover:bg-muted"
         >
           <ChevronDown
@@ -470,6 +488,11 @@ export function SiteHeader({ user }: Props) {
   const [hoveredCategoryId, setHoveredCategoryId] = useState<string | null>(
     null,
   );
+  /** Familias desplegadas en el acordeón móvil de «Categorías» (controlado, para poder restaurarlas al volver). */
+  const [mobileCategoriesOpenFamilyIds, setMobileCategoriesOpenFamilyIds] =
+    useState<string[]>([]);
+  /** Mega menú de «Categorías» de escritorio abierto por restauración (sin hover), al volver a la vista que lo tenía abierto. */
+  const [categoriesForcedOpen, setCategoriesForcedOpen] = useState(false);
   /** Tras navegar, corta el :hover del mega menú hasta el siguiente movimiento o timeout. */
   const [suppressDesktopNavHover, setSuppressDesktopNavHover] = useState(false);
   const accountRefMobile = useRef<HTMLDivElement>(null);
@@ -654,6 +677,7 @@ export function SiteHeader({ user }: Props) {
     setHoveredBrandId(null);
     setHoveredGeneralId(null);
     setHoveredCategoryId(null);
+    setCategoriesForcedOpen(false);
     suppressNavStripCleanupRef.current?.();
     suppressNavStripCleanupRef.current = null;
     setSuppressDesktopNavHover(true);
@@ -708,6 +732,37 @@ export function SiteHeader({ user }: Props) {
       armDesktopNavStripSuppress();
     }
     prevPathnameForNavRef.current = pathname;
+  }, [pathname]);
+
+  /**
+   * Restauración del menú «Categorías» al volver: si al salir de esta vista
+   * el menú quedó abierto (foto en `lib/categories-menu-state`, guardada al
+   * tocar una hoja de Categorías) y el aterrizaje es un paso atrás real a
+   * esta misma vista, se reabre tal como quedó — drawer móvil en el panel
+   * de Categorías con su familia desplegada y mega menú de escritorio
+   * abierto en la misma familia — para entrar a otra categoría sin reabrir
+   * el menú a mano. La foto se consume al aterrizar aquí, abra o no: una
+   * navegación nueva a esta vista no hereda un menú abierto viejo. Corre
+   * DESPUÉS del efecto de supresión de arriba y del cierre del drawer por
+   * cambio de ruta (efecto de layout), así que lo restaurado gana.
+   */
+  useEffect(() => {
+    const snapshot = readCategoriesMenuSnapshot();
+    if (!snapshot) return;
+    const href = currentHistoryHref();
+    if (snapshot.returnTo !== href) return;
+    clearCategoriesMenuSnapshot();
+    if (peekLastPopHref() !== href) return;
+    const stack: MobileNavPanel[] = snapshot.mobilePanelKinds.includes(
+      "categories",
+    )
+      ? [{ kind: "root" }, { kind: "categories" }]
+      : [{ kind: "root" }];
+    setMobileNavStack(stack);
+    setMobileCategoriesOpenFamilyIds(snapshot.mobileFamilyIds);
+    setMobileNavOpen(true);
+    setHoveredCategoryId(snapshot.familyId);
+    setCategoriesForcedOpen(true);
   }, [pathname]);
 
   useEffect(() => {
@@ -1307,14 +1362,24 @@ export function SiteHeader({ user }: Props) {
                 {t("header.nav.home")}
               </DesktopNavLink>
 
-              <div className="group/cat relative flex items-center">
+              <div
+                className="group/cat relative flex items-center"
+                onMouseLeave={() => setCategoriesForcedOpen(false)}
+              >
                 <DesktopNavDropdownTrigger
                   label={t("header.nav.categories")}
                   hoverClass="group-hover/cat:scale-x-100"
                 />
                 {(navLoading ||
                   (navData?.categoryFamilies?.length ?? 0) > 0) && (
-                  <div className="pointer-events-none invisible absolute left-0 top-full z-[60] -mt-1 flex flex-col pt-1 opacity-0 transition-none group-hover/cat:pointer-events-auto group-hover/cat:visible group-hover/cat:opacity-100">
+                  <div
+                    className={cn(
+                      "absolute left-0 top-full z-[60] -mt-1 flex flex-col pt-1 transition-none",
+                      categoriesForcedOpen
+                        ? "pointer-events-auto visible opacity-100"
+                        : "pointer-events-none invisible opacity-0 group-hover/cat:pointer-events-auto group-hover/cat:visible group-hover/cat:opacity-100",
+                    )}
+                  >
                     <NavMegaCascadeShell
                       megaPanelClass={megaPanelClass}
                       loading={navLoading}
@@ -1329,7 +1394,19 @@ export function SiteHeader({ user }: Props) {
                               <li key={leaf.id}>
                                 <Link
                                   href={leaf.href}
-                                  onClick={armDesktopNavStripSuppress}
+                                  onClick={() => {
+                                    saveCategoriesMenuSnapshot({
+                                      returnTo: currentHistoryHref(),
+                                      mobilePanelKinds: [
+                                        "root",
+                                        "categories",
+                                      ],
+                                      mobileFamilyIds:
+                                        mobileCategoriesOpenFamilyIds,
+                                      familyId: hoveredCategoryId,
+                                    });
+                                    armDesktopNavStripSuppress();
+                                  }}
                                   className={cn(
                                     navMegaRowClass,
                                     "hover:bg-white/10",
@@ -2328,14 +2405,38 @@ export function SiteHeader({ user }: Props) {
                                         collapseLabel={t(
                                           "header.collapseSubitems",
                                         ).replace("{name}", familyLabel)}
+                                        open={mobileCategoriesOpenFamilyIds.includes(
+                                          family.id,
+                                        )}
+                                        onOpenChange={(next) =>
+                                          setMobileCategoriesOpenFamilyIds(
+                                            (prev) =>
+                                              next
+                                                ? [...prev, family.id]
+                                                : prev.filter(
+                                                    (id) => id !== family.id,
+                                                  ),
+                                          )
+                                        }
                                       >
                                         {family.leaves.map((leaf) => (
                                           <Link
                                             key={leaf.id}
                                             href={leaf.href}
-                                            onClick={() =>
-                                              setMobileNavOpen(false)
-                                            }
+                                            onClick={() => {
+                                              saveCategoriesMenuSnapshot({
+                                                returnTo:
+                                                  currentHistoryHref(),
+                                                mobilePanelKinds: [
+                                                  "root",
+                                                  "categories",
+                                                ],
+                                                mobileFamilyIds:
+                                                  mobileCategoriesOpenFamilyIds,
+                                                familyId: null,
+                                              });
+                                              setMobileNavOpen(false);
+                                            }}
                                             className={cn(
                                               "block rounded-lg px-3 py-2 transition hover:bg-muted",
                                               mobileNavCatalogRowClass,

@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useOptimistic,
   useRef,
@@ -428,9 +429,39 @@ export function StorefrontProductCatalog({ catalog, priceTier }: Props) {
   const canPrev = safePageIndex > 0;
   const canNext = safePageIndex < totalPages - 1;
 
+  /**
+   * Scroll al cambiar de página con la paginación: la navegación usa
+   * `router.replace(..., { scroll: false })`, así que sin esto el usuario
+   * se quedaba abajo (donde están los controles) al pasar de página y
+   * tenía que subir a mano. La bandera la pone SOLO `goToPage` (botones de
+   * primera/anterior/siguiente/última): el efecto corre cuando el servidor
+   * confirma la página nueva y sube al inicio del listado. Volver con el
+   * historial (paso atrás) nunca pone la bandera, así que la restauración
+   * de posición del navegador queda intacta.
+   */
+  const catalogRootRef = useRef<HTMLDivElement>(null);
+  const pendingPageTopRef = useRef(false);
+
   const goToPage = (pageIndex: number) => {
+    pendingPageTopRef.current = true;
     navigate({ ...current, page: pageIndex });
   };
+
+  useLayoutEffect(() => {
+    if (!pendingPageTopRef.current) return;
+    pendingPageTopRef.current = false;
+    const el = catalogRootRef.current;
+    if (!el) return;
+    const headerHeight =
+      Number.parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue(
+          "--site-header-height",
+        ),
+      ) || 0;
+    const top =
+      el.getBoundingClientRect().top + window.scrollY - headerHeight;
+    window.scrollTo({ top: Math.max(0, top), behavior: "auto" });
+  }, [query.page]);
 
   const activeFilterCount = useMemo(() => {
     let n = 0;
@@ -483,7 +514,7 @@ export function StorefrontProductCatalog({ catalog, priceTier }: Props) {
   };
 
   return (
-    <div className="mt-2">
+    <div className="mt-2" ref={catalogRootRef}>
       <div
         className={cn(
           "sticky z-40 -mx-4 mb-2 flex flex-col gap-3 bg-background px-4 py-3 sm:-mx-6 sm:flex-row sm:items-center sm:px-6 lg:-mx-8 lg:px-8 lg:py-4",
