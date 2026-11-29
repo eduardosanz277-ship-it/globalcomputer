@@ -172,7 +172,13 @@ function useResponsiveProductReviewsPageSize(): number {
 
 function scrollToListStart(el: HTMLElement | null) {
   if (!el) return;
-  const stickyHeaderOffset = 110;
+  /** Header del sitio (medido en `--site-header-height`) + barra «Volver» persistente de la ficha. */
+  const headerPx = Number.parseFloat(
+    window
+      .getComputedStyle(document.documentElement)
+      .getPropertyValue("--site-header-height"),
+  );
+  const stickyHeaderOffset = (Number.isFinite(headerPx) ? headerPx : 110) + 52;
   const top = Math.max(
     0,
     el.getBoundingClientRect().top + window.scrollY - stickyHeaderOffset,
@@ -1020,7 +1026,7 @@ export function StorefrontProductDetailView({
           ) : null}
         </div>
 
-        <div className="min-w-0 w-full space-y-6 lg:sticky lg:top-28">
+        <div className="min-w-0 w-full space-y-6 lg:sticky lg:top-[calc(var(--site-header-height)+3.5rem)]">
           <div>
             {pct > 0 || isNew ? (
               <div className="flex flex-wrap items-center gap-2 mt-2">

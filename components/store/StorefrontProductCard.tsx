@@ -90,7 +90,7 @@ export function StorefrontProductCard({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const productHref = useMemo(
-    () => buildStorefrontProductHref(p.slug, pathname, searchParams.get("q")),
+    () => buildStorefrontProductHref(p.slug, pathname, searchParams.toString()),
     [p.slug, pathname, searchParams],
   );
   const [addingProductId, setAddingProductId] = useState<string | null>(null);

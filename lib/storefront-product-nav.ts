@@ -2,6 +2,11 @@
  * Navegación listado ↔ ficha y ficha ↔ ficha (`?from=` + pila en sessionStorage).
  */
 
+import {
+  historyTrailBackHref,
+  historyTrailCanGoBack,
+} from "@/lib/history-trail";
+
 const PRODUCT_DETAIL_SLUG_RE =
   /^\/products\/(?!(?:featured|offers)$)[^/]+\/?$/;
 
@@ -135,29 +140,44 @@ export function resetStorefrontProductNavStack(): void {
   writeProductNavStack([]);
 }
 
+/**
+ * Al volver con el historial real del navegador, la pila interna deja de
+ * reflejar la ficha visible: se retira la ficha actual si era el tope,
+ * para que un aterrizaje posterior sin historial no reutilice rutas viejas.
+ */
+export function noteStorefrontProductHistoryBack(): void {
+  if (typeof window === "undefined") return;
+  const stack = readProductNavStack();
+  if (stack.length === 0) return;
+  if (stack[stack.length - 1] === currentStorefrontLocationHref()) {
+    stack.pop();
+    writeProductNavStack(stack);
+  }
+}
+
 export function scrollStorefrontToPageTop(): void {
   if (typeof window === "undefined") return;
   window.scrollTo({ top: 0, left: 0, behavior: "auto" });
 }
 
 /**
- * Hay una entrada previa en el historial de Next.js (navegación interna).
- * `idx === 0` incluye aterrizaje desde Google u otra pestaña: `back()` saldría del sitio.
+ * Hay una entrada previa en el historial de la pestaña que pertenece a
+ * esta sesión del sitio: `router.back()` volvería a ella (listado con su
+ * página y su scroll) en vez de salir del sitio.
+ *
+ * La señal es el rastro propio en sessionStorage (`lib/history-trail`,
+ * sincronizado en cada cambio de ruta): Next.js 16 ya no expone
+ * `history.state.idx` y `document.referrer` no cambia en navegaciones SPA,
+ * así que las heurísticas anteriores nunca detectaban el historial interno
+ * y el botón «Volver» siempre empujaba la ruta del `?from=` desde arriba.
  */
 export function canGoBackInternally(): boolean {
-  if (typeof window === "undefined") return false;
-  const idx = window.history.state?.idx;
-  if (typeof idx === "number") return idx > 0;
+  return historyTrailCanGoBack();
+}
 
-  try {
-    const referrer = document.referrer;
-    if (!referrer) return false;
-    const url = new URL(referrer);
-    if (url.origin !== window.location.origin) return false;
-    return window.history.length > 1;
-  } catch {
-    return false;
-  }
+/** URL de la entrada anterior del historial interno, si existe. */
+export function storefrontHistoryBackHref(): string | null {
+  return historyTrailBackHref();
 }
 
 /**
@@ -177,13 +197,71 @@ export function storefrontProductFromPath(
   return null;
 }
 
+/**
+ * Origen completo (ruta + query) al enlazar una ficha desde un listado.
+ * En listados se conserva la query del catálogo (página, filtros, orden)
+ * para que el «Volver» de respaldo —cuando no hay historial interno—
+ * aterrice en la misma página del listado y no en la primera; la búsqueda
+ * (`?q=`) sigue sin contar como ubicación y el `from` anidado se descarta.
+ * Desde otra ficha basta la ruta: la cadena se resuelve con la pila.
+ */
+export function storefrontProductFromHref(
+  pathname?: string | null,
+  rawSearch?: string | null,
+): string | null {
+  const from = normalizeStorefrontFromPath(pathname);
+  if (!from) return null;
+  if (isStorefrontProductDetailPath(from)) return from;
+  if (!isStorefrontListingPath(from)) return null;
+  const params = new URLSearchParams(rawSearch ?? "");
+  if ((params.get("q") ?? "").trim()) return null;
+  params.delete("from");
+  const qs = params.toString();
+  return qs ? `${from}?${qs}` : from;
+}
+
+/**
+ * Normaliza un `?from=` recibido conservando la query cuando el origen
+ * es un listado (misma regla que `storefrontProductFromHref`); para el
+ * resto de orígenes devuelve solo la ruta, como `normalizeStorefrontFromPath`.
+ */
+export function normalizeStorefrontFromHref(
+  raw: string | null | undefined,
+): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  let path = raw.trim();
+  if (!path) return null;
+  try {
+    if (path.startsWith("http://") || path.startsWith("https://")) {
+      const url = new URL(path);
+      path = `${url.pathname}${url.search}`;
+    }
+  } catch {
+    return null;
+  }
+  const hashIndex = path.indexOf("#");
+  if (hashIndex >= 0) path = path.slice(0, hashIndex);
+  const queryIndex = path.indexOf("?");
+  const pathname = queryIndex >= 0 ? path.slice(0, queryIndex) : path;
+  const query = queryIndex >= 0 ? path.slice(queryIndex + 1) : "";
+  const normalizedPath = normalizeStorefrontFromPath(pathname);
+  if (!normalizedPath) return null;
+  if (!query || !isStorefrontListingPath(normalizedPath)) {
+    return normalizedPath;
+  }
+  const params = new URLSearchParams(query);
+  params.delete("from");
+  const qs = params.toString();
+  return qs ? `${normalizedPath}?${qs}` : normalizedPath;
+}
+
 export function buildStorefrontProductHref(
   slug: string,
   fromPathname?: string | null,
-  searchQuery?: string | null,
+  rawSearch?: string | null,
 ): string {
   const base = `/products/${encodeURIComponent(slug)}`;
-  const from = storefrontProductFromPath(fromPathname, searchQuery);
+  const from = storefrontProductFromHref(fromPathname, rawSearch);
   if (!from) return base;
   const fromBase = from.split("?")[0] ?? from;
   if (fromBase === base) return base;

@@ -6,7 +6,7 @@ import { StorefrontProductDetailView } from "@/components/store/StorefrontProduc
 import { PRODUCT_COLOR_VARIANTS } from "@/lib/product-color-variants";
 import { getServerLocale } from "@/lib/i18n/server-locale";
 import { plainTextFromHtml, resolveLocalizedRichHtml } from "@/lib/plainTextFromHtml";
-import { normalizeStorefrontFromPath } from "@/lib/storefront-product-nav";
+import { normalizeStorefrontFromHref } from "@/lib/storefront-product-nav";
 import { resolveStorefrontPriceTier } from "@/lib/storefront-pricing";
 import { getCurrentUserService } from "@/modules/auth/auth.service";
 import { resolveProductDetailBreadcrumbPrefix, resolveProductTaxonomyListingPath } from "@/modules/catalog/storefront-product-breadcrumb.service";
@@ -99,7 +99,7 @@ export default async function ProductoDetallePage({
   const resolvedSearch = searchParams
     ? await Promise.resolve(searchParams)
     : {};
-  const fromParam = normalizeStorefrontFromPath(
+  const fromParam = normalizeStorefrontFromHref(
     firstSearchParam(resolvedSearch.from),
   );
 
@@ -139,30 +139,39 @@ export default async function ProductoDetallePage({
 
   return (
     <main className="min-h-[60vh] bg-gradient-to-b from-muted/25 to-background">
+      {/*
+        Barra «Volver» persistente: queda fija bajo el header del sitio
+        durante todo el scroll de la ficha (móvil y escritorio), para que
+        el regreso al listado esté siempre a mano sin tapar el contenido
+        ni la barra de compra fija inferior.
+      */}
+      <div className="sticky top-[var(--site-header-height)] z-40 border-b border-border/60 bg-card/85 backdrop-blur-md">
+        <div className="mx-auto max-w-7xl px-4 py-2 sm:px-6 lg:px-8">
+          <StorefrontProductBackLink
+            className={inter.className}
+            fromPath={fromParam}
+            taxonomyPath={taxonomyBackPath}
+          />
+        </div>
+      </div>
+
       <div className="border-b border-border/60 bg-card/40">
         <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col gap-3">
-            <StorefrontProductBackLink
-              className={inter.className}
-              fromPath={fromParam}
-              taxonomyPath={taxonomyBackPath}
-            />
-            <MarketingBreadcrumb
-              className={inter.className}
-              items={[
-                { label: <LocalizedText es="Inicio" en="Home" />, href: "/" },
-                ...breadcrumbPrefix,
-                {
-                  label: (
-                    <StorefrontLocalizedName
-                      name={product.name}
-                      nameEn={product.name_en}
-                    />
-                  ),
-                },
-              ]}
-            />
-          </div>
+          <MarketingBreadcrumb
+            className={inter.className}
+            items={[
+              { label: <LocalizedText es="Inicio" en="Home" />, href: "/" },
+              ...breadcrumbPrefix,
+              {
+                label: (
+                  <StorefrontLocalizedName
+                    name={product.name}
+                    nameEn={product.name_en}
+                  />
+                ),
+              },
+            ]}
+          />
         </div>
       </div>
 

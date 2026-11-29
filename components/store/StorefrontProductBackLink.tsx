@@ -2,12 +2,15 @@
 
 import { useI18n } from "@/components/i18n/I18nProvider";
 import {
+  canGoBackInternally,
   consumeStorefrontProductBackHref,
   isStorefrontListingPath,
   isStorefrontProductDetailPath,
+  noteStorefrontProductHistoryBack,
   recordStorefrontProductVisit,
   resetStorefrontProductNavStack,
   scrollStorefrontToPageTop,
+  storefrontHistoryBackHref,
   STOREFRONT_CATALOG_PATH,
 } from "@/lib/storefront-product-nav";
 import { cn } from "@/utils/cn";
@@ -61,15 +64,35 @@ export function StorefrontProductBackLink({
       return;
     }
 
+    event.preventDefault();
+
+    /**
+     * Vuelta natural con el historial del navegador: el listado conserva su
+     * estado en la URL (página, filtros, orden) y Next.js restaura la
+     * posición de scroll al regresar. Antes se hacía `push` al `?from=`
+     * (solo pathname, sin query) forzando el scroll arriba: el usuario
+     * volvía siempre al inicio del listado, en la primera página.
+     * La guarda evita un auto-bucle si la entrada anterior fuera esta
+     * misma ficha (p. ej. tras una recarga con el rastro desfasado).
+     */
+    if (canGoBackInternally()) {
+      const backHref = storefrontHistoryBackHref();
+      const currentHref = `${window.location.pathname}${window.location.search}`;
+      if (backHref !== currentHref) {
+        noteStorefrontProductHistoryBack();
+        router.back();
+        return;
+      }
+    }
+
+    /** Sin historial interno (aterrizaje directo o enlace compartido). */
     if (fromPath && isStorefrontListingPath(fromPath)) {
-      event.preventDefault();
       resetStorefrontProductNavStack();
       goTo(fromPath);
       return;
     }
 
     if (fromPath && isStorefrontProductDetailPath(fromPath)) {
-      event.preventDefault();
       const previousHref = consumeStorefrontProductBackHref();
       goTo(
         previousHref && isStorefrontProductDetailPath(previousHref)
@@ -79,7 +102,6 @@ export function StorefrontProductBackLink({
       return;
     }
 
-    event.preventDefault();
     resetStorefrontProductNavStack();
     goTo(fallbackHref);
   };
@@ -87,14 +109,13 @@ export function StorefrontProductBackLink({
   return (
     <Link
       href={fallbackHref}
-      scroll
       onClick={handleClick}
       className={cn(
-        "inline-flex cursor-pointer items-center gap-1.5 self-start border-0 bg-transparent p-0 text-[16px] font-medium leading-none text-muted-foreground no-underline transition-colors hover:text-primary",
+        "inline-flex cursor-pointer items-center gap-1.5 self-start rounded-full border border-border/70 bg-background px-3.5 py-2 text-sm font-semibold leading-none text-foreground shadow-sm no-underline transition-colors hover:border-primary/40 hover:text-primary",
         className,
       )}
     >
-      <ArrowLeft className="h-[18px] w-[18px] shrink-0" aria-hidden strokeWidth={2} />
+      <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden strokeWidth={2.5} />
       {t("storefront.productDetail.back")}
     </Link>
   );

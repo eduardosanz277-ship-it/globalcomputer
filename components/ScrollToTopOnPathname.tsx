@@ -1,7 +1,13 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import {
+  consumePopNavigation,
+  currentHistoryHref,
+  initPopNavigationTracking,
+  syncHistoryTrail,
+} from "@/lib/history-trail";
 import {
   parseHomeSectionId,
   smoothScrollToHomeSection,
@@ -11,11 +17,33 @@ import {
  * En navegaciones SPA, Next a veces mantiene el scroll del documento anterior.
  * Fuerza el inicio de página al cambiar de ruta (p. ej. home → /brands/...).
  * Si la ruta es el home con ancla de sección, hace scroll suave como el botón flotante.
+ *
+ * En navegaciones «pop» (atrás/adelante del navegador o `router.back()`) NO
+ * se fuerza el inicio: el navegador y Next restauran la posición de scroll
+ * de la página anterior (listado con su página y su scroll), y forzar arriba
+ * era lo que devolvía al usuario «al inicio» al salir de una ficha.
+ * El mismo efecto mantiene el rastro de historial de la pestaña
+ * (`lib/history-trail`) con el que los botones «Volver» deciden si pueden
+ * usar el historial real sin salir del sitio.
  */
 export function ScrollToTopOnPathname() {
   const pathname = usePathname();
+  const isFirstSyncRef = useRef(true);
+
+  useEffect(() => {
+    initPopNavigationTracking();
+  }, []);
 
   useLayoutEffect(() => {
+    const wasPopNavigation = consumePopNavigation();
+    syncHistoryTrail(
+      currentHistoryHref(),
+      wasPopNavigation ? "pop" : isFirstSyncRef.current ? "init" : "push",
+    );
+    isFirstSyncRef.current = false;
+
+    if (wasPopNavigation) return;
+
     const sectionId = parseHomeSectionId(window.location.hash);
     const shouldSmoothHomeSection = pathname === "/" && sectionId != null;
 
