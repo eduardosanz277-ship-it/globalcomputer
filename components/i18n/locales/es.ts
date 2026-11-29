@@ -205,6 +205,7 @@ export const es = {
     backToMainMenu: "Volver al menú principal",
     expandSubitems: "Ver opciones de {name}",
     collapseSubitems: "Ocultar opciones de {name}",
+    viewAllBrand: "Ver todo {name}",
     itemOne: "artículo",
     itemMany: "artículos",
     viewBy: "Ver por",

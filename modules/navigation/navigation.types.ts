@@ -54,9 +54,28 @@ export type NavigationCatalogCategory = {
   subcategories: NavigationCatalogSubcategory[];
 };
 
+/** Hoja del menú «Categorías»: un tipo de una sola marca (`brand_types`). */
+export type NavigationCategoryLeaf = {
+  id: string;
+  name: string;
+  nameEn?: string | null;
+  href: string;
+  productCount: number;
+};
+
+/** Familia del menú «Categorías» (Alarmas, Cámaras de Seguridad, Grabadores…). */
+export type NavigationCategoryFamily = {
+  id: string;
+  name: string;
+  nameEn?: string | null;
+  slug: string;
+  leaves: NavigationCategoryLeaf[];
+};
+
 export type NavigationData = {
   characteristicsGeneral: NavigationCharacteristicGeneral[];
   brands: NavigationBrand[];
   services: NavigationService[];
   catalogCategories: NavigationCatalogCategory[];
+  categoryFamilies: NavigationCategoryFamily[];
 };

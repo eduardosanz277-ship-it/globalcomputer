@@ -17,8 +17,6 @@ import type { SessionUser } from "@/modules/auth/auth.types";
 import type {
   NavigationBrand,
   NavigationBrandType,
-  NavigationCatalogCategory,
-  NavigationCatalogSubcategory,
   NavigationCharacteristicGeneral,
   NavigationCharacteristicSpecific,
   NavigationData,
@@ -299,15 +297,6 @@ type Props = {
 const ensureSlug = (name: string, slug?: string | null) =>
   slug?.trim() ? slug : slugify(name);
 
-const catalogCategoryUrl = (category: NavigationCatalogCategory) =>
-  `/catalog/${ensureSlug(category.name, category.slug)}`;
-
-const catalogSubcategoryUrl = (
-  category: NavigationCatalogCategory,
-  subcategory: NavigationCatalogSubcategory,
-) =>
-  `${catalogCategoryUrl(category)}/${ensureSlug(subcategory.name, subcategory.slug)}`;
-
 const catalogBrandUrl = (brand: NavigationBrand) =>
   `/brands/${ensureSlug(brand.name, brand.slug)}`;
 
@@ -386,6 +375,62 @@ function MobileNavSplitRow({
         >
           <span className="block truncate">{label}</span>
         </Link>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={open ? collapseLabel : expandLabel}
+          onClick={() => setOpen((v) => !v)}
+          className="flex shrink-0 items-center justify-center rounded-lg px-3 py-2 text-foreground/80 transition hover:bg-muted"
+        >
+          <ChevronDown
+            className={cn(
+              "h-4 w-4 shrink-0 opacity-80 transition-transform duration-200",
+              open && "-rotate-180",
+            )}
+            aria-hidden
+          />
+        </button>
+      </div>
+      {open ? (
+        <div className="grid gap-0.5 pl-4 pt-0.5">{children}</div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Fila móvil de solo despliegue (familias del menú «Categorías»): la cabecera
+ * no navega a ninguna página, solo abre las hojas Marca + Tipo.
+ */
+function MobileNavAccordionRow({
+  label,
+  headingClassName,
+  expandLabel,
+  collapseLabel,
+  children,
+}: {
+  label: string;
+  headingClassName: string;
+  expandLabel: string;
+  collapseLabel: string;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="rounded-lg">
+      <div className="flex items-stretch">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+          className={cn(
+            "min-w-0 flex-1 rounded-lg px-3 py-2 text-left transition hover:bg-muted",
+            headingClassName,
+          )}
+        >
+          <span className="block truncate">{label}</span>
+        </button>
         <button
           type="button"
           aria-expanded={open}
@@ -549,18 +594,18 @@ export function SiteHeader({ user }: Props) {
     return navData.brands.find((b) => b.id === hoveredBrandId) ?? null;
   }, [navData?.brands, hoveredBrandId]);
 
-  const activeCategory = useMemo(() => {
-    if (!navData?.catalogCategories?.length || !hoveredCategoryId) {
+  const activeFamily = useMemo(() => {
+    if (!navData?.categoryFamilies?.length || !hoveredCategoryId) {
       return null;
     }
     return (
-      navData.catalogCategories.find((c) => c.id === hoveredCategoryId) ?? null
+      navData.categoryFamilies.find((f) => f.id === hoveredCategoryId) ?? null
     );
-  }, [navData?.catalogCategories, hoveredCategoryId]);
+  }, [navData?.categoryFamilies, hoveredCategoryId]);
 
   const generalPanelHasSubs = Boolean(activeGeneral?.specifics?.length);
   const brandPanelHasSubs = Boolean(activeBrand?.brandTypes?.length);
-  const categoryPanelHasSubs = Boolean(activeCategory?.subcategories?.length);
+  const categoryPanelHasSubs = Boolean(activeFamily?.leaves?.length);
 
   /** Contenedor en grid para la barra superior (móvil / escritorio). */
   const shelfRevealClass = "grid";
@@ -1268,7 +1313,7 @@ export function SiteHeader({ user }: Props) {
                   hoverClass="group-hover/cat:scale-x-100"
                 />
                 {(navLoading ||
-                  (navData?.catalogCategories?.length ?? 0) > 0) && (
+                  (navData?.categoryFamilies?.length ?? 0) > 0) && (
                   <div className="pointer-events-none invisible absolute left-0 top-full z-[60] -mt-1 flex flex-col pt-1 opacity-0 transition-none group-hover/cat:pointer-events-auto group-hover/cat:visible group-hover/cat:opacity-100">
                     <NavMegaCascadeShell
                       megaPanelClass={megaPanelClass}
@@ -1278,15 +1323,12 @@ export function SiteHeader({ user }: Props) {
                       }
                       onMouseLeave={() => setHoveredCategoryId(null)}
                       submenu={
-                        categoryPanelHasSubs && activeCategory ? (
+                        categoryPanelHasSubs && activeFamily ? (
                           <ul>
-                            {activeCategory.subcategories.map((sub) => (
-                              <li key={sub.id}>
+                            {activeFamily.leaves.map((leaf) => (
+                              <li key={leaf.id}>
                                 <Link
-                                  href={catalogSubcategoryUrl(
-                                    activeCategory,
-                                    sub,
-                                  )}
+                                  href={leaf.href}
                                   onClick={armDesktopNavStripSuppress}
                                   className={cn(
                                     navMegaRowClass,
@@ -1294,7 +1336,7 @@ export function SiteHeader({ user }: Props) {
                                   )}
                                 >
                                   <span className="truncate">
-                                    {localizeName(sub)}
+                                    {localizeName(leaf)}
                                   </span>
                                 </Link>
                               </li>
@@ -1304,25 +1346,26 @@ export function SiteHeader({ user }: Props) {
                       }
                     >
                       {(setRowRef) =>
-                        navData!.catalogCategories.map((cat) => {
-                          const rowActive = hoveredCategoryId === cat.id;
-                          const hasSubs = cat.subcategories.length > 0;
+                        navData!.categoryFamilies.map((family) => {
+                          const rowActive = hoveredCategoryId === family.id;
+                          const hasSubs = family.leaves.length > 0;
                           return (
-                            <Link
-                              key={cat.id}
-                              ref={(el) => setRowRef(cat.id, el)}
-                              href={catalogCategoryUrl(cat)}
-                              onMouseEnter={() => setHoveredCategoryId(cat.id)}
-                              onClick={armDesktopNavStripSuppress}
+                            <div
+                              key={family.id}
+                              ref={(el) => setRowRef(family.id, el)}
+                              role="presentation"
+                              onMouseEnter={() =>
+                                setHoveredCategoryId(family.id)
+                              }
                               className={cn(
                                 navMegaRowClass,
-                                "justify-between",
+                                "cursor-default justify-between select-none",
                                 "hover:bg-white/10",
                                 rowActive && "bg-white/10",
                               )}
                             >
                               <span className="truncate">
-                                {localizeName(cat)}
+                                {localizeName(family)}
                               </span>
                               {hasSubs ? (
                                 <ChevronRight
@@ -1330,7 +1373,7 @@ export function SiteHeader({ user }: Props) {
                                   aria-hidden
                                 />
                               ) : null}
-                            </Link>
+                            </div>
                           );
                         })
                       }
@@ -1434,6 +1477,23 @@ export function SiteHeader({ user }: Props) {
                       submenu={
                         brandPanelHasSubs && activeBrand ? (
                           <ul>
+                            <li key="view-all">
+                              <Link
+                                href={catalogBrandUrl(activeBrand)}
+                                onClick={armDesktopNavStripSuppress}
+                                className={cn(
+                                  navMegaRowClass,
+                                  "hover:bg-white/10",
+                                )}
+                              >
+                                <span className="truncate">
+                                  {t("header.viewAllBrand").replace(
+                                    "{name}",
+                                    localizeName(activeBrand),
+                                  )}
+                                </span>
+                              </Link>
+                            </li>
                             {activeBrand.brandTypes.map((type) => (
                               <li key={type.id}>
                                 <Link
@@ -2157,6 +2217,21 @@ export function SiteHeader({ user }: Props) {
                                         setMobileNavOpen(false)
                                       }
                                     >
+                                      <Link
+                                        href={catalogBrandUrl(brand)}
+                                        onClick={() =>
+                                          setMobileNavOpen(false)
+                                        }
+                                        className={cn(
+                                          "block rounded-lg px-3 py-2 transition hover:bg-muted",
+                                          mobileNavCatalogRowClass,
+                                        )}
+                                      >
+                                        {t("header.viewAllBrand").replace(
+                                          "{name}",
+                                          brandLabel,
+                                        )}
+                                      </Link>
                                       {brand.brandTypes.map((type) => (
                                         <Link
                                           key={type.id}
@@ -2236,36 +2311,28 @@ export function SiteHeader({ user }: Props) {
                                   </span>
                                 </div>
                               ) : (
-                                (navData?.catalogCategories ?? []).map(
-                                  (cat) => {
-                                    const hasSubs =
-                                      cat.subcategories.length > 0;
-                                    const catLabel = localizeName(cat);
-                                    return hasSubs ? (
-                                      <MobileNavSplitRow
-                                        key={cat.id}
-                                        href={catalogCategoryUrl(cat)}
-                                        label={catLabel}
+                                (navData?.categoryFamilies ?? []).map(
+                                  (family) => {
+                                    const familyLabel =
+                                      localizeName(family);
+                                    return (
+                                      <MobileNavAccordionRow
+                                        key={family.id}
+                                        label={familyLabel}
                                         headingClassName={
                                           mobileNavCatalogHeadingClass
                                         }
                                         expandLabel={t(
                                           "header.expandSubitems",
-                                        ).replace("{name}", catLabel)}
+                                        ).replace("{name}", familyLabel)}
                                         collapseLabel={t(
                                           "header.collapseSubitems",
-                                        ).replace("{name}", catLabel)}
-                                        onNavigate={() =>
-                                          setMobileNavOpen(false)
-                                        }
+                                        ).replace("{name}", familyLabel)}
                                       >
-                                        {cat.subcategories.map((sub) => (
+                                        {family.leaves.map((leaf) => (
                                           <Link
-                                            key={sub.id}
-                                            href={catalogSubcategoryUrl(
-                                              cat,
-                                              sub,
-                                            )}
+                                            key={leaf.id}
+                                            href={leaf.href}
                                             onClick={() =>
                                               setMobileNavOpen(false)
                                             }
@@ -2274,22 +2341,10 @@ export function SiteHeader({ user }: Props) {
                                               mobileNavCatalogRowClass,
                                             )}
                                           >
-                                            {localizeName(sub)}
+                                            {localizeName(leaf)}
                                           </Link>
                                         ))}
-                                      </MobileNavSplitRow>
-                                    ) : (
-                                      <Link
-                                        key={cat.id}
-                                        href={catalogCategoryUrl(cat)}
-                                        onClick={() => setMobileNavOpen(false)}
-                                        className={cn(
-                                          "rounded-lg px-3 py-2 transition hover:bg-muted",
-                                          mobileNavCatalogHeadingClass,
-                                        )}
-                                      >
-                                        {catLabel}
-                                      </Link>
+                                      </MobileNavAccordionRow>
                                     );
                                   },
                                 )
