@@ -43,10 +43,9 @@ import {
   Mail,
   MapPin,
   Menu,
+  MessageCircle,
   Package,
-  ScrollText,
   Shield,
-  ShieldCheck,
   ShoppingCart,
   Tags,
   UserRound,
@@ -87,6 +86,21 @@ function NavMegaMenuLoading() {
 }
 
 const navMegaCascadeWidthClass = "w-[min(100vw-2rem,16rem)]";
+
+/** Tarjeta de hoja en los submenús mega de escritorio: fondo blanco sobre el panel azul, chevron en el azul de la tienda. */
+const navMegaLeafCardClass =
+  "flex items-center justify-between gap-2 rounded-lg border border-white/70 bg-white px-3 py-2.5 text-sm font-medium text-foreground shadow-sm transition hover:bg-white/90";
+
+/** Tarjeta de hoja en los paneles móviles de catálogo (Categorías, Marcas, Sistemas de seguridad y Servicios). */
+const mobileNavLeafCardClass =
+  "flex items-center justify-between gap-2 rounded-xl border border-border bg-white px-4 py-3 text-sm font-medium text-foreground shadow-sm transition hover:border-primary/40 active:bg-muted";
+
+/** Cabecera-tarjeta (familia, marca o general) en los paneles móviles: la desplegada se distingue con borde y tinte sutiles del azul de la tienda, sin romper la uniformidad. */
+const mobileNavHeaderCardClass = (open: boolean) =>
+  cn(
+    "flex items-stretch rounded-xl border bg-white shadow-sm transition",
+    open ? "border-primary/40 bg-primary/[0.05]" : "border-border",
+  );
 
 /**
  * Posiciona el submenú alineado con la fila activa, sin que el scroll
@@ -369,15 +383,12 @@ function MobileNavSplitRow({
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="rounded-lg">
-      <div className="flex items-stretch">
+    <div>
+      <div className={mobileNavHeaderCardClass(open)}>
         <Link
           href={href}
           onClick={onNavigate}
-          className={cn(
-            "min-w-0 flex-1 rounded-lg px-3 py-2 transition hover:bg-muted",
-            headingClassName,
-          )}
+          className={cn("min-w-0 flex-1 px-4 py-3", headingClassName)}
         >
           <span className="block truncate">{label}</span>
         </Link>
@@ -386,7 +397,7 @@ function MobileNavSplitRow({
           aria-expanded={open}
           aria-label={open ? collapseLabel : expandLabel}
           onClick={() => setOpen((v) => !v)}
-          className="flex shrink-0 items-center justify-center rounded-lg px-3 py-2 text-foreground/80 transition hover:bg-muted"
+          className="flex shrink-0 items-center justify-center px-3 py-3 text-foreground/80"
         >
           <ChevronDown
             className={cn(
@@ -398,7 +409,7 @@ function MobileNavSplitRow({
         </button>
       </div>
       {open ? (
-        <div className="grid gap-0.5 pl-4 pt-0.5">{children}</div>
+        <div className="grid gap-2 pl-4 pt-1.5">{children}</div>
       ) : null}
     </div>
   );
@@ -436,14 +447,14 @@ function MobileNavAccordionRow({
   };
 
   return (
-    <div className="rounded-lg">
-      <div className="flex items-stretch">
+    <div>
+      <div className={mobileNavHeaderCardClass(open)}>
         <button
           type="button"
           aria-expanded={open}
           onClick={toggleOpen}
           className={cn(
-            "min-w-0 flex-1 rounded-lg px-3 py-2 text-left transition hover:bg-muted",
+            "min-w-0 flex-1 px-4 py-3 text-left",
             headingClassName,
           )}
         >
@@ -454,7 +465,7 @@ function MobileNavAccordionRow({
           aria-expanded={open}
           aria-label={open ? collapseLabel : expandLabel}
           onClick={toggleOpen}
-          className="flex shrink-0 items-center justify-center rounded-lg px-3 py-2 text-foreground/80 transition hover:bg-muted"
+          className="flex shrink-0 items-center justify-center px-3 py-3 text-foreground/80"
         >
           <ChevronDown
             className={cn(
@@ -466,7 +477,7 @@ function MobileNavAccordionRow({
         </button>
       </div>
       {open ? (
-        <div className="grid gap-0.5 pl-4 pt-0.5">{children}</div>
+        <div className="grid gap-2 pl-4 pt-1.5">{children}</div>
       ) : null}
     </div>
   );
@@ -651,11 +662,17 @@ export function SiteHeader({ user }: Props) {
   /** Generales / marcas (cabecera de fila o desplegable) en menú móvil. */
   const mobileNavCatalogHeadingClass = "text-sm font-bold text-foreground/90";
 
-  /** Específicos y tipos por marca (subenlaces). */
-  const mobileNavCatalogRowClass = "text-sm font-medium text-foreground/90";
-
   /** Icono a la izquierda en el menú móvil/tablet (`lg:hidden`). */
   const mobileNavRootIconClass = "h-4 w-4 shrink-0 text-foreground/80";
+
+  /**
+   * Filas principales del panel raíz móvil (Inicio, Categorías, Sistemas
+   * de seguridad, Ver marcas, Servicios y Contacto): TODAS con el mismo
+   * tratamiento base de tarjeta blanca suave sobre el gris del drawer,
+   * para que ninguna se lea como seleccionada por accidente.
+   */
+  const mobileNavRootRowClass =
+    "mx-3 flex items-center gap-2 rounded-xl bg-white/85 px-3 py-2.5 shadow-sm transition hover:bg-white";
 
   const handleScrollToTopOnHome = (e: React.MouseEvent<HTMLAnchorElement>) => {
     setMobileNavOpen(false);
@@ -1389,7 +1406,7 @@ export function SiteHeader({ user }: Props) {
                       onMouseLeave={() => setHoveredCategoryId(null)}
                       submenu={
                         categoryPanelHasSubs && activeFamily ? (
-                          <ul>
+                          <ul className="grid gap-1.5 p-1.5">
                             {activeFamily.leaves.map((leaf) => (
                               <li key={leaf.id}>
                                 <Link
@@ -1407,14 +1424,15 @@ export function SiteHeader({ user }: Props) {
                                     });
                                     armDesktopNavStripSuppress();
                                   }}
-                                  className={cn(
-                                    navMegaRowClass,
-                                    "hover:bg-white/10",
-                                  )}
+                                  className={navMegaLeafCardClass}
                                 >
                                   <span className="truncate">
                                     {localizeName(leaf)}
                                   </span>
+                                  <ChevronRight
+                                    className="h-4 w-4 shrink-0 text-primary"
+                                    aria-hidden
+                                  />
                                 </Link>
                               </li>
                             ))}
@@ -1476,7 +1494,7 @@ export function SiteHeader({ user }: Props) {
                       onMouseLeave={() => setHoveredGeneralId(null)}
                       submenu={
                         generalPanelHasSubs && activeGeneral ? (
-                          <ul>
+                          <ul className="grid gap-1.5 p-1.5">
                             {activeGeneral.specifics.map((specific) => (
                               <li key={specific.id}>
                                 <Link
@@ -1485,14 +1503,15 @@ export function SiteHeader({ user }: Props) {
                                     specific,
                                   )}
                                   onClick={armDesktopNavStripSuppress}
-                                  className={cn(
-                                    navMegaRowClass,
-                                    "hover:bg-white/10",
-                                  )}
+                                  className={navMegaLeafCardClass}
                                 >
                                   <span className="truncate">
                                     {localizeName(specific)}
                                   </span>
+                                  <ChevronRight
+                                    className="h-4 w-4 shrink-0 text-primary"
+                                    aria-hidden
+                                  />
                                 </Link>
                               </li>
                             ))}
@@ -1553,15 +1572,12 @@ export function SiteHeader({ user }: Props) {
                       onMouseLeave={() => setHoveredBrandId(null)}
                       submenu={
                         brandPanelHasSubs && activeBrand ? (
-                          <ul>
+                          <ul className="grid gap-1.5 p-1.5">
                             <li key="view-all">
                               <Link
                                 href={catalogBrandUrl(activeBrand)}
                                 onClick={armDesktopNavStripSuppress}
-                                className={cn(
-                                  navMegaRowClass,
-                                  "hover:bg-white/10",
-                                )}
+                                className={navMegaLeafCardClass}
                               >
                                 <span className="truncate">
                                   {t("header.viewAllBrand").replace(
@@ -1569,6 +1585,10 @@ export function SiteHeader({ user }: Props) {
                                     localizeName(activeBrand),
                                   )}
                                 </span>
+                                <ChevronRight
+                                  className="h-4 w-4 shrink-0 text-primary"
+                                  aria-hidden
+                                />
                               </Link>
                             </li>
                             {activeBrand.brandTypes.map((type) => (
@@ -1576,14 +1596,15 @@ export function SiteHeader({ user }: Props) {
                                 <Link
                                   href={catalogBrandTypeUrl(activeBrand, type)}
                                   onClick={armDesktopNavStripSuppress}
-                                  className={cn(
-                                    navMegaRowClass,
-                                    "hover:bg-white/10",
-                                  )}
+                                  className={navMegaLeafCardClass}
                                 >
                                   <span className="truncate">
                                     {localizeName(type)}
                                   </span>
+                                  <ChevronRight
+                                    className="h-4 w-4 shrink-0 text-primary"
+                                    aria-hidden
+                                  />
                                 </Link>
                               </li>
                             ))}
@@ -1643,20 +1664,21 @@ export function SiteHeader({ user }: Props) {
                       {navLoading ? (
                         <NavMegaMenuLoading />
                       ) : (
-                        <ul className="py-1">
+                        <ul className="grid gap-1.5 p-1.5">
                           {navData!.services.map((service) => (
                             <li key={service.id}>
                               <Link
                                 href={catalogServiceUrl(service)}
                                 onClick={armDesktopNavStripSuppress}
-                                className={cn(
-                                  navMegaRowClass,
-                                  "hover:bg-white/10",
-                                )}
+                                className={navMegaLeafCardClass}
                               >
                                 <span className="truncate">
                                   {localizeName(service)}
                                 </span>
+                                <ChevronRight
+                                  className="h-4 w-4 shrink-0 text-primary"
+                                  aria-hidden
+                                />
                               </Link>
                             </li>
                           ))}
@@ -1670,6 +1692,35 @@ export function SiteHeader({ user }: Props) {
               <DesktopNavLink href="/contact">
                 {t("header.nav.contact")}
               </DesktopNavLink>
+
+              <a
+                href="https://wa.me/17863951076"
+                target="_blank"
+                rel="noopener noreferrer"
+                className={cn(
+                  "group/navitem flex snap-start items-center pr-3 sm:pr-4",
+                  desktopNavRowHeightClass,
+                  desktopNavPrimaryLabelClass,
+                )}
+              >
+                <span className="relative inline-flex h-full items-center">
+                  <span className="inline-flex items-center gap-1.5">
+                    <MessageCircle
+                      className="h-4 w-4 shrink-0 text-[#25D366]"
+                      strokeWidth={2.25}
+                      aria-hidden
+                    />
+                    <span>{t("header.nav.whatsapp")}</span>
+                  </span>
+                  <span
+                    aria-hidden
+                    className={cn(
+                      desktopNavUnderlineClass,
+                      "group-hover/navitem:scale-x-100",
+                    )}
+                  />
+                </span>
+              </a>
 
               {/*
               <Link
@@ -1757,13 +1808,12 @@ export function SiteHeader({ user }: Props) {
                         style={{ width: `${100 / mobileNavStack.length}%` }}
                       >
                         {panel.kind === "root" ? (
-                          <div className="grid min-h-0 flex-1 auto-rows-min gap-0.5 overflow-y-auto overscroll-contain py-3">
+                          <div className="grid min-h-0 flex-1 auto-rows-min gap-1.5 overflow-y-auto overscroll-contain py-3">
                             <Link
                               href="/"
                               onClick={handleScrollToTopOnHome}
                               className={cn(
-                                landingInsetClass,
-                                "flex items-center gap-2 rounded-lg py-2 transition hover:bg-muted",
+                                mobileNavRootRowClass,
                                 navPrimaryLabelClass,
                               )}
                             >
@@ -1777,8 +1827,8 @@ export function SiteHeader({ user }: Props) {
                             <button
                               type="button"
                               className={cn(
-                                landingInsetClass,
-                                "flex w-full items-center justify-between gap-2 rounded-lg py-2 text-left transition hover:bg-muted",
+                                mobileNavRootRowClass,
+                                "justify-between text-left",
                                 navPrimaryLabelClass,
                               )}
                               onClick={() =>
@@ -1803,8 +1853,8 @@ export function SiteHeader({ user }: Props) {
                             <button
                               type="button"
                               className={cn(
-                                landingInsetClass,
-                                "flex w-full items-center justify-between gap-2 rounded-lg py-2 text-left transition hover:bg-muted",
+                                mobileNavRootRowClass,
+                                "justify-between text-left",
                                 navPrimaryLabelClass,
                               )}
                               onClick={() =>
@@ -1829,8 +1879,8 @@ export function SiteHeader({ user }: Props) {
                             <button
                               type="button"
                               className={cn(
-                                landingInsetClass,
-                                "flex w-full items-center justify-between gap-2 rounded-lg py-2 text-left transition hover:bg-muted",
+                                mobileNavRootRowClass,
+                                "justify-between text-left",
                                 navPrimaryLabelClass,
                               )}
                               onClick={() =>
@@ -1855,8 +1905,8 @@ export function SiteHeader({ user }: Props) {
                             <button
                               type="button"
                               className={cn(
-                                landingInsetClass,
-                                "flex w-full items-center justify-between gap-2 rounded-lg py-2 text-left transition hover:bg-muted",
+                                mobileNavRootRowClass,
+                                "justify-between text-left",
                                 navPrimaryLabelClass,
                               )}
                               onClick={() =>
@@ -1882,8 +1932,7 @@ export function SiteHeader({ user }: Props) {
                               href="/contact"
                               onClick={() => setMobileNavOpen(false)}
                               className={cn(
-                                landingInsetClass,
-                                "flex items-center gap-2 rounded-lg py-2 transition hover:bg-muted",
+                                mobileNavRootRowClass,
                                 navPrimaryLabelClass,
                               )}
                             >
@@ -1894,6 +1943,23 @@ export function SiteHeader({ user }: Props) {
                               />
                               {t("header.nav.contact")}
                             </Link>
+                            <a
+                              href="https://wa.me/17863951076"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={() => setMobileNavOpen(false)}
+                              className={cn(
+                                "mx-3 flex items-center gap-2 rounded-xl border border-[#1ebe57]/40 bg-[#1ebe57]/15 px-3 py-2.5 shadow-sm transition hover:bg-[#1ebe57]/25",
+                                navPrimaryLabelClass,
+                              )}
+                            >
+                              <MessageCircle
+                                className="h-4 w-4 shrink-0 text-[#1ebe57]"
+                                strokeWidth={2}
+                                aria-hidden
+                              />
+                              {t("header.nav.whatsapp")}
+                            </a>
                             {/*
                             <Link
                               href="/leave-review"
@@ -2092,41 +2158,6 @@ export function SiteHeader({ user }: Props) {
                               </>
                             )}
 
-                            {/* Legal links */}
-                            <div className="mt-1 border-t border-border/60 pb-2 pt-2">
-                              <Link
-                                href="/privacy"
-                                onClick={() => setMobileNavOpen(false)}
-                                className={cn(
-                                  landingInsetClass,
-                                  "flex items-center gap-2 rounded-lg py-2 transition hover:bg-muted",
-                                  navPrimaryLabelClass,
-                                )}
-                              >
-                                <ShieldCheck
-                                  className={mobileNavRootIconClass}
-                                  strokeWidth={2}
-                                  aria-hidden
-                                />
-                                {t("footer.privacy")}
-                              </Link>
-                              <Link
-                                href="/terms"
-                                onClick={() => setMobileNavOpen(false)}
-                                className={cn(
-                                  landingInsetClass,
-                                  "flex items-center gap-2 rounded-lg py-2 transition hover:bg-muted",
-                                  navPrimaryLabelClass,
-                                )}
-                              >
-                                <ScrollText
-                                  className={mobileNavRootIconClass}
-                                  strokeWidth={2}
-                                  aria-hidden
-                                />
-                                {t("footer.terms")}
-                              </Link>
-                            </div>
                           </div>
                         ) : panel.kind === "security" ? (
                           <>
@@ -2159,7 +2190,7 @@ export function SiteHeader({ user }: Props) {
                                 {t("header.nav.securitySystems")}
                               </span>
                             </button>
-                            <div className="grid min-h-0 flex-1 auto-rows-min gap-0.5 overflow-y-auto overscroll-contain p-3">
+                            <div className="grid min-h-0 flex-1 auto-rows-min gap-2 overflow-y-auto overscroll-contain p-3">
                               {navLoading ? (
                                 <div
                                   className="flex flex-col items-center justify-center gap-3 py-10 text-muted-foreground"
@@ -2174,13 +2205,10 @@ export function SiteHeader({ user }: Props) {
                                 (navData?.characteristicsGeneral ?? []).map(
                                   (general) =>
                                     general.specifics.length > 0 ? (
-                                      <details
-                                        key={general.id}
-                                        className="group rounded-lg"
-                                      >
+                                      <details key={general.id} className="group">
                                         <summary
                                           className={cn(
-                                            "flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 py-2 transition hover:bg-muted [&::-webkit-details-marker]:hidden",
+                                            "flex cursor-pointer list-none items-center justify-between gap-2 rounded-xl border border-border bg-white px-4 py-3 shadow-sm transition group-open:border-primary/40 group-open:bg-primary/[0.05] [&::-webkit-details-marker]:hidden",
                                             mobileNavCatalogHeadingClass,
                                           )}
                                         >
@@ -2193,7 +2221,7 @@ export function SiteHeader({ user }: Props) {
                                             aria-hidden
                                           />
                                         </summary>
-                                        <div className="grid gap-0.5 pl-4 pt-0.5">
+                                        <div className="grid gap-2 pl-4 pt-1.5">
                                           {general.specifics.map((specific) => (
                                             <Link
                                               key={specific.id}
@@ -2204,12 +2232,15 @@ export function SiteHeader({ user }: Props) {
                                               onClick={() =>
                                                 setMobileNavOpen(false)
                                               }
-                                              className={cn(
-                                                "block rounded-lg px-3 py-2 transition hover:bg-muted",
-                                                mobileNavCatalogRowClass,
-                                              )}
+                                              className={mobileNavLeafCardClass}
                                             >
-                                              {localizeName(specific)}
+                                              <span className="min-w-0 truncate">
+                                                {localizeName(specific)}
+                                              </span>
+                                              <ChevronRight
+                                                className="h-4 w-4 shrink-0 text-primary"
+                                                aria-hidden
+                                              />
                                             </Link>
                                           ))}
                                         </div>
@@ -2261,7 +2292,7 @@ export function SiteHeader({ user }: Props) {
                                 {t("header.nav.brands")}
                               </span>
                             </button>
-                            <div className="grid min-h-0 flex-1 auto-rows-min gap-0.5 overflow-y-auto overscroll-contain p-3">
+                            <div className="grid min-h-0 flex-1 auto-rows-min gap-2 overflow-y-auto overscroll-contain p-3">
                               {navLoading ? (
                                 <div
                                   className="flex flex-col items-center justify-center gap-3 py-10 text-muted-foreground"
@@ -2299,15 +2330,18 @@ export function SiteHeader({ user }: Props) {
                                         onClick={() =>
                                           setMobileNavOpen(false)
                                         }
-                                        className={cn(
-                                          "block rounded-lg px-3 py-2 transition hover:bg-muted",
-                                          mobileNavCatalogRowClass,
-                                        )}
+                                        className={mobileNavLeafCardClass}
                                       >
-                                        {t("header.viewAllBrand").replace(
-                                          "{name}",
-                                          brandLabel,
-                                        )}
+                                        <span className="min-w-0 truncate">
+                                          {t("header.viewAllBrand").replace(
+                                            "{name}",
+                                            brandLabel,
+                                          )}
+                                        </span>
+                                        <ChevronRight
+                                          className="h-4 w-4 shrink-0 text-primary"
+                                          aria-hidden
+                                        />
                                       </Link>
                                       {brand.brandTypes.map((type) => (
                                         <Link
@@ -2319,12 +2353,15 @@ export function SiteHeader({ user }: Props) {
                                           onClick={() =>
                                             setMobileNavOpen(false)
                                           }
-                                          className={cn(
-                                            "block rounded-lg px-3 py-2 transition hover:bg-muted",
-                                            mobileNavCatalogRowClass,
-                                          )}
+                                          className={mobileNavLeafCardClass}
                                         >
-                                          {localizeName(type)}
+                                          <span className="min-w-0 truncate">
+                                            {localizeName(type)}
+                                          </span>
+                                          <ChevronRight
+                                            className="h-4 w-4 shrink-0 text-primary"
+                                            aria-hidden
+                                          />
                                         </Link>
                                       ))}
                                     </MobileNavSplitRow>
@@ -2334,11 +2371,17 @@ export function SiteHeader({ user }: Props) {
                                       href={catalogBrandUrl(brand)}
                                       onClick={() => setMobileNavOpen(false)}
                                       className={cn(
-                                        "rounded-lg px-3 py-2 transition hover:bg-muted",
+                                        "flex items-center justify-between gap-2 rounded-xl border border-border bg-white px-4 py-3 shadow-sm transition hover:border-primary/40",
                                         mobileNavCatalogHeadingClass,
                                       )}
                                     >
-                                      {brandLabel}
+                                      <span className="min-w-0 truncate">
+                                        {brandLabel}
+                                      </span>
+                                      <ChevronRight
+                                        className="h-4 w-4 shrink-0 text-primary"
+                                        aria-hidden
+                                      />
                                     </Link>
                                   );
                                 })
@@ -2376,7 +2419,7 @@ export function SiteHeader({ user }: Props) {
                                 {t("header.nav.categories")}
                               </span>
                             </button>
-                            <div className="grid min-h-0 flex-1 auto-rows-min gap-0.5 overflow-y-auto overscroll-contain p-3">
+                            <div className="grid min-h-0 flex-1 auto-rows-min gap-2 overflow-y-auto overscroll-contain p-3">
                               {navLoading ? (
                                 <div
                                   className="flex flex-col items-center justify-center gap-3 py-10 text-muted-foreground"
@@ -2437,12 +2480,15 @@ export function SiteHeader({ user }: Props) {
                                               });
                                               setMobileNavOpen(false);
                                             }}
-                                            className={cn(
-                                              "block rounded-lg px-3 py-2 transition hover:bg-muted",
-                                              mobileNavCatalogRowClass,
-                                            )}
+                                            className={mobileNavLeafCardClass}
                                           >
-                                            {localizeName(leaf)}
+                                            <span className="min-w-0 truncate">
+                                              {localizeName(leaf)}
+                                            </span>
+                                            <ChevronRight
+                                              className="h-4 w-4 shrink-0 text-primary"
+                                              aria-hidden
+                                            />
                                           </Link>
                                         ))}
                                       </MobileNavAccordionRow>
@@ -2483,7 +2529,7 @@ export function SiteHeader({ user }: Props) {
                                 {t("header.nav.services")}
                               </span>
                             </button>
-                            <div className="grid min-h-0 flex-1 auto-rows-min gap-0.5 overflow-y-auto overscroll-contain p-3">
+                            <div className="grid min-h-0 flex-1 auto-rows-min gap-2 overflow-y-auto overscroll-contain p-3">
                               {navLoading ? (
                                 <div
                                   className="flex flex-col items-center justify-center gap-3 py-10 text-muted-foreground"
@@ -2500,12 +2546,15 @@ export function SiteHeader({ user }: Props) {
                                     key={service.id}
                                     href={catalogServiceUrl(service)}
                                     onClick={() => setMobileNavOpen(false)}
-                                    className={cn(
-                                      "rounded-lg px-3 py-2 transition hover:bg-muted",
-                                      mobileNavCatalogHeadingClass,
-                                    )}
+                                    className={mobileNavLeafCardClass}
                                   >
-                                    {localizeName(service)}
+                                    <span className="min-w-0 truncate">
+                                      {localizeName(service)}
+                                    </span>
+                                    <ChevronRight
+                                      className="h-4 w-4 shrink-0 text-primary"
+                                      aria-hidden
+                                    />
                                   </Link>
                                 ))
                               )}
