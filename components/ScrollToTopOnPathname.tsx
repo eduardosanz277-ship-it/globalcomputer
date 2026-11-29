@@ -22,6 +22,12 @@ import {
  * se fuerza el inicio: el navegador y Next restauran la posición de scroll
  * de la página anterior (listado con su página y su scroll), y forzar arriba
  * era lo que devolvía al usuario «al inicio» al salir de una ficha.
+ * La señal de «pop» va atada al destino exacto de la travesía
+ * (`consumePopNavigation(href)`): una travesía sin cambio de ruta (entre
+ * estados del mismo listado o entre secciones del home) no puede filtrarse
+ * a la siguiente navegación nueva y dejarla sin forzar el inicio, que era
+ * lo que hacía que algunas fichas abrieran con el scroll anterior (al
+ * final de la página).
  * El mismo efecto mantiene el rastro de historial de la pestaña
  * (`lib/history-trail`) con el que los botones «Volver» deciden si pueden
  * usar el historial real sin salir del sitio.
@@ -35,9 +41,10 @@ export function ScrollToTopOnPathname() {
   }, []);
 
   useLayoutEffect(() => {
-    const wasPopNavigation = consumePopNavigation();
+    const href = currentHistoryHref();
+    const wasPopNavigation = consumePopNavigation(href);
     syncHistoryTrail(
-      currentHistoryHref(),
+      href,
       wasPopNavigation ? "pop" : isFirstSyncRef.current ? "init" : "push",
     );
     isFirstSyncRef.current = false;

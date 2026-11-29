@@ -131,23 +131,42 @@ export function historyTrailBackHref(): string | null {
 
 /* ------------------------------------------------------------------ */
 /* Detección de navegaciones «pop» (atrás/adelante del navegador).     */
-/* El listener marca un flag sincrónico al evento; el primer efecto de  */
-/* layout que corre tras el cambio de ruta lo consume una sola vez.    */
+/* El listener guarda el DESTINO EXACTO de la travesía (ruta + query   */
+/* en el momento del evento, cuando la URL ya cambió); el primer       */
+/* efecto de layout que corre tras el cambio de ruta lo consume una    */
+/* sola vez y solo lo honra si la URL actual es ese mismo destino.     */
+/*                                                                     */
+/* Un flag suelto sin destino se filtraba a la siguiente navegación    */
+/* nueva: las travesías que no cambian la ruta (atrás/adelante entre   */
+/* estados del mismo listado, que solo difieren en la query, o entre   */
+/* secciones del home, que solo difieren en el hash) marcan el flag y  */
+/* el efecto no corre hasta el próximo cambio de ruta, de modo que un  */
+/* toque fresco en un producto se clasificaba como «pop», no se        */
+/* forzaba el inicio y la ficha abría con el scroll de la página       */
+/* anterior (a menudo, el final). Atar la señal al destino lo evita    */
+/* sin tocar la restauración real de atrás/adelante.                   */
 /* ------------------------------------------------------------------ */
 
-let popNavigationPending = false;
+let pendingPopHref: string | null = null;
 let popTrackingInitialized = false;
 
 export function initPopNavigationTracking(): void {
   if (popTrackingInitialized || typeof window === "undefined") return;
   popTrackingInitialized = true;
   window.addEventListener("popstate", () => {
-    popNavigationPending = true;
+    pendingPopHref = currentHistoryHref();
   });
 }
 
-export function consumePopNavigation(): boolean {
-  const wasPending = popNavigationPending;
-  popNavigationPending = false;
-  return wasPending;
+/**
+ * Consume la señal de «pop» pendiente y dice si la travesía aterrizó
+ * exactamente en `href` (la URL actual al correr el efecto). Consume
+ * siempre: una señal cuyo destino no coincide con la URL actual es
+ * vieja (quedó de una travesía sin cambio de ruta) y se descarta, para
+ * que nunca contamine una navegación nueva posterior.
+ */
+export function consumePopNavigation(href: string): boolean {
+  const pending = pendingPopHref;
+  pendingPopHref = null;
+  return pending != null && pending === href;
 }
