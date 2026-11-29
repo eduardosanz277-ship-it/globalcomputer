@@ -96,6 +96,49 @@ export const es = {
       generic: "No se pudo iniciar sesión. Inténtalo de nuevo.",
     },
   },
+  registerChoice: {
+    heading: {
+      title: "Crear cuenta",
+      description: "Elige el tipo de cuenta que necesitas.",
+    },
+    personal: {
+      title: "Cliente final",
+      description: "Para comprar como persona y seguir tus pedidos.",
+    },
+    business: {
+      title: "Empresa",
+      description: "Para comprar a nombre de tu negocio, con precios de compañía.",
+    },
+    footer: {
+      haveAccount: "¿Ya tienes cuenta?",
+      signInLink: "Inicia sesión",
+    },
+  },
+  registerPersonal: {
+    heading: {
+      title: "Crear cuenta",
+      description: "Introduce tus datos para registrarte.",
+    },
+    fields: {
+      fullName: "Nombre completo",
+      email: "Correo electrónico",
+      password: "Contraseña",
+    },
+    buttons: {
+      submit: "Crear cuenta",
+      pending: "Creando cuenta…",
+    },
+    footer: {
+      haveAccount: "¿Ya tienes cuenta?",
+      signInLink: "Inicia sesión",
+      businessPrompt: "¿Eres empresa?",
+      businessLink: "Crear cuenta empresarial",
+    },
+    toast: {
+      success: "Registro completado",
+      error: "No se pudo registrar",
+    },
+  },
   registerBusiness: {
     heading: {
       title: "Crear cuenta de empresa",

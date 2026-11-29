@@ -1,119 +1,108 @@
 "use client";
 
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+import Link from "next/link";
+import { Building2, ChevronRight, UserRound } from "lucide-react";
 import {
-  registerSchema,
-  type RegisterSchema,
-} from "@/modules/auth/auth.schema";
-import { Form } from "@/components/ui/form";
-import {
+  AuthBackToHome,
   AuthBrandHeader,
   AuthCard,
-  AuthField,
   AuthFooterLinks,
   AuthHeading,
   AuthInlineLinkRow,
   AuthLayout,
-  AuthPrimaryButton,
 } from "@/components/auth";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useServerAction } from "@/hooks/use-server-action";
-import { registerAction } from "@/app/register/actions";
 import { useI18n } from "@/components/i18n/I18nProvider";
+import { LANGUAGE_LABEL_KEY, type Locale } from "@/components/i18n/translations";
 
-export default function RegisterPage() {
-  const router = useRouter();
-  const { locale } = useI18n();
-  const form = useForm<RegisterSchema>({
-    resolver: zodResolver(registerSchema),
-    defaultValues: {
-      email: "",
-      password: "",
-      fullName: "",
-    },
-  });
+const choiceCardClass =
+  "group flex items-center gap-4 rounded-xl border border-border bg-white px-4 py-4 text-left shadow-sm transition hover:border-[#357fd2]/40 hover:shadow";
 
-  const { execute, isPending } = useServerAction(
-    async (values: RegisterSchema) => {
-      const res = await registerAction(values, locale);
-      if (!res.ok) throw new Error(res.message);
-      return res;
-    },
-    {
-      successMessage: "Registro completado",
-      errorMessage: "No se pudo registrar",
-      onSuccess: () => router.push("/"),
-    },
-  );
-
-  const errors = form.formState.errors;
-
-  const onSubmit = (values: RegisterSchema) => {
-    execute(values);
-  };
+export default function RegisterChoicePage() {
+  const { locale, t, supportedLocales, setLocale } = useI18n();
 
   return (
     <AuthLayout>
       <AuthBrandHeader />
-      <AuthCard>
+      <AuthCard className="px-4 sm:px-8">
+        <div className="mb-4 flex justify-end gap-2 text-[11px] uppercase tracking-[0.3em] text-muted-foreground">
+          {supportedLocales.map((lang: Locale) => {
+            const isActive = lang === locale;
+            return (
+              <button
+                key={lang}
+                type="button"
+                className={`rounded-full px-3 py-1 transition ${
+                  isActive
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "bg-muted/40 text-muted-foreground hover:bg-muted/70"
+                }`}
+                onClick={() => setLocale(lang)}
+                aria-pressed={isActive}
+              >
+                {t(LANGUAGE_LABEL_KEY[lang])}
+              </button>
+            );
+          })}
+        </div>
+
         <AuthHeading
-          title="Crear cuenta"
-          description="Introduce tus datos para registrarte."
+          title={t("registerChoice.heading.title")}
+          description={t("registerChoice.heading.description")}
         />
 
-        <Form form={form} onSubmit={onSubmit} className="space-y-4">
-          <AuthField
-            name="fullName"
-            label="Nombre completo"
-            required
-            error={errors.fullName?.message}
-          />
-          <AuthField
-            name="email"
-            label="Correo electrónico"
-            type="email"
-            required
-            error={errors.email?.message}
-          />
-          <AuthField
-            name="password"
-            label="Contraseña"
-            type="password"
-            required
-            error={errors.password?.message}
-          />
-          <AuthPrimaryButton
-            type="submit"
-            pending={isPending}
-            pendingLabel="Creando cuenta…"
-          >
-            Crear cuenta
-          </AuthPrimaryButton>
-        </Form>
+        <div className="flex flex-col gap-3">
+          <Link href="/register/personal" className={choiceCardClass}>
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#357fd2]/10 text-[#357fd2]">
+              <UserRound className="h-5 w-5" strokeWidth={1.8} aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium text-foreground">
+                {t("registerChoice.personal.title")}
+              </span>
+              <span className="block text-sm leading-snug text-muted-foreground">
+                {t("registerChoice.personal.description")}
+              </span>
+            </span>
+            <ChevronRight
+              className="h-5 w-5 shrink-0 text-[#357fd2]"
+              strokeWidth={2}
+              aria-hidden
+            />
+          </Link>
+
+          <Link href="/register/empresa" className={choiceCardClass}>
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#357fd2]/10 text-[#357fd2]">
+              <Building2 className="h-5 w-5" strokeWidth={1.8} aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium text-foreground">
+                {t("registerChoice.business.title")}
+              </span>
+              <span className="block text-sm leading-snug text-muted-foreground">
+                {t("registerChoice.business.description")}
+              </span>
+            </span>
+            <ChevronRight
+              className="h-5 w-5 shrink-0 text-[#357fd2]"
+              strokeWidth={2}
+              aria-hidden
+            />
+          </Link>
+        </div>
 
         <AuthFooterLinks>
           <AuthInlineLinkRow>
-            <span>¿Ya tienes cuenta?</span>
+            <span>{t("registerChoice.footer.haveAccount")}</span>
             <Link
               href="/login"
               className="font-medium text-primary underline underline-offset-4 hover:text-primary/90"
             >
-              Inicia sesión
-            </Link>
-          </AuthInlineLinkRow>
-          <AuthInlineLinkRow>
-            <span>¿Eres empresa?</span>
-            <Link
-              href="/register/empresa"
-              className="font-medium text-primary underline underline-offset-4 hover:text-primary/90"
-            >
-              Crear cuenta empresarial
+              {t("registerChoice.footer.signInLink")}
             </Link>
           </AuthInlineLinkRow>
         </AuthFooterLinks>
       </AuthCard>
+      <AuthBackToHome />
     </AuthLayout>
   );
 }

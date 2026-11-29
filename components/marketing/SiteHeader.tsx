@@ -1362,7 +1362,7 @@ export function SiteHeader({ user }: Props) {
                               {t("header.signIn")}
                             </Link>
                             <Link
-                              href="/register/empresa"
+                              href="/register"
                               className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted"
                               role="menuitem"
                               onClick={() => setAccountOpen(false)}
@@ -2181,7 +2181,7 @@ export function SiteHeader({ user }: Props) {
                                   {t("header.signIn")}
                                 </Link>
                                 <Link
-                                  href="/register/empresa"
+                                  href="/register"
                                   onClick={() => setMobileNavOpen(false)}
                                   className={cn(
                                     mobileNavRootRowClass,

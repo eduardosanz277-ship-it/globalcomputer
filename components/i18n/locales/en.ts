@@ -92,6 +92,49 @@ export const en = {
       generic: "Could not sign in. Please try again.",
     },
   },
+  registerChoice: {
+    heading: {
+      title: "Create account",
+      description: "Choose the type of account you need.",
+    },
+    personal: {
+      title: "Individual customer",
+      description: "To shop as an individual and track your orders.",
+    },
+    business: {
+      title: "Business",
+      description: "To buy on behalf of your business, with company pricing.",
+    },
+    footer: {
+      haveAccount: "Already have an account?",
+      signInLink: "Sign in",
+    },
+  },
+  registerPersonal: {
+    heading: {
+      title: "Create account",
+      description: "Enter your details to sign up.",
+    },
+    fields: {
+      fullName: "Full name",
+      email: "Email",
+      password: "Password",
+    },
+    buttons: {
+      submit: "Create account",
+      pending: "Creating account…",
+    },
+    footer: {
+      haveAccount: "Already have an account?",
+      signInLink: "Sign in",
+      businessPrompt: "Are you a business?",
+      businessLink: "Create a business account",
+    },
+    toast: {
+      success: "Registration complete",
+      error: "Could not sign up",
+    },
+  },
   registerBusiness: {
     heading: {
       title: "Create business account",
