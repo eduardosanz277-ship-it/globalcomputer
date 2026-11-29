@@ -59,8 +59,13 @@ export function ProductStickyBuyBar({
             <Image src={imageUrl} alt="" fill className="object-cover" sizes="44px" />
           </span>
         ) : null}
-        <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
-          {productName}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-sm font-medium text-foreground">
+            {productName}
+          </span>
+          <span className="truncate text-[11px] leading-tight text-muted-foreground">
+            {t("storefront.productDetail.paymentHoldNoticeShort")}
+          </span>
         </span>
         <span className="shrink-0 text-base font-bold tabular-nums text-primary">
           {priceLabel}

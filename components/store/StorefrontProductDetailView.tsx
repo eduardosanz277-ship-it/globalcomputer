@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/tooltip";
 import { StoreQuantityStepper } from "@/components/store/StoreQuantityStepper";
 import { ProductTrustBar } from "@/components/store/ProductTrustBar";
+import { ProductPaymentHoldNotice } from "@/components/store/ProductPaymentHoldNotice";
 import { ProductStickyBuyBar } from "@/components/store/ProductStickyBuyBar";
 import { StorefrontColorSelector } from "@/components/store/StorefrontColorSelector";
 import { StorefrontVariantSelector } from "@/components/store/StorefrontVariantSelector";
@@ -1236,6 +1237,8 @@ export function StorefrontProductDetailView({
                   : t("storefront.card.outOfStock")}
               </ButtonPending>
             </div>
+
+            <ProductPaymentHoldNotice className="mt-3" />
           </div>
 
           <ProductTrustBar />

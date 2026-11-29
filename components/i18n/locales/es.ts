@@ -549,6 +549,9 @@ export const es = {
       trustWarranty: "Garantía de 1 año",
       trustSupport: "Soporte experto",
       googleRatingLabel: "{rating} en Google · {count} reseñas de clientes",
+      paymentHoldNotice:
+        "Al pagar, tu tarjeta recibe solo una retención temporal del monto, no un cobro. El cobro se realiza únicamente cuando confirmamos la disponibilidad y despachamos tu pedido. Si tu orden no puede completarse, la retención se libera y no pagas nada.",
+      paymentHoldNoticeShort: "Solo retención, sin cobro hasta el despacho",
       priceByProfile: "Precio según tu perfil ({tier}). Incluye descuento aplicable si corresponde.",
       colorLabel: "Color",
       variantCamerasLabel: "Cantidad de cámaras",

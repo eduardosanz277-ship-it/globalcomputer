@@ -541,6 +541,9 @@ export const en = {
       trustWarranty: "1-year warranty",
       trustSupport: "Expert support",
       googleRatingLabel: "{rating} on Google · {count} customer reviews",
+      paymentHoldNotice:
+        "At checkout, your card receives only a temporary hold for the amount, not a charge. The charge is made only when we confirm availability and ship your order. If your order cannot be completed, the hold is released and you pay nothing.",
+      paymentHoldNoticeShort: "Hold only, no charge until shipping",
       priceByProfile:
         "Price based on your profile ({tier}). Includes any applicable discount.",
       colorLabel: "Color",
