@@ -111,7 +111,7 @@ export function StorefrontProductBackLink({
       href={fallbackHref}
       onClick={handleClick}
       className={cn(
-        "inline-flex cursor-pointer items-center gap-1.5 self-start rounded-full border border-border/70 bg-background px-3.5 py-2 text-sm font-semibold leading-none text-foreground shadow-sm no-underline transition-colors hover:border-primary/40 hover:text-primary",
+        "inline-flex cursor-pointer items-center gap-1.5 self-start rounded-full border border-primary bg-primary px-3.5 py-2 text-sm font-semibold leading-none text-primary-foreground shadow-sm no-underline transition-colors hover:bg-primary/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2",
         className,
       )}
     >
