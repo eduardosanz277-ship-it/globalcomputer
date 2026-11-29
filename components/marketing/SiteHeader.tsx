@@ -18,6 +18,7 @@ import {
 import {
   currentHistoryHref,
   peekLastPopHref,
+  readLastBackArrival,
   readLastPopArrival,
 } from "@/lib/history-trail";
 import { GC_CART_OPEN_EVENT, gcCartTotalUnits } from "@/lib/store-cart";
@@ -789,6 +790,15 @@ export function SiteHeader({ user }: Props) {
    *   última revisión: el render que provoca el propio clic de la hoja (la
    *   foto se guarda y el drawer se cierra en el mismo gesto, aún en la
    *   vista de origen) ya no consume la foto recién guardada.
+   * - La llegada también se acepta cuando la registra el propio botón
+   *   «Volver» de la página (ficha o listado, `readLastBackArrival`):
+   *   depender SOLO de la señal «pop» falló en vivo en esa ruta (cadena
+   *   inicio → Categorías → hoja → producto → Volver → listado → Volver
+   *   → inicio aterrizaba con el menú cerrado y reiniciado), y para el
+   *   usuario ambos son el mismo paso atrás. Se valida igual: llegada a
+   *   esta misma vista y posterior al guardado de la foto. Una carga
+   *   directa o una navegación nueva no escriben ese registro, así que
+   *   el menú no se abre solo en llegadas que no vengan de un paso atrás.
    */
   const categoriesRestoreHrefRef = useRef<string | null>(null);
   useEffect(() => {
@@ -802,12 +812,16 @@ export function SiteHeader({ user }: Props) {
     if (snapshot.returnTo !== href) return;
     clearCategoriesMenuSnapshot();
     const arrival = readLastPopArrival();
-    const arrivedByPop =
+    const backArrival = readLastBackArrival();
+    const arrivedByBackStep =
       (arrival !== null &&
         arrival.href === href &&
         arrival.at > snapshot.savedAt) ||
+      (backArrival !== null &&
+        backArrival.href === href &&
+        backArrival.at > snapshot.savedAt) ||
       peekLastPopHref() === href;
-    if (!arrivedByPop) return;
+    if (!arrivedByBackStep) return;
     const stack: MobileNavPanel[] = snapshot.mobilePanelKinds.includes(
       "categories",
     )

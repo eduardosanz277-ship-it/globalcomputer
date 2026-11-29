@@ -267,6 +267,63 @@ export function readLastPopArrival(): LastPopArrival | null {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Llegada por «paso atrás» con los botones «Volver» del propio sitio  */
+/* (ficha de producto y listados).                                     */
+/*                                                                     */
+/* Esos botones SÍ usan `router.back()` cuando hay historial interno,  */
+/* pero la restauración del menú «Categorías» dependiendo SOLO de la   */
+/* señal de `popstate` falló en vivo en esa ruta: en la cadena         */
+/* inicio → Categorías → hoja → producto → Volver → listado → Volver   */
+/* → inicio, al aterrizar en el inicio la llegada «pop» que el header  */
+/* espera no estaba registrada a tiempo (o no casaba), la foto se      */
+/* consumía sin aplicarse y el menú quedaba cerrado y reiniciado en    */
+/* el panel raíz. El gesto atrás del navegador y el botón de la        */
+/* página son el MISMO paso atrás para el usuario, así que el botón    */
+/* registra su propia llegada durable en el clic, ANTES de navegar,    */
+/* con el destino exacto que ya conoce (la entrada anterior del        */
+/* rastro o el respaldo de la plantilla) y su marca de tiempo —        */
+/* necesariamente posterior al guardado de la foto que deba            */
+/* restaurar. El header la valida igual que la llegada «pop»: mismo    */
+/* destino y posterior a la foto. Una carga directa o una navegación   */
+/* nueva nunca escriben este registro, así que no puede reabrir el     */
+/* menú en llegadas que no vengan de un paso atrás del sitio.          */
+/* ------------------------------------------------------------------ */
+
+const LAST_BACK_ARRIVAL_KEY = "gc:last-back-arrival";
+
+export type LastBackArrival = { href: string; at: number };
+
+/** Registra que el sitio está volviendo a `href` con su botón «Volver». Llamar en el clic, antes de navegar. */
+export function recordBackStepArrival(href: string): void {
+  if (typeof window === "undefined" || !href) return;
+  try {
+    const arrival: LastBackArrival = { href, at: Date.now() };
+    window.sessionStorage.setItem(
+      LAST_BACK_ARRIVAL_KEY,
+      JSON.stringify(arrival),
+    );
+  } catch {
+    /* storage lleno o bloqueado */
+  }
+}
+
+/** Última llegada por botón «Volver» registrada, o `null` si no hay ninguna en la sesión. */
+export function readLastBackArrival(): LastBackArrival | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(LAST_BACK_ARRIVAL_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<LastBackArrival>;
+    if (typeof parsed.href !== "string" || typeof parsed.at !== "number") {
+      return null;
+    }
+    return { href: parsed.href, at: parsed.at };
+  } catch {
+    return null;
+  }
+}
+
 export function initPopNavigationTracking(): void {
   if (popTrackingInitialized || typeof window === "undefined") return;
   popTrackingInitialized = true;

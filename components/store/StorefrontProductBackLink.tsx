@@ -1,6 +1,7 @@
 "use client";
 
 import { useI18n } from "@/components/i18n/I18nProvider";
+import { recordBackStepArrival } from "@/lib/history-trail";
 import {
   canGoBackInternally,
   consumeStorefrontProductBackHref,
@@ -48,6 +49,13 @@ export function StorefrontProductBackLink({
   }, [fromPath]);
 
   const goTo = (href: string) => {
+    /**
+     * Todo regreso de este botón registra su llegada (ver
+     * `recordBackStepArrival` en `lib/history-trail`): la restauración
+     * del menú «Categorías» al volver a la vista de origen no puede
+     * depender solo de la señal «pop» del navegador.
+     */
+    recordBackStepArrival(href);
     router.push(href);
     scrollStorefrontToPageTop();
     window.setTimeout(scrollStorefrontToPageTop, 50);
@@ -80,6 +88,7 @@ export function StorefrontProductBackLink({
       const currentHref = `${window.location.pathname}${window.location.search}`;
       if (backHref !== currentHref) {
         noteStorefrontProductHistoryBack();
+        if (backHref) recordBackStepArrival(backHref);
         router.back();
         return;
       }

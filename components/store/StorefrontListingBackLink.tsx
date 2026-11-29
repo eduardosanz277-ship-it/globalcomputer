@@ -1,6 +1,7 @@
 "use client";
 
 import { useI18n } from "@/components/i18n/I18nProvider";
+import { recordBackStepArrival } from "@/lib/history-trail";
 import {
   canGoBackInternally,
   scrollStorefrontToPageTop,
@@ -56,12 +57,21 @@ export function StorefrontListingBackLink({ fallbackHref, className }: Props) {
       const backHref = storefrontHistoryBackHref();
       const currentHref = `${window.location.pathname}${window.location.search}`;
       if (backHref && backHref !== currentHref) {
+        /**
+         * La llegada a ese destino queda registrada por el propio botón
+         * (no solo por el `popstate`): la restauración del menú
+         * «Categorías» al volver fallaba en esta ruta dependiendo solo
+         * de la señal «pop» (ver `recordBackStepArrival` en
+         * `lib/history-trail`).
+         */
+        recordBackStepArrival(backHref);
         router.back();
         return;
       }
     }
 
     /** Sin historial interno (aterrizaje directo o enlace compartido). */
+    recordBackStepArrival(fallbackHref);
     router.push(fallbackHref);
     scrollStorefrontToPageTop();
     window.setTimeout(scrollStorefrontToPageTop, 50);
