@@ -1,0 +1,87 @@
+"use client";
+
+import { useI18n } from "@/components/i18n/I18nProvider";
+import {
+  canGoBackInternally,
+  scrollStorefrontToPageTop,
+  storefrontHistoryBackHref,
+} from "@/lib/storefront-product-nav";
+import { cn } from "@/utils/cn";
+import { ArrowLeft } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import type { MouseEvent } from "react";
+
+type Props = {
+  /**
+   * Destino cuando no hay historial interno (aterrizaje directo o enlace
+   * compartido): la vista general de la marca en las categorías por tipo,
+   * la página principal en la vista de marca, el catálogo y la búsqueda.
+   */
+  fallbackHref: string;
+  className?: string;
+};
+
+/**
+ * Banda «Volver» de las páginas de listado (categoría por marca y tipo,
+ * vista general de marca, catálogo y resultados de búsqueda): la misma
+ * pastilla azul de la ficha de producto, en la misma banda fija bajo el
+ * header, visible sin hacer scroll.
+ *
+ * El regreso usa el historial real de la pestaña (mismo mecanismo que el
+ * botón de la ficha, `lib/history-trail` vía `lib/storefront-product-nav`):
+ * si la entrada anterior es del propio sitio, `router.back()` vuelve a
+ * ella conservando su estado en la URL (página, filtros, orden) y la
+ * posición de scroll que restaura el navegador. Sin historial interno se
+ * navega al respaldo de la plantilla.
+ */
+export function StorefrontListingBackLink({ fallbackHref, className }: Props) {
+  const { t } = useI18n();
+  const router = useRouter();
+
+  const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      event.button !== 0
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+
+    if (canGoBackInternally()) {
+      const backHref = storefrontHistoryBackHref();
+      const currentHref = `${window.location.pathname}${window.location.search}`;
+      if (backHref && backHref !== currentHref) {
+        router.back();
+        return;
+      }
+    }
+
+    /** Sin historial interno (aterrizaje directo o enlace compartido). */
+    router.push(fallbackHref);
+    scrollStorefrontToPageTop();
+    window.setTimeout(scrollStorefrontToPageTop, 50);
+  };
+
+  return (
+    <div className="sticky top-[var(--site-header-height)] z-40 border-b border-border/60 bg-card/85 backdrop-blur-md">
+      <div className="mx-auto max-w-7xl px-4 py-2 sm:px-6 lg:px-8">
+        <Link
+          href={fallbackHref}
+          onClick={handleClick}
+          className={cn(
+            "inline-flex cursor-pointer items-center gap-1.5 self-start rounded-full border border-primary bg-primary px-3.5 py-2 text-sm font-semibold leading-none text-primary-foreground shadow-sm no-underline transition-colors hover:bg-primary/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2",
+            className,
+          )}
+        >
+          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden strokeWidth={2.5} />
+          {t("storefront.productDetail.back")}
+        </Link>
+      </div>
+    </div>
+  );
+}

@@ -1,6 +1,7 @@
 import { HomeSectionHeading } from "@/components/marketing/HomeSectionHeading";
 import { LocalizedText } from "@/components/i18n/LocalizedText";
 import { MarketingBreadcrumb } from "@/components/marketing/MarketingBreadcrumb";
+import { StorefrontListingBackLink } from "@/components/store/StorefrontListingBackLink";
 import { StorefrontLocalizedName } from "@/components/store/StorefrontLocalizedName";
 import { StorefrontProductCatalog } from "@/components/store/StorefrontProductCatalog";
 import { StorefrontTieredDocumentTitle } from "@/components/store/StorefrontTieredDocumentTitle";
@@ -75,6 +76,15 @@ export default async function BrandTypePage({ params, searchParams }: Props) {
 
   return (
     <main className="min-h-[60vh] bg-gradient-to-b from-muted/25 to-background">
+      {/*
+        Banda «Volver» fija bajo el header, como en la ficha: regreso con
+        el historial real y, sin historial (aterrizaje directo), respaldo
+        a la vista general de la marca.
+      */}
+      <StorefrontListingBackLink
+        className={inter.className}
+        fallbackHref={`/brands/${brand.slug}`}
+      />
       <StorefrontTieredDocumentTitle
         primaryName={brand.name}
         primaryNameEn={brand.nameEn}

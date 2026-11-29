@@ -1,6 +1,7 @@
 import { LocalizedText } from "@/components/i18n/LocalizedText";
 import { HomeSectionHeading } from "@/components/marketing/HomeSectionHeading";
 import { MarketingBreadcrumb } from "@/components/marketing/MarketingBreadcrumb";
+import { StorefrontListingBackLink } from "@/components/store/StorefrontListingBackLink";
 import { StorefrontProductCatalog } from "@/components/store/StorefrontProductCatalog";
 import type { Locale } from "@/components/i18n/translations";
 import type { StorefrontPriceTier } from "@/lib/storefront-pricing";
@@ -25,6 +26,13 @@ export function SearchResultsPage({ catalog, priceTier, query, locale }: Props) 
 
   return (
     <main className="min-h-[60vh] bg-gradient-to-b from-muted/25 to-background">
+      {/*
+        Banda «Volver» fija bajo el header, como en la ficha: regreso con
+        el historial real y, sin historial (aterrizaje directo), respaldo
+        a la página principal. Cubre el catálogo general y la búsqueda,
+        que comparten esta plantilla.
+      */}
+      <StorefrontListingBackLink className={inter.className} fallbackHref="/" />
       <div className="border-b border-border/60 bg-card/40">
         <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6 md:pt-6 md:pb-4 lg:px-8">
           <MarketingBreadcrumb
