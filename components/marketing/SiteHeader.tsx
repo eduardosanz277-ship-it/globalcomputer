@@ -347,7 +347,8 @@ type MobileNavPanel =
   | { kind: "security" }
   | { kind: "brands" }
   | { kind: "categories" }
-  | { kind: "services" };
+  | { kind: "services" }
+  | { kind: "contact" };
 
 function mobileNavPanelKey(panel: MobileNavPanel): string {
   switch (panel.kind) {
@@ -361,6 +362,8 @@ function mobileNavPanelKey(panel: MobileNavPanel): string {
       return "categories";
     case "services":
       return "services";
+    case "contact":
+      return "contact";
   }
 }
 
@@ -1724,38 +1727,62 @@ export function SiteHeader({ user }: Props) {
                 )}
               </div>
 
-              <DesktopNavLink href="/contact">
-                {t("header.nav.contact")}
-              </DesktopNavLink>
-
-              <a
-                href="https://wa.me/17863951076"
-                target="_blank"
-                rel="noopener noreferrer"
-                className={cn(
-                  "group/navitem flex snap-start items-center pr-3 sm:pr-4",
-                  desktopNavRowHeightClass,
-                  desktopNavPrimaryLabelClass,
-                )}
-              >
-                <span className="relative inline-flex h-full items-center">
-                  <span className="inline-flex items-center gap-1.5">
-                    <MessageCircle
-                      className="h-4 w-4 shrink-0 text-[#25D366]"
-                      strokeWidth={2.25}
-                      aria-hidden
-                    />
-                    <span>{t("header.nav.whatsapp")}</span>
-                  </span>
-                  <span
-                    aria-hidden
+              <div className="group/contact relative flex items-center">
+                <DesktopNavDropdownTrigger
+                  label={t("header.nav.contact")}
+                  hoverClass="group-hover/contact:scale-x-100"
+                />
+                <div className="pointer-events-none invisible absolute left-0 top-full z-[60] -mt-1 flex flex-col pt-1 opacity-0 transition-none group-hover/contact:pointer-events-auto group-hover/contact:visible group-hover/contact:opacity-100">
+                  <div
                     className={cn(
-                      desktopNavUnderlineClass,
-                      "group-hover/navitem:scale-x-100",
+                      megaPanelClass,
+                      "min-w-[18rem] max-w-[22rem] p-0 font-roboto",
                     )}
-                  />
-                </span>
-              </a>
+                  >
+                    <ul className="grid gap-1.5 p-1.5">
+                      <li>
+                        <Link
+                          href="/contact"
+                          onClick={armDesktopNavStripSuppress}
+                          className={navMegaLeafCardClass}
+                        >
+                          <span className="truncate">
+                            {t("header.nav.contactForm")}
+                          </span>
+                          <ChevronRight
+                            className="h-4 w-4 shrink-0 text-primary"
+                            aria-hidden
+                          />
+                        </Link>
+                      </li>
+                      <li>
+                        <a
+                          href="https://wa.me/17863951076"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={armDesktopNavStripSuppress}
+                          className={navMegaLeafCardClass}
+                        >
+                          <span className="inline-flex min-w-0 items-center gap-1.5">
+                            <MessageCircle
+                              className="h-4 w-4 shrink-0 text-[#25D366]"
+                              strokeWidth={2.25}
+                              aria-hidden
+                            />
+                            <span className="truncate">
+                              {t("header.nav.whatsapp")}
+                            </span>
+                          </span>
+                          <ChevronRight
+                            className="h-4 w-4 shrink-0 text-primary"
+                            aria-hidden
+                          />
+                        </a>
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
 
               {/*
               <Link
@@ -1963,38 +1990,32 @@ export function SiteHeader({ user }: Props) {
                                 aria-hidden
                               />
                             </button>
-                            <Link
-                              href="/contact"
-                              onClick={() => setMobileNavOpen(false)}
+                            <button
+                              type="button"
                               className={cn(
                                 mobileNavRootRowClass,
+                                "justify-between text-left",
                                 navPrimaryLabelClass,
                               )}
+                              onClick={() =>
+                                pushMobileNavPanel({ kind: "contact" })
+                              }
                             >
-                              <Mail
-                                className={mobileNavRootIconClass}
-                                strokeWidth={2}
+                              <span className="flex min-w-0 items-center gap-2">
+                                <Mail
+                                  className={mobileNavRootIconClass}
+                                  strokeWidth={2}
+                                  aria-hidden
+                                />
+                                <span className="truncate">
+                                  {t("header.nav.contact")}
+                                </span>
+                              </span>
+                              <ChevronRight
+                                className="h-4 w-4 shrink-0 opacity-80"
                                 aria-hidden
                               />
-                              {t("header.nav.contact")}
-                            </Link>
-                            <a
-                              href="https://wa.me/17863951076"
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onClick={() => setMobileNavOpen(false)}
-                              className={cn(
-                                "mx-3 flex items-center gap-2 rounded-xl border border-[#1ebe57]/40 bg-[#1ebe57]/15 px-3 py-2.5 shadow-sm transition hover:bg-[#1ebe57]/25",
-                                navPrimaryLabelClass,
-                              )}
-                            >
-                              <MessageCircle
-                                className="h-4 w-4 shrink-0 text-[#1ebe57]"
-                                strokeWidth={2}
-                                aria-hidden
-                              />
-                              {t("header.nav.whatsapp")}
-                            </a>
+                            </button>
                             {/*
                             <Link
                               href="/leave-review"
@@ -2596,6 +2617,75 @@ export function SiteHeader({ user }: Props) {
                                   </Link>
                                 ))
                               )}
+                            </div>
+                          </>
+                        ) : panel.kind === "contact" ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={popMobileNavPanel}
+                              className={cn(
+                                "flex w-full shrink-0 items-center gap-2 border-b border-border/60 bg-[#e4e7ec] px-3 py-2.5 text-left transition hover:bg-muted/60",
+                              )}
+                              aria-label={t("header.backToMainMenu")}
+                            >
+                              <ChevronLeft
+                                className="h-5 w-5 shrink-0"
+                                aria-hidden
+                              />
+                              <Mail
+                                className={cn(
+                                  mobileNavRootIconClass,
+                                  "text-foreground/70",
+                                )}
+                                strokeWidth={2}
+                                aria-hidden
+                              />
+                              <span
+                                className={cn(
+                                  "min-w-0 flex-1 truncate",
+                                  navPrimaryLabelClass,
+                                )}
+                              >
+                                {t("header.nav.contact")}
+                              </span>
+                            </button>
+                            <div className="grid min-h-0 flex-1 auto-rows-min gap-2 overflow-y-auto overscroll-contain p-3">
+                              <Link
+                                href="/contact"
+                                onClick={() => setMobileNavOpen(false)}
+                                className={mobileNavLeafCardClass}
+                              >
+                                <span className="min-w-0 truncate">
+                                  {t("header.nav.contactForm")}
+                                </span>
+                                <ChevronRight
+                                  className="h-4 w-4 shrink-0 text-primary"
+                                  aria-hidden
+                                />
+                              </Link>
+                              <a
+                                href="https://wa.me/17863951076"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={() => setMobileNavOpen(false)}
+                                className="flex items-center justify-between gap-2 rounded-xl border border-[#1ebe57]/40 bg-[#1ebe57]/15 px-4 py-3 text-sm font-medium text-foreground shadow-sm transition hover:bg-[#1ebe57]/25"
+                              >
+                                <span className="flex min-w-0 items-center gap-2">
+                                  <MessageCircle
+                                    className="h-4 w-4 shrink-0 text-[#1ebe57]"
+                                    strokeWidth={2}
+                                    aria-hidden
+                                  />
+                                  <span className="min-w-0 truncate">
+                                    {t("header.nav.whatsapp")}
+                                  </span>
+                                </span>
+                                <ChevronRight
+                                  className="h-4 w-4 shrink-0 text-[#1ebe57]"
+                                  aria-hidden
+                                />
+                              </a>
                             </div>
                           </>
                         ) : null}

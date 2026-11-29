@@ -216,6 +216,7 @@ export const es = {
       brands: "Ver marcas",
       services: "Servicios",
       contact: "Contacto",
+      contactForm: "Formulario de contacto",
       whatsapp: "Escríbenos por WhatsApp",
       cart: "Carrito",
     },

@@ -212,6 +212,7 @@ export const en = {
       brands: "View brands",
       services: "Services",
       contact: "Contact",
+      contactForm: "Contact form",
       whatsapp: "Message us on WhatsApp",
       cart: "Cart",
     },
