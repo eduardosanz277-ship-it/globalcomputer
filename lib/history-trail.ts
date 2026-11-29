@@ -72,7 +72,17 @@ function writeHistoryTrail(trail: HistoryTrail): void {
     const index = Math.max(0, trail.index - overflow);
     window.sessionStorage.setItem(
       HISTORY_TRAIL_KEY,
-      JSON.stringify({ stack, index }),
+      JSON.stringify({
+        stack,
+        index,
+        /**
+         * Sin persistir este campo, la detección push/replace por delta de
+         * `history.length` nunca funcionaba: cada lectura lo veía ausente y
+         * todo `replace` (filtros del catálogo) se trataba como push,
+         * dejando entradas fantasma en el rastro.
+         */
+        lastHistoryLength: trail.lastHistoryLength,
+      }),
     );
   } catch {
     /* storage lleno o bloqueado */
@@ -108,7 +118,7 @@ function nearestStackIndex(stack: string[], href: string, index: number): number
  *   pasos anteriores.
  * - `push`: navegación nueva. Si `history.length` creció es un push real:
  *   descarta el «adelante» y apila. Si no creció, fue un `replace` (p. ej.
- *   la paginación del catálogo): sustituye la entrada actual, sin mover el
+ *   los filtros del catálogo): sustituye la entrada actual, sin mover el
  *   índice ni inventar un paso que el historial no tiene.
  * - `pop`: atrás/adelante; mueve el índice a la ocurrencia más cercana del
  *   destino en la pila (la búsqueda ya no se limita a las entradas
@@ -162,8 +172,8 @@ export function syncHistoryTrail(href: string, kind: HistorySyncKind): void {
      *  el índice a la ocurrencia más cercana, como en un `pop`. */
     trail.index = nearestStackIndex(trail.stack, href, trail.index);
   } else {
-    /** `replace`: la entrada actual cambia de URL (query de paginación o
-     *  filtros) sin crear un paso nuevo en el historial. */
+    /** `replace`: la entrada actual cambia de URL (query de filtros u
+     *  orden del catálogo) sin crear un paso nuevo en el historial. */
     trail.stack[trail.index] = href;
   }
   writeHistoryTrail({ ...trail, lastHistoryLength: historyLength });
@@ -212,12 +222,58 @@ let pendingPopHref: string | null = null;
 let lastPopHref: string | null = null;
 let popTrackingInitialized = false;
 
+/**
+ * Llegada «pop» durable (sessionStorage): el mismo dato que `lastPopHref`
+ * pero persistido en el momento del `popstate`, con su marca de tiempo.
+ *
+ * La versión en memoria no bastaba para la restauración del menú
+ * «Categorías»: cualquier sincronización del rastro que no fuera `pop`
+ * entre el `popstate` y el efecto del header la ponía a `null` y la
+ * restauración fallaba en silencio (la foto se consumía sin aplicarse).
+ * Persistida, el consumidor la valida contra la foto que quiere restaurar
+ * (la llegada debe ser al mismo destino y POSTERIOR al guardado de la
+ * foto), sin depender del orden de efectos ni de remontajes del header.
+ */
+const LAST_POP_ARRIVAL_KEY = "gc:last-pop-arrival";
+
+export type LastPopArrival = { href: string; at: number };
+
+function persistLastPopArrival(href: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const arrival: LastPopArrival = { href, at: Date.now() };
+    window.sessionStorage.setItem(
+      LAST_POP_ARRIVAL_KEY,
+      JSON.stringify(arrival),
+    );
+  } catch {
+    /* storage lleno o bloqueado */
+  }
+}
+
+/** Última llegada por paso atrás/adelante registrada, o `null` si no hay ninguna en la sesión. */
+export function readLastPopArrival(): LastPopArrival | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(LAST_POP_ARRIVAL_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<LastPopArrival>;
+    if (typeof parsed.href !== "string" || typeof parsed.at !== "number") {
+      return null;
+    }
+    return { href: parsed.href, at: parsed.at };
+  } catch {
+    return null;
+  }
+}
+
 export function initPopNavigationTracking(): void {
   if (popTrackingInitialized || typeof window === "undefined") return;
   popTrackingInitialized = true;
   window.addEventListener("popstate", () => {
     pendingPopHref = currentHistoryHref();
     lastPopHref = pendingPopHref;
+    persistLastPopArrival(pendingPopHref);
   });
 }
 

@@ -34,9 +34,10 @@ import {
  *
  * El efecto corre también en cambios de SOLO query (paginación y filtros
  * del catálogo, búsqueda): el rastro tiene que registrarlos para no quedar
- * desfasado de la URL real (un `replace` de paginación sustituye la entrada
- * actual; un push con query apila), pero el scroll NO se toca en ese caso,
- * igual que no se tocaba cuando esos cambios no disparaban ningún efecto.
+ * desfasado de la URL real (un `replace` de filtros sustituye la entrada
+ * actual; un push con query, como el de paginación, apila), pero el scroll
+ * NO se toca en ese caso, igual que no se tocaba cuando esos cambios no
+ * disparaban ningún efecto.
  */
 function ScrollToTopOnPathnameInner() {
   const pathname = usePathname();

@@ -213,6 +213,28 @@ export function StorefrontProductCatalog({ catalog, priceTier }: Props) {
     [pathname, router, searchParams, setOptimisticQuery],
   );
 
+  /**
+   * Cambio de PÁGINA: a diferencia de filtros y orden (que sustituyen la
+   * entrada actual con `replace`), pasar de página es un paso de historial
+   * real (`push`). Con `replace` la página 2 ocupaba el lugar de la 1 y el
+   * botón «Volver» saltaba fuera de la categoría, perdiendo la página 1:
+   * la secuencia que pide el dueño es página 2 → Volver → página 1 →
+   * Volver → paso anterior, y eso exige una entrada por página.
+   */
+  const navigateToPage = useCallback(
+    (next: StorefrontCatalogQuery) => {
+      const qs = writeStorefrontCatalogQuery(
+        next,
+        new URLSearchParams(searchParams.toString()),
+      ).toString();
+      startNavigation(() => {
+        setOptimisticQuery(next);
+        router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      });
+    },
+    [pathname, router, searchParams, setOptimisticQuery],
+  );
+
   /** Cambiar cualquier filtro u orden vuelve a la primera página (como antes). */
   const updateFilters = (patch: Partial<StorefrontCatalogQuery>) => {
     navigate({ ...current, ...patch, page: 0 });
@@ -431,20 +453,20 @@ export function StorefrontProductCatalog({ catalog, priceTier }: Props) {
 
   /**
    * Scroll al cambiar de página con la paginación: la navegación usa
-   * `router.replace(..., { scroll: false })`, así que sin esto el usuario
-   * se quedaba abajo (donde están los controles) al pasar de página y
-   * tenía que subir a mano. La bandera la pone SOLO `goToPage` (botones de
-   * primera/anterior/siguiente/última): el efecto corre cuando el servidor
-   * confirma la página nueva y sube al inicio del listado. Volver con el
-   * historial (paso atrás) nunca pone la bandera, así que la restauración
-   * de posición del navegador queda intacta.
+   * `scroll: false`, así que sin esto el usuario se quedaba abajo (donde
+   * están los controles) al pasar de página y tenía que subir a mano. La
+   * bandera la pone SOLO `goToPage` (botones de primera/anterior/
+   * siguiente/última): el efecto corre cuando el servidor confirma la
+   * página nueva y sube al inicio del listado. Volver con el historial
+   * (paso atrás a la página anterior) nunca pone la bandera, así que la
+   * restauración de posición del navegador queda intacta.
    */
   const catalogRootRef = useRef<HTMLDivElement>(null);
   const pendingPageTopRef = useRef(false);
 
   const goToPage = (pageIndex: number) => {
     pendingPageTopRef.current = true;
-    navigate({ ...current, page: pageIndex });
+    navigateToPage({ ...current, page: pageIndex });
   };
 
   useLayoutEffect(() => {

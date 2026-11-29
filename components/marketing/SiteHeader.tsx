@@ -15,7 +15,11 @@ import {
   readCategoriesMenuSnapshot,
   saveCategoriesMenuSnapshot,
 } from "@/lib/categories-menu-state";
-import { currentHistoryHref, peekLastPopHref } from "@/lib/history-trail";
+import {
+  currentHistoryHref,
+  peekLastPopHref,
+  readLastPopArrival,
+} from "@/lib/history-trail";
 import { GC_CART_OPEN_EVENT, gcCartTotalUnits } from "@/lib/store-cart";
 import { resolveStorefrontPriceTier } from "@/lib/storefront-pricing";
 import { slugify } from "@/lib/slugify";
@@ -409,7 +413,9 @@ function MobileNavSplitRow({
         </button>
       </div>
       {open ? (
-        <div className="grid gap-2 pl-4 pt-1.5">{children}</div>
+        /** Sin sangría: las hojas quedan al ras de la tarjeta cabecera,
+         *  mismos bordes izquierdo y derecho en todo el menú. */
+        <div className="grid gap-2 pt-1.5">{children}</div>
       ) : null}
     </div>
   );
@@ -477,7 +483,9 @@ function MobileNavAccordionRow({
         </button>
       </div>
       {open ? (
-        <div className="grid gap-2 pl-4 pt-1.5">{children}</div>
+        /** Sin sangría: las hojas quedan al ras de la tarjeta cabecera,
+         *  mismos bordes izquierdo y derecho en todo el menú. */
+        <div className="grid gap-2 pt-1.5">{children}</div>
       ) : null}
     </div>
   );
@@ -667,9 +675,11 @@ export function SiteHeader({ user }: Props) {
 
   /**
    * Filas principales del panel raíz móvil (Inicio, Categorías, Sistemas
-   * de seguridad, Ver marcas, Servicios y Contacto): TODAS con el mismo
-   * tratamiento base de tarjeta blanca suave sobre el gris del drawer,
-   * para que ninguna se lea como seleccionada por accidente.
+   * de seguridad, Ver marcas, Servicios y Contacto) Y las de la sección de
+   * cuenta (Iniciar sesión, Crear cuenta, Mi cuenta, Pedidos, Direcciones
+   * y Panel): TODAS con el mismo tratamiento base de tarjeta blanca suave
+   * sobre el gris del drawer, para que ninguna se lea como seleccionada
+   * por accidente ni quede como texto plano entre tarjetas.
    */
   const mobileNavRootRowClass =
     "mx-3 flex items-center gap-2 rounded-xl bg-white/85 px-3 py-2.5 shadow-sm transition hover:bg-white";
@@ -762,14 +772,39 @@ export function SiteHeader({ user }: Props) {
    * navegación nueva a esta vista no hereda un menú abierto viejo. Corre
    * DESPUÉS del efecto de supresión de arriba y del cierre del drawer por
    * cambio de ruta (efecto de layout), así que lo restaurado gana.
+   *
+   * Dos fragilidades corregidas (la restauración fallaba en vivo con el
+   * menú siempre cerrado):
+   * - La llegada «pop» ya no se lee solo de la señal en memoria
+   *   (`peekLastPopHref`), que cualquier sincronización del rastro que no
+   *   sea `pop` pone a `null` antes de que este efecto corra: se acepta
+   *   también la llegada durable de sessionStorage (`readLastPopArrival`),
+   *   válida si es a esta misma vista y POSTERIOR al guardado de la foto
+   *   (la foto se guarda al salir; la llegada que la restaura es el viaje
+   *   de vuelta, necesariamente después).
+   * - El intento solo corre cuando la URL CAMBIÓ de verdad respecto a la
+   *   última revisión: el render que provoca el propio clic de la hoja (la
+   *   foto se guarda y el drawer se cierra en el mismo gesto, aún en la
+   *   vista de origen) ya no consume la foto recién guardada.
    */
+  const categoriesRestoreHrefRef = useRef<string | null>(null);
   useEffect(() => {
+    const href = currentHistoryHref();
+    if (!href) return;
+    const previousHref = categoriesRestoreHrefRef.current;
+    categoriesRestoreHrefRef.current = href;
+    if (previousHref === href) return;
     const snapshot = readCategoriesMenuSnapshot();
     if (!snapshot) return;
-    const href = currentHistoryHref();
     if (snapshot.returnTo !== href) return;
     clearCategoriesMenuSnapshot();
-    if (peekLastPopHref() !== href) return;
+    const arrival = readLastPopArrival();
+    const arrivedByPop =
+      (arrival !== null &&
+        arrival.href === href &&
+        arrival.at > snapshot.savedAt) ||
+      peekLastPopHref() === href;
+    if (!arrivedByPop) return;
     const stack: MobileNavPanel[] = snapshot.mobilePanelKinds.includes(
       "categories",
     )
@@ -2001,12 +2036,12 @@ export function SiteHeader({ user }: Props) {
                                       href="/admin/home"
                                       onClick={() => setMobileNavOpen(false)}
                                       className={cn(
-                                        "flex items-center gap-2 rounded-lg px-3 py-2 transition hover:bg-muted",
+                                        mobileNavRootRowClass,
                                         navPrimaryLabelClass,
                                       )}
                                     >
                                       <LayoutDashboard
-                                        className="h-4 w-4"
+                                        className={mobileNavRootIconClass}
                                         strokeWidth={2}
                                       />
                                       {t("header.adminPanel")}
@@ -2034,12 +2069,12 @@ export function SiteHeader({ user }: Props) {
                                       href="/profile"
                                       onClick={() => setMobileNavOpen(false)}
                                       className={cn(
-                                        "flex items-center gap-2 rounded-lg px-3 py-2 transition hover:bg-muted",
+                                        mobileNavRootRowClass,
                                         navPrimaryLabelClass,
                                       )}
                                     >
                                       <UserRound
-                                        className="h-4 w-4 shrink-0"
+                                        className={mobileNavRootIconClass}
                                         strokeWidth={2}
                                         aria-hidden
                                       />
@@ -2049,12 +2084,12 @@ export function SiteHeader({ user }: Props) {
                                       href="/profile?tab=orders"
                                       onClick={() => setMobileNavOpen(false)}
                                       className={cn(
-                                        "flex items-center gap-2 rounded-lg px-3 py-2 transition hover:bg-muted",
+                                        mobileNavRootRowClass,
                                         navPrimaryLabelClass,
                                       )}
                                     >
                                       <Package
-                                        className="h-4 w-4 shrink-0"
+                                        className={mobileNavRootIconClass}
                                         strokeWidth={2}
                                         aria-hidden
                                       />
@@ -2064,12 +2099,12 @@ export function SiteHeader({ user }: Props) {
                                       href="/profile?tab=addresses"
                                       onClick={() => setMobileNavOpen(false)}
                                       className={cn(
-                                        "flex items-center gap-2 rounded-lg px-3 py-2 transition hover:bg-muted",
+                                        mobileNavRootRowClass,
                                         navPrimaryLabelClass,
                                       )}
                                     >
                                       <MapPin
-                                        className="h-4 w-4 shrink-0"
+                                        className={mobileNavRootIconClass}
                                         strokeWidth={2}
                                         aria-hidden
                                       />
@@ -2100,23 +2135,26 @@ export function SiteHeader({ user }: Props) {
                                   href="/login"
                                   onClick={() => setMobileNavOpen(false)}
                                   className={cn(
-                                    "mt-1 flex items-center gap-2 rounded-lg border-t border-border/70 px-3 py-2 transition hover:bg-muted",
+                                    mobileNavRootRowClass,
                                     navPrimaryLabelClass,
                                   )}
                                 >
-                                  <LogIn className="h-4 w-4" strokeWidth={2} />
+                                  <LogIn
+                                    className={mobileNavRootIconClass}
+                                    strokeWidth={2}
+                                  />
                                   {t("header.signIn")}
                                 </Link>
                                 <Link
                                   href="/register/empresa"
                                   onClick={() => setMobileNavOpen(false)}
                                   className={cn(
-                                    "flex items-center gap-2 rounded-lg px-3 py-2 transition hover:bg-muted",
+                                    mobileNavRootRowClass,
                                     navPrimaryLabelClass,
                                   )}
                                 >
                                   <UserRoundPlus
-                                    className="h-4 w-4"
+                                    className={mobileNavRootIconClass}
                                     strokeWidth={2}
                                   />
                                   {t("header.createAccount")}
@@ -2129,12 +2167,12 @@ export function SiteHeader({ user }: Props) {
                                   href="/profile?tab=orders"
                                   onClick={() => setMobileNavOpen(false)}
                                   className={cn(
-                                    "flex items-center gap-2 rounded-lg px-3 py-2 transition hover:bg-muted",
+                                    mobileNavRootRowClass,
                                     navPrimaryLabelClass,
                                   )}
                                 >
                                   <Package
-                                    className="h-4 w-4 shrink-0"
+                                    className={mobileNavRootIconClass}
                                     strokeWidth={2}
                                     aria-hidden
                                   />
@@ -2144,12 +2182,12 @@ export function SiteHeader({ user }: Props) {
                                   href="/profile?tab=addresses"
                                   onClick={() => setMobileNavOpen(false)}
                                   className={cn(
-                                    "flex items-center gap-2 rounded-lg px-3 py-2 transition hover:bg-muted",
+                                    mobileNavRootRowClass,
                                     navPrimaryLabelClass,
                                   )}
                                 >
                                   <MapPin
-                                    className="h-4 w-4 shrink-0"
+                                    className={mobileNavRootIconClass}
                                     strokeWidth={2}
                                     aria-hidden
                                   />
@@ -2221,7 +2259,7 @@ export function SiteHeader({ user }: Props) {
                                             aria-hidden
                                           />
                                         </summary>
-                                        <div className="grid gap-2 pl-4 pt-1.5">
+                                        <div className="grid gap-2 pt-1.5">
                                           {general.specifics.map((specific) => (
                                             <Link
                                               key={specific.id}
