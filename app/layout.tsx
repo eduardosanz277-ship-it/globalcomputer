@@ -5,6 +5,7 @@ import { Inter, Outfit, Roboto } from "next/font/google";
 import { ScrollToTopOnPathname } from "@/components/ScrollToTopOnPathname";
 import { AppLoadingListener } from "@/components/AppLoadingListener";
 import { ConditionalSiteHeader } from "@/components/marketing/ConditionalSiteHeader";
+import { StorefrontGlobalBackLink } from "@/components/store/StorefrontGlobalBackLink";
 import { ConditionalSiteFooter } from "@/components/marketing/ConditionalSiteFooter";
 import { HomeBackToTopButton } from "@/components/marketing/HomeBackToTopButton";
 import { I18nProvider } from "@/components/i18n/I18nProvider";
@@ -71,6 +72,7 @@ export default async function RootLayout({
           <AppLoadingListener />
           <ScrollToTopOnPathname />
           <ConditionalSiteHeader user={user} />
+          <StorefrontGlobalBackLink />
           <main className="relative isolate z-0 flex-1">
             <PublicNavigationGuard>{children}</PublicNavigationGuard>
           </main>
