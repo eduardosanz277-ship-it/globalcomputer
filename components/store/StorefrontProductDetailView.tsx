@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { inter } from "@/lib/fonts/inter";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
   ChevronLeft,
@@ -788,6 +788,31 @@ export function StorefrontProductDetailView({
     setActiveIdx(0);
     setSelectedVariantSku(null);
   }, [product.id]);
+
+  // Kits configurables: imagen compuesta por cantidad de cámaras.
+  // Convención de datos (2026-11-29): las imágenes compuestas de cada kit
+  // se registran en product_images con el token «-camaras-<n>» en el
+  // nombre del archivo (p. ej. «kit-ds-2cd2347g2-lu-camaras-8.png») y van
+  // anexadas al final de la galería, sin alterar el orden de las demás.
+  // Al cambiar la cantidad de cámaras en el configurador, la imagen
+  // principal pasa a la compuesta de esa cantidad; si esa cantidad no
+  // tiene compuesta, la galería normal queda como respaldo.
+  const composedImageIndexByCameras = useMemo(() => {
+    const map = new Map<string, number>();
+    images.forEach((img, i) => {
+      const match = /-camaras-(\d+)\.png/i.exec(img.url ?? "");
+      if (match) map.set(match[1], i);
+    });
+    return map;
+  }, [images]);
+
+  const selectedCameras = selectedVariant?.option_values?.cameras;
+
+  useEffect(() => {
+    if (!selectedCameras) return;
+    const idx = composedImageIndexByCameras.get(String(selectedCameras));
+    if (idx !== undefined) setActiveIdx(idx);
+  }, [selectedCameras, composedImageIndexByCameras]);
 
   useEffect(() => {
     setCartQty((q) => Math.min(maxCartQty, Math.max(1, q)));
