@@ -33,6 +33,7 @@ export async function generateMetadata({ params }: Props) {
     title: service.name,
     description:
       short || `${service.name} · Servicios de Global Computers USA.`,
+    alternates: { canonical: `/services/${service.slug}` },
   };
 }
 

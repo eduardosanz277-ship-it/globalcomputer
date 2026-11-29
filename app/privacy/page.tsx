@@ -7,6 +7,7 @@ export const metadata: Metadata = {
   title: "Política de privacidad | Global Computers USA",
   description:
     "Conoce cómo Global Computers USA recopila, utiliza y protege tu información personal.",
+  alternates: { canonical: "/privacy" },
 };
 
 function ContactInfo({ lang }: { lang: "es" | "en" }) {

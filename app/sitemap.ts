@@ -1,0 +1,157 @@
+import type { MetadataRoute } from "next";
+import { SITE_URL } from "@/lib/site-url";
+import { getCatalogSupabase } from "@/lib/supabaseCatalogClient";
+
+/**
+ * Sitemap público del sitio: portada, páginas fijas, hojas de categoría
+ * vivas (marcas, tipos de marca y catálogo) y TODOS los productos activos.
+ * Se regenera como máximo cada hora (ISR).
+ */
+export const revalidate = 3600;
+
+const PAGE_SIZE = 1000;
+
+type ProductRow = { slug: string | null; updated_at: string | null };
+
+function url(path: string): string {
+  return `${SITE_URL}${path}`;
+}
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const entries: MetadataRoute.Sitemap = [
+    { url: url("/"), changeFrequency: "daily", priority: 1 },
+    { url: url("/products"), changeFrequency: "daily", priority: 0.9 },
+    { url: url("/products/featured"), changeFrequency: "daily", priority: 0.7 },
+    { url: url("/products/offers"), changeFrequency: "daily", priority: 0.7 },
+    { url: url("/brands"), changeFrequency: "weekly", priority: 0.7 },
+    { url: url("/categories"), changeFrequency: "weekly", priority: 0.7 },
+    { url: url("/security-system"), changeFrequency: "weekly", priority: 0.6 },
+    { url: url("/services"), changeFrequency: "weekly", priority: 0.6 },
+    { url: url("/contact"), changeFrequency: "monthly", priority: 0.5 },
+    { url: url("/privacy"), changeFrequency: "yearly", priority: 0.3 },
+    { url: url("/terms"), changeFrequency: "yearly", priority: 0.3 },
+    { url: url("/shipping-returns"), changeFrequency: "yearly", priority: 0.3 },
+  ];
+
+  try {
+    const supabase = await getCatalogSupabase();
+
+    // Marcas activas y sus tipos activos (hojas /brands/<marca>/<tipo>).
+    const { data: brands, error: brandsError } = await supabase
+      .from("brands")
+      .select("id, slug")
+      .eq("active", true);
+    if (brandsError) {
+      console.warn("[sitemap] brands", brandsError.message);
+    }
+    const brandSlugById = new Map<string, string>();
+    for (const brand of (brands ?? []) as { id: string; slug: string | null }[]) {
+      if (brand.slug) {
+        brandSlugById.set(brand.id, brand.slug);
+        entries.push({
+          url: url(`/brands/${brand.slug}`),
+          changeFrequency: "weekly",
+          priority: 0.7,
+        });
+      }
+    }
+
+    const { data: brandTypes, error: typesError } = await supabase
+      .from("brand_types")
+      .select("slug, brand_id")
+      .eq("active", true);
+    if (typesError) {
+      console.warn("[sitemap] brand_types", typesError.message);
+    }
+    for (const type of (brandTypes ?? []) as {
+      slug: string | null;
+      brand_id: string;
+    }[]) {
+      const brandSlug = brandSlugById.get(type.brand_id);
+      if (brandSlug && type.slug) {
+        entries.push({
+          url: url(`/brands/${brandSlug}/${type.slug}`),
+          changeFrequency: "weekly",
+          priority: 0.8,
+        });
+      }
+    }
+
+    // Categorías y subcategorías vivas del catálogo (/catalog/<cat>[/<sub>]).
+    const { data: categories, error: categoriesError } = await supabase
+      .from("categories")
+      .select("id, slug")
+      .is("deleted_at", null);
+    if (categoriesError) {
+      console.warn("[sitemap] categories", categoriesError.message);
+    }
+    const categorySlugById = new Map<string, string>();
+    for (const category of (categories ?? []) as {
+      id: string;
+      slug: string | null;
+    }[]) {
+      if (category.slug) {
+        categorySlugById.set(category.id, category.slug);
+        entries.push({
+          url: url(`/catalog/${category.slug}`),
+          changeFrequency: "weekly",
+          priority: 0.7,
+        });
+      }
+    }
+
+    const { data: subcategories, error: subcategoriesError } = await supabase
+      .from("subcategories")
+      .select("slug, category_id")
+      .is("deleted_at", null);
+    if (subcategoriesError) {
+      console.warn("[sitemap] subcategories", subcategoriesError.message);
+    }
+    for (const subcategory of (subcategories ?? []) as {
+      slug: string | null;
+      category_id: string;
+    }[]) {
+      const categorySlug = categorySlugById.get(subcategory.category_id);
+      if (categorySlug && subcategory.slug) {
+        entries.push({
+          url: url(`/catalog/${categorySlug}/${subcategory.slug}`),
+          changeFrequency: "weekly",
+          priority: 0.7,
+        });
+      }
+    }
+
+    // Todos los productos activos, paginados (PostgREST corta en 1000).
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const { data: products, error: productsError } = await supabase
+        .from("products")
+        .select("slug, updated_at")
+        .eq("active", true)
+        .order("id", { ascending: true })
+        .range(from, from + PAGE_SIZE - 1);
+      if (productsError) {
+        console.warn("[sitemap] products", productsError.message);
+        break;
+      }
+      const rows = (products ?? []) as ProductRow[];
+      for (const product of rows) {
+        if (!product.slug) continue;
+        entries.push({
+          url: url(`/products/${product.slug}`),
+          lastModified: product.updated_at
+            ? new Date(product.updated_at)
+            : undefined,
+          changeFrequency: "weekly",
+          priority: 0.8,
+        });
+      }
+      if (rows.length < PAGE_SIZE) break;
+    }
+  } catch (error) {
+    // El sitemap nunca debe tumbar la ruta: se sirve lo estático si la
+    // lectura del catálogo falla, y la siguiente regeneración lo completa.
+    console.warn("[sitemap] catalog read failed", error);
+  }
+
+  return entries;
+}

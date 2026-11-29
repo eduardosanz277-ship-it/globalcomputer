@@ -14,12 +14,14 @@ export async function generateMetadata(): Promise<Metadata> {
       title: "All products",
       description:
         "Full catalog: cameras, recorders, kits, and accessories available in the store.",
+      alternates: { canonical: "/products" },
     };
   }
   return {
     title: "Todos los productos",
     description:
       "Catálogo completo: cámaras, grabadoras, kits y accesorios disponibles en la tienda.",
+    alternates: { canonical: "/products" },
   };
 }
 

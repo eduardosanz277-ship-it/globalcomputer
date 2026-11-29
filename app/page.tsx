@@ -42,6 +42,7 @@ export const metadata: Metadata = {
   title: "Global Computers USA | Cámaras de Seguridad, Alarmas y Control de Acceso",
   description:
     "Tienda online de seguridad, cámaras IP, grabadoras y kits. Envíos, garantía y soporte.",
+  alternates: { canonical: "/" },
 };
 
 const CATEGORIES: Array<{

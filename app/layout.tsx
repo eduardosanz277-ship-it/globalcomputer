@@ -14,6 +14,7 @@ import { PublicNavigationGuard } from "@/components/errors/PublicNavigationGuard
 import { getServerLocale } from "@/lib/i18n/server-locale";
 import { getCurrentUserService } from "@/modules/auth/auth.service";
 import { getPublicSiteContact } from "@/lib/site-contact.server";
+import { SITE_URL } from "@/lib/site-url";
 import { type ReactNode } from "react";
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
@@ -37,6 +38,8 @@ const fontRoboto = Roboto({
   display: "swap",
 });
 export const metadata: Metadata = {
+  // Base oficial: las canónicas relativas de cada página se resuelven aquí.
+  metadataBase: new URL(SITE_URL),
   title: {
     default: "Global Computers USA",
     template: "%s | Global Computers USA",

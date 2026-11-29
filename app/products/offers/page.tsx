@@ -18,12 +18,14 @@ export async function generateMetadata(): Promise<Metadata> {
       title: "Offers",
       description:
         "Catalog of products currently on offer: cameras, recorders, kits, and accessories.",
+      alternates: { canonical: "/products/offers" },
     };
   }
   return {
     title: "Ofertas",
     description:
       "Catálogo de productos en oferta: cámaras, grabadoras, kits y accesorios.",
+    alternates: { canonical: "/products/offers" },
   };
 }
 

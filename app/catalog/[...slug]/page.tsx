@@ -53,6 +53,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         locale === "en"
           ? `Products in the ${categoryName} category.`
           : `Productos en la categoría ${categoryName}.`,
+      alternates: { canonical: `/catalog/${category.slug}` },
     };
   }
 
@@ -81,6 +82,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         locale === "en"
           ? `Products in ${subcategoryName} (${categoryName}).`
           : `Productos en ${subcategoryName} (${categoryName}).`,
+      alternates: {
+        canonical: `/catalog/${category.slug}/${subcategory.slug}`,
+      },
     };
   }
 

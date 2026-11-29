@@ -46,6 +46,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       locale === "en"
         ? `${tName} products from ${bName}.`
         : `Productos ${tName} de ${bName}.`,
+    alternates: { canonical: `/brands/${brand.slug}/${typeRow.slug}` },
   };
 }
 

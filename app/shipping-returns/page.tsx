@@ -7,6 +7,7 @@ export const metadata: Metadata = {
   title: "Envíos y devoluciones | Global Computers USA",
   description:
     "Información sobre el envío de pedidos y cómo solicitar una devolución en Global Computers USA.",
+  alternates: { canonical: "/shipping-returns" },
 };
 
 const SALES_EMAIL = "globalcomputerusasales@gmail.com";

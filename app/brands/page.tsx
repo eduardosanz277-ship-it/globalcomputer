@@ -16,11 +16,13 @@ export async function generateMetadata(): Promise<Metadata> {
     return {
       title: "Shop by brand",
       description: "Browse products by brand.",
+      alternates: { canonical: "/brands" },
     };
   }
   return {
     title: "Comprar por marca",
     description: "Explora productos organizados por marca.",
+    alternates: { canonical: "/brands" },
   };
 }
 

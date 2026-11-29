@@ -88,6 +88,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       (locale === "en"
         ? `${displayName} · ${brandName}. Buy at Global Computer USA.`
         : `${displayName} · ${brandName}. Compra en Global Computer USA.`),
+    alternates: { canonical: `/products/${product.slug}` },
   };
 }
 

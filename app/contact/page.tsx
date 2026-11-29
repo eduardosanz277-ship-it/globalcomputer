@@ -1,10 +1,15 @@
 import { inter } from "@/lib/fonts/inter";
+import type { Metadata } from "next";
 import { LocalizedText } from "@/components/i18n/LocalizedText";
 import { MarketingBreadcrumb } from "@/components/marketing/MarketingBreadcrumb";
 import { HomeSectionHeading } from "@/components/marketing/HomeSectionHeading";
 import { ContactPageClient } from "@/components/site/ContactPageClient";
 import { getPublicSiteContact } from "@/lib/site-contact.server";
 
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/contact" },
+};
 
 type Props = {
   searchParams: Promise<{ subject?: string }>;

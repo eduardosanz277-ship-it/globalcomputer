@@ -16,12 +16,14 @@ export async function generateMetadata(): Promise<Metadata> {
     return {
       title: "Security Systems",
       description: "Explore security system characteristics and filter products.",
+      alternates: { canonical: "/security-system" },
     };
   }
   return {
     title: "Sistemas de Seguridad",
     description:
       "Explora las características del sistema de seguridad y filtra productos.",
+    alternates: { canonical: "/security-system" },
   };
 }
 

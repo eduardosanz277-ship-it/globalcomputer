@@ -7,6 +7,7 @@ export const metadata: Metadata = {
   title: "Términos y condiciones | Global Computers USA",
   description:
     "Conoce los términos que regulan el uso del sitio y el programa de mensajes de texto de Global Computers USA.",
+  alternates: { canonical: "/terms" },
 };
 
 function ContactInfo({ lang }: { lang: "es" | "en" }) {

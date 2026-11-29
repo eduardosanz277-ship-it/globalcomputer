@@ -1,4 +1,5 @@
 import { inter } from "@/lib/fonts/inter";
+import type { Metadata } from "next";
 import { LocalizedText } from "@/components/i18n/LocalizedText";
 import { MarketingBreadcrumb } from "@/components/marketing/MarketingBreadcrumb";
 import { HomeSectionHeading } from "@/components/marketing/HomeSectionHeading";
@@ -12,6 +13,10 @@ import { getPublicSiteContact } from "@/lib/site-contact.server";
 import { getCatalogSupabase } from "@/lib/supabaseCatalogClient";
 import { assertRemoteOk } from "@/lib/errors/rsc-network-error";
 
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/services" },
+};
 
 export default async function ServicesPage() {
   const supabase = await getCatalogSupabase();

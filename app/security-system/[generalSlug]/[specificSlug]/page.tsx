@@ -54,6 +54,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       locale === "en"
         ? `Products in ${sName} (${gName}).`
         : `Productos en ${sName} (${gName}).`,
+    alternates: {
+      canonical: `/security-system/${general.slug}/${specific.slug}`,
+    },
   };
 }
 

@@ -15,12 +15,14 @@ export async function generateMetadata(): Promise<Metadata> {
       title: "Categories",
       description:
         "Explore Global Computers USA product categories and subcategories.",
+      alternates: { canonical: "/categories" },
     };
   }
   return {
     title: "Categorías",
     description:
       "Explora las categorías y subcategorías de productos de Global Computers USA.",
+    alternates: { canonical: "/categories" },
   };
 }
 

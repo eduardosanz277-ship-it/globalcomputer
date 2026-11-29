@@ -42,11 +42,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return {
       title: `${displayName} | ${catalogLabel}`,
       description: desc,
+      alternates: { canonical: `/brands/${brand.slug}` },
     };
   }
   return {
     title: `${displayName} | ${catalogLabel}`,
     description: desc,
+    alternates: { canonical: `/brands/${brand.slug}` },
   };
 }
 
