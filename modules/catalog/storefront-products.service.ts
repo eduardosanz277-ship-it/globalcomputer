@@ -1,6 +1,7 @@
 import { assertRemoteOk, failOnNetworkError } from "@/lib/errors/rsc-network-error";
 import { getCatalogSupabase, withCatalogCache } from "@/lib/supabaseCatalogClient";
 import { slugify } from "@/lib/slugify";
+import { listProductVariantsByProductIds } from "@/modules/catalog/storefront-product-variants.service";
 import type { StorefrontProduct } from "@/modules/catalog/storefront-product.shared";
 
 type RelationRecord = {
@@ -730,5 +731,17 @@ export async function getStorefrontProductsByIds(
     assertRemoteOk(error);
   }
   if (!data) return [];
-  return data.map((row) => mapStorefrontProductRow(row as Record<string, unknown>));
+  const products = data.map((row) =>
+    mapStorefrontProductRow(row as Record<string, unknown>),
+  );
+  // Variantes comprables para precio y configuración en el carrito; si la
+  // tabla aún no existe, el servicio devuelve vacío y todo sigue simple.
+  const variantsByProduct = await listProductVariantsByProductIds(
+    products.map((p) => p.id),
+  );
+  for (const product of products) {
+    const variants = variantsByProduct.get(product.id);
+    if (variants?.length) product.variants = variants;
+  }
+  return products;
 }

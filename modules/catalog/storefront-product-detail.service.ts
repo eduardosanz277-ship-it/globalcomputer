@@ -1,6 +1,8 @@
 import { failOnNetworkError } from "@/lib/errors/rsc-network-error";
 import { getCatalogSupabase } from "@/lib/supabaseCatalogClient";
 import { slugify } from "@/lib/slugify";
+import { listProductVariants } from "@/modules/catalog/storefront-product-variants.service";
+import type { StorefrontProductVariant } from "@/modules/catalog/storefront-product.shared";
 
 function warnUnlessNetwork(error: unknown, context: string): void {
   failOnNetworkError(error);
@@ -55,6 +57,12 @@ export type StorefrontProductDetail = {
     sort_order: number;
   }[];
   characteristics: StorefrontProductCharacteristicRow[];
+  /**
+   * Variantes comprables si el producto es configurable (kits con opciones).
+   * Vacío = producto simple. Se carga aparte para degradar con gracia si la
+   * tabla `product_variants` aún no existe en Supabase.
+   */
+  variants: StorefrontProductVariant[];
 };
 
 type DetailRelation = {
@@ -312,7 +320,16 @@ function mapDetailRow(row: Record<string, unknown>): StorefrontProductDetail {
     updated_at: String(row.updated_at ?? ""),
     images,
     characteristics,
+    // Se rellena en los getters con la carga separada de variantes.
+    variants: [],
   };
+}
+
+async function withVariants(
+  detail: StorefrontProductDetail,
+): Promise<StorefrontProductDetail> {
+  detail.variants = await listProductVariants(detail.id);
+  return detail;
 }
 
 export async function getStorefrontProductDetailById(
@@ -331,7 +348,7 @@ export async function getStorefrontProductDetailById(
     return null;
   }
   if (!data) return null;
-  return mapDetailRow(data as Record<string, unknown>);
+  return withVariants(mapDetailRow(data as Record<string, unknown>));
 }
 
 export async function getStorefrontProductDetailBySlug(
@@ -351,5 +368,5 @@ export async function getStorefrontProductDetailBySlug(
     return null;
   }
   if (!data) return null;
-  return mapDetailRow(data as Record<string, unknown>);
+  return withVariants(mapDetailRow(data as Record<string, unknown>));
 }

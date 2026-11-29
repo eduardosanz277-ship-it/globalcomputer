@@ -6,7 +6,7 @@ import { toast } from "react-toastify";
 import { ButtonPending } from "@/components/ui/button-pending";
 import { useI18n } from "@/components/i18n/I18nProvider";
 import { formatClientError } from "@/lib/errors/format-client-error";
-import { gcCartAddProduct } from "@/lib/store-cart";
+import { gcCartAddProduct, type GcCartVariantSelection } from "@/lib/store-cart";
 import { cn } from "@/utils/cn";
 
 type Props = {
@@ -15,6 +15,8 @@ type Props = {
   priceLabel: string;
   imageUrl?: string | null;
   canBuy: boolean;
+  /** Variante seleccionada en la ficha (kits configurables), si aplica. */
+  variant?: GcCartVariantSelection | null;
 };
 
 /** Distancia de scroll (px) a partir de la cual aparece la barra fija. */
@@ -30,6 +32,7 @@ export function ProductStickyBuyBar({
   priceLabel,
   imageUrl,
   canBuy,
+  variant,
 }: Props) {
   const { t } = useI18n();
   const [visible, setVisible] = useState(false);
@@ -76,7 +79,7 @@ export function ProductStickyBuyBar({
             }
             setIsAdding(true);
             try {
-              await gcCartAddProduct(productId, 1);
+              await gcCartAddProduct(productId, 1, variant ?? undefined);
             } catch (error) {
               toast.error(
                 formatClientError(error, t, {

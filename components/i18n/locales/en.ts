@@ -544,6 +544,10 @@ export const en = {
       priceByProfile:
         "Price based on your profile ({tier}). Includes any applicable discount.",
       colorLabel: "Color",
+      variantCamerasLabel: "Number of cameras",
+      variantHardDriveLabel: "Hard drive",
+      variantCameraModelLabel: "Camera model",
+      variantNoHardDrive: "No hard drive",
       priceTierBusiness: "business",
       priceTierClient: "customer / guest",
       back: "Back",

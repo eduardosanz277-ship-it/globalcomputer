@@ -36,6 +36,7 @@ import { StoreQuantityStepper } from "@/components/store/StoreQuantityStepper";
 import { ProductTrustBar } from "@/components/store/ProductTrustBar";
 import { ProductStickyBuyBar } from "@/components/store/ProductStickyBuyBar";
 import { StorefrontColorSelector } from "@/components/store/StorefrontColorSelector";
+import { StorefrontVariantSelector } from "@/components/store/StorefrontVariantSelector";
 import type { ProductColorVariantInfo } from "@/lib/product-color-variants";
 import {
   PRODUCT_REVIEW_FORM_ID,
@@ -720,19 +721,43 @@ export function StorefrontProductDetailView({
   const [activeIdx, setActiveIdx] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [cartQty, setCartQty] = useState(1);
+  const [selectedVariantSku, setSelectedVariantSku] = useState<string | null>(
+    null,
+  );
   const [isAddingToCart, setIsAddingToCart] = useState(false);
   const [reviewPanelOpen, setReviewPanelOpen] = useState(false);
   const [reviewFormPending, setReviewFormPending] = useState(false);
   const images = product.images;
   const hasImages = images.length > 0;
 
-  const pct = activeDiscountPercent(product, priceTier);
-  const listPrice = resolveStorefrontBasePrice(product, priceTier);
-  const sale = resolveStorefrontUnitPrice(product, priceTier);
+  // Producto configurable (kits con opciones): la variante seleccionada
+  // manda en precio visible, SKU visible y stock comprable. Sin variantes,
+  // todo sigue como producto simple.
+  const productVariants = product.variants ?? [];
+  const selectedVariant =
+    productVariants.length > 0
+      ? (productVariants.find((v) => v.sku === selectedVariantSku) ??
+        productVariants[0])
+      : null;
+  const priceSource = selectedVariant
+    ? {
+        ...product,
+        price_client: selectedVariant.price_client,
+        price_business: selectedVariant.price_business,
+      }
+    : product;
+  const effectiveStock =
+    selectedVariant && selectedVariant.stock > 0
+      ? selectedVariant.stock
+      : product.stock;
+
+  const pct = activeDiscountPercent(priceSource, priceTier);
+  const listPrice = resolveStorefrontBasePrice(priceSource, priceTier);
+  const sale = resolveStorefrontUnitPrice(priceSource, priceTier);
   const showCompare = pct > 0 && sale < listPrice;
-  const stockUi = stockBadgeClass(product.stock, locale);
-  const canBuy = product.stock > 0;
-  const maxCartQty = Math.max(1, product.stock);
+  const stockUi = stockBadgeClass(effectiveStock, locale);
+  const canBuy = effectiveStock > 0;
+  const maxCartQty = Math.max(1, effectiveStock);
   const isNew = isNewFromCreatedAt(product.created_at);
   const descriptionForLocale = resolveLocalizedRichHtml(
     locale,
@@ -760,6 +785,7 @@ export function StorefrontProductDetailView({
   useEffect(() => {
     setCartQty(1);
     setActiveIdx(0);
+    setSelectedVariantSku(null);
   }, [product.id]);
 
   useEffect(() => {
@@ -1089,7 +1115,9 @@ export function StorefrontProductDetailView({
             </p>
             <p className="mt-3 text-sm tabular-nums text-muted-foreground font-medium">
               {t("storefront.productDetail.skuLabel")}:{" "}
-              <span className="text-foreground">{product.sku}</span>
+              <span className="text-foreground">
+                {selectedVariant ? selectedVariant.sku : product.sku}
+              </span>
             </p>
           </div>
 
@@ -1141,6 +1169,14 @@ export function StorefrontProductDetailView({
               <StorefrontColorSelector info={colorVariants} />
             ) : null}
 
+            {selectedVariant ? (
+              <StorefrontVariantSelector
+                variants={productVariants}
+                selectedSku={selectedVariant.sku}
+                onSelect={(variant) => setSelectedVariantSku(variant.sku)}
+              />
+            ) : null}
+
             <div
               className={cn(
                 "mt-6 flex flex-col gap-3",
@@ -1173,7 +1209,16 @@ export function StorefrontProductDetailView({
                     await new Promise((resolve) =>
                       window.setTimeout(resolve, 220),
                     );
-                    await gcCartAddProduct(product.id, cartQty);
+                    await gcCartAddProduct(
+                      product.id,
+                      cartQty,
+                      selectedVariant
+                        ? {
+                            sku: selectedVariant.sku,
+                            options: selectedVariant.option_values,
+                          }
+                        : undefined,
+                    );
                     setCartQty(1);
                   } catch (error) {
                     toast.error(
@@ -1383,6 +1428,14 @@ export function StorefrontProductDetailView({
         priceLabel={formatUsd(sale)}
         imageUrl={images[0]?.url ?? null}
         canBuy={canBuy}
+        variant={
+          selectedVariant
+            ? {
+                sku: selectedVariant.sku,
+                options: selectedVariant.option_values,
+              }
+            : null
+        }
       />
     </div>
   );

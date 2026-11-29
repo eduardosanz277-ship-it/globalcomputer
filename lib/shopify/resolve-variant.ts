@@ -49,7 +49,7 @@ const LIVE_CATALOG_QUERY = `
       nodes {
         id
         title
-        variants(first: 10) {
+        variants(first: 100) {
           nodes {
             id
             sku

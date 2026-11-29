@@ -55,7 +55,11 @@ export async function createShopifyCheckoutSession(
       throw new CheckoutSessionError("Cantidad no válida en una línea del pedido.");
     }
 
-    const mapping = await resolveShopifyVariantBySkuLive(product.sku);
+    // En productos configurables paga la variante elegida; en simples, el
+    // SKU del producto, como hasta ahora.
+    const mapping = await resolveShopifyVariantBySkuLive(
+      line.variantSku ?? product.sku,
+    );
     if (!mapping) {
       unmappedNames.push(product.name);
       continue;

@@ -16,6 +16,10 @@ const bodySchema = z.object({
       z.object({
         productId: z.string().min(1),
         qty: z.number().int().min(1).max(999),
+        // Variante elegida en productos configurables (kits): su SKU es el
+        // que se resuelve contra Shopify. Ausente = producto simple.
+        variantSku: z.string().min(1).max(160).optional(),
+        variantOptions: z.record(z.string(), z.string()).optional(),
       }),
     )
     .min(1)
@@ -42,6 +46,8 @@ export async function POST(req: Request) {
   const items: GcCartItem[] = parsed.data.items.map((i) => ({
     productId: i.productId,
     qty: i.qty,
+    ...(i.variantSku ? { variantSku: i.variantSku } : {}),
+    ...(i.variantOptions ? { variantOptions: i.variantOptions } : {}),
   }));
 
   const locale = parsed.data.locale;

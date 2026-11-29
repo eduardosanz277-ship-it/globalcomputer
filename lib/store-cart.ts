@@ -12,7 +12,41 @@ import {
 export const GC_CART_STORAGE_KEY = "gc-store-cart";
 export const GC_CART_OPEN_EVENT = "gc-cart-open";
 
-export type GcCartItem = { productId: string; qty: number };
+/** Selección de variante con la que se añade un producto configurable. */
+export type GcCartVariantSelection = {
+  sku: string;
+  options: Record<string, string>;
+};
+
+export type GcCartItem = {
+  productId: string;
+  qty: number;
+  /**
+   * SKU de la variante elegida (kits configurables). Sin variante, la línea
+   * es el producto simple y el checkout resuelve `product.sku`.
+   */
+  variantSku?: string;
+  /** Opciones elegidas, para mostrar la configuración en la línea. */
+  variantOptions?: Record<string, string>;
+};
+
+/** Clave de línea: la deduplicación es por producto + variante. */
+export function gcCartLineKey(
+  item: Pick<GcCartItem, "productId" | "variantSku">,
+): string {
+  return `${item.productId}::${item.variantSku ?? ""}`;
+}
+
+function parseVariantOptions(raw: unknown): Record<string, string> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const options: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (value != null && String(value).trim() !== "") {
+      options[key] = String(value);
+    }
+  }
+  return Object.keys(options).length > 0 ? options : undefined;
+}
 
 function readCartStorage(): GcCartItem[] {
   try {
@@ -30,10 +64,18 @@ function readCartStorage(): GcCartItem[] {
           "qty" in x &&
           typeof (x as GcCartItem).qty === "number",
       )
-      .map((x) => ({
-        productId: x.productId,
-        qty: Math.max(1, Math.floor(Number(x.qty)) || 1),
-      }));
+      .map((x) => {
+        const item: GcCartItem = {
+          productId: x.productId,
+          qty: Math.max(1, Math.floor(Number(x.qty)) || 1),
+        };
+        if (typeof x.variantSku === "string" && x.variantSku.trim() !== "") {
+          item.variantSku = x.variantSku;
+          const options = parseVariantOptions(x.variantOptions);
+          if (options) item.variantOptions = options;
+        }
+        return item;
+      });
   } catch {
     return [];
   }
@@ -71,9 +113,22 @@ export function gcCartRead(): GcCartItem[] {
   return readCartStorage();
 }
 
-function updateLocalLine(productId: string, qty: number): void {
+function findLineIndex(items: GcCartItem[], productId: string, variantSku?: string): number {
+  return items.findIndex(
+    (x) => x.productId === productId && (x.variantSku ?? undefined) === (variantSku ?? undefined),
+  );
+}
+
+/** Cantidad total reservada en local para un producto sumando sus variantes. */
+function localProductTotal(items: GcCartItem[], productId: string, exceptVariantSku?: string): number {
+  return items
+    .filter((x) => x.productId === productId && x.variantSku !== exceptVariantSku)
+    .reduce((sum, x) => sum + x.qty, 0);
+}
+
+function updateLocalLine(productId: string, qty: number, variantSku?: string): void {
   const items = readCartStorage();
-  const index = items.findIndex((x) => x.productId === productId);
+  const index = findLineIndex(items, productId, variantSku);
   if (qty <= 0) {
     if (index >= 0) {
       items.splice(index, 1);
@@ -82,27 +137,73 @@ function updateLocalLine(productId: string, qty: number): void {
     return;
   }
   if (index >= 0) {
-    items[index] = { productId, qty };
+    items[index] = { ...items[index], qty };
   } else {
-    items.push({ productId, qty });
+    items.push(
+      variantSku ? { productId, qty, variantSku } : { productId, qty },
+    );
   }
   writeCartStorage(items);
 }
 
-export async function gcCartAddProduct(productId: string, qty = 1): Promise<void> {
+export async function gcCartAddProduct(
+  productId: string,
+  qty = 1,
+  variant?: GcCartVariantSelection,
+): Promise<void> {
   if (typeof window === "undefined") return;
   const meta = ensureActiveCartMeta();
+  // La reserva del servidor es por producto (el stock vive en el producto);
+  // la variante solo separa la línea local y el SKU que paga el checkout.
   const response = await reserveCartItemSchema(meta.token, productId, qty, "add");
-  updateLocalLine(productId, response.qty);
+  if (variant?.sku) {
+    const items = readCartStorage();
+    const index = findLineIndex(items, productId, variant.sku);
+    const previous = index >= 0 ? items[index].qty : 0;
+    // La respuesta trae el total reservado del producto: esta línea no puede
+    // pasar de ese total menos lo que ocupan las demás variantes.
+    const others = localProductTotal(items, productId, variant.sku);
+    const nextQty = Math.min(previous + qty, Math.max(previous, response.qty - others));
+    if (index >= 0) {
+      items[index] = {
+        ...items[index],
+        qty: nextQty,
+        variantOptions: variant.options,
+      };
+    } else {
+      items.push({
+        productId,
+        qty: nextQty,
+        variantSku: variant.sku,
+        variantOptions: variant.options,
+      });
+    }
+    writeCartStorage(items);
+  } else {
+    updateLocalLine(productId, response.qty);
+  }
   extendCartExpiration(meta.token);
   window.dispatchEvent(new CustomEvent(GC_CART_OPEN_EVENT));
 }
 
-export async function gcCartRemoveProduct(productId: string): Promise<void> {
+export async function gcCartRemoveProduct(
+  productId: string,
+  variantSku?: string,
+): Promise<void> {
   if (typeof window === "undefined") return;
   const meta = ensureActiveCartMeta();
-  await reserveCartItemSchema(meta.token, productId, 0, "set");
-  updateLocalLine(productId, 0);
+  if (variantSku) {
+    // Se libera solo la parte de la reserva del producto que no usan las
+    // demás variantes que quedan en el carrito.
+    const items = readCartStorage();
+    const remaining = localProductTotal(items, productId, variantSku);
+    await reserveCartItemSchema(meta.token, productId, remaining, "set");
+    updateLocalLine(productId, 0, variantSku);
+  } else {
+    await reserveCartItemSchema(meta.token, productId, 0, "set");
+    const items = readCartStorage().filter((x) => x.productId !== productId);
+    writeCartStorage(items);
+  }
   extendCartExpiration(meta.token);
 }
 
@@ -110,6 +211,7 @@ export async function gcCartSetQty(
   productId: string,
   qty: number,
   maxQty?: number,
+  variantSku?: string,
 ): Promise<void> {
   if (typeof window === "undefined") return;
   const meta = ensureActiveCartMeta();
@@ -118,8 +220,15 @@ export async function gcCartSetQty(
     maxQty != null && Number.isFinite(maxQty)
       ? Math.min(normalizedQty, Math.max(0, Math.floor(maxQty)))
       : normalizedQty;
-  await reserveCartItemSchema(meta.token, productId, capped, "set");
-  updateLocalLine(productId, capped);
+  if (variantSku) {
+    const items = readCartStorage();
+    const others = localProductTotal(items, productId, variantSku);
+    await reserveCartItemSchema(meta.token, productId, others + capped, "set");
+    updateLocalLine(productId, capped, variantSku);
+  } else {
+    await reserveCartItemSchema(meta.token, productId, capped, "set");
+    updateLocalLine(productId, capped);
+  }
   extendCartExpiration(meta.token);
 }
 

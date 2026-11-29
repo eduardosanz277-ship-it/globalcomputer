@@ -6,6 +6,87 @@
 /** Días desde `created_at` para mostrar badge "Nuevo" en tarjetas. */
 export const STOREFRONT_PRODUCT_NEW_DAYS = 5;
 
+/**
+ * Variante comprable de un producto configurable (kits con opciones).
+ * Una fila de `product_variants` por combinación de opciones; su SKU es el
+ * que el checkout resuelve contra Shopify. Si la tabla aún no existe en
+ * Supabase, los servicios devuelven la lista vacía y el producto se comporta
+ * como producto simple.
+ */
+export type StorefrontProductVariant = {
+  id: string;
+  sku: string;
+  /**
+   * Opciones de la variante con claves canónicas (ver
+   * {@link STOREFRONT_VARIANT_OPTION_KEYS}); los valores se muestran tal cual,
+   * salvo «No Hard Drive», que se localiza al renderizar.
+   */
+  option_values: Record<string, string>;
+  price_client: number;
+  price_business: number;
+  stock: number;
+  sort_order: number;
+};
+
+/** Claves canónicas de opción, en el orden en que se muestran en la ficha. */
+export const STOREFRONT_VARIANT_OPTION_KEYS = [
+  "cameras",
+  "hardDrive",
+  "cameraModel",
+] as const;
+
+export type StorefrontVariantOptionKey =
+  (typeof STOREFRONT_VARIANT_OPTION_KEYS)[number];
+
+/** Clave i18n de la etiqueta de cada opción (ficha y carrito). */
+export function storefrontVariantOptionLabelKey(key: string): string | null {
+  switch (key) {
+    case "cameras":
+      return "storefront.productDetail.variantCamerasLabel";
+    case "hardDrive":
+      return "storefront.productDetail.variantHardDriveLabel";
+    case "cameraModel":
+      return "storefront.productDetail.variantCameraModelLabel";
+    default:
+      return null;
+  }
+}
+
+/** Valor de opción localizado: solo «No Hard Drive» tiene traducción. */
+export function storefrontVariantOptionDisplayValue(
+  key: string,
+  value: string,
+  noHardDriveLabel: string,
+): string {
+  if (key === "hardDrive" && value.trim().toLowerCase() === "no hard drive") {
+    return noHardDriveLabel;
+  }
+  return value;
+}
+
+/** Orden de despliegue de las claves de opción presentes en una variante. */
+export function storefrontVariantOptionKeysInOrder(
+  optionValues: Record<string, string>,
+): string[] {
+  const present = Object.keys(optionValues);
+  const known = STOREFRONT_VARIANT_OPTION_KEYS.filter((k) =>
+    present.includes(k),
+  ) as string[];
+  const extra = present.filter(
+    (k) => !(STOREFRONT_VARIANT_OPTION_KEYS as readonly string[]).includes(k),
+  );
+  return [...known, ...extra];
+}
+
+export function findStorefrontVariantBySku(
+  variants: StorefrontProductVariant[] | null | undefined,
+  sku: string | null | undefined,
+): StorefrontProductVariant | null {
+  const clean = sku?.trim();
+  if (!clean || !variants?.length) return null;
+  return variants.find((v) => v.sku === clean) ?? null;
+}
+
 export type StorefrontProduct = {
   id: string;
   sku: string;
@@ -51,6 +132,11 @@ export type StorefrontProduct = {
     is_primary: boolean;
     sort_order: number;
   }[];
+  /**
+   * Variantes comprables (solo se carga donde hace falta: ficha, carrito y
+   * checkout). Ausente o vacío = producto simple.
+   */
+  variants?: StorefrontProductVariant[];
 };
 
 export function storefrontPrimaryImageUrl(

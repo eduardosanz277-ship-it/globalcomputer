@@ -6,6 +6,7 @@ import { formatUsd } from "@/components/store/store-cart-format";
 import { StoreQuantityStepper } from "@/components/store/StoreQuantityStepper";
 import { Button } from "@/components/ui/button";
 import {
+  gcCartLineKey,
   gcCartRemoveProduct,
   gcCartSetQty,
   type GcCartItem,
@@ -16,6 +17,9 @@ import {
   storefrontLocalizedText,
   storefrontPrimaryImageUrl,
   storefrontProductDisplayName,
+  storefrontVariantOptionDisplayValue,
+  storefrontVariantOptionKeysInOrder,
+  storefrontVariantOptionLabelKey,
 } from "@/modules/catalog/storefront-product.shared";
 import { useI18n } from "@/components/i18n/I18nProvider";
 import { formatClientError } from "@/lib/errors/format-client-error";
@@ -68,9 +72,9 @@ function CartLineRow({
 }) {
   const { locale, t } = useI18n();
 
-  const handleRemove = async (id: string) => {
+  const handleRemove = async (id: string, variantSku?: string) => {
     try {
-      await runCartMutation(() => gcCartRemoveProduct(id));
+      await runCartMutation(() => gcCartRemoveProduct(id, variantSku));
     } catch (error) {
       toastCartError(error, t);
     }
@@ -80,9 +84,10 @@ function CartLineRow({
     id: string,
     nextQty: number,
     maxQty?: number,
+    variantSku?: string,
   ) => {
     try {
-      await runCartMutation(() => gcCartSetQty(id, nextQty, maxQty));
+      await runCartMutation(() => gcCartSetQty(id, nextQty, maxQty, variantSku));
     } catch (error) {
       toastCartError(error, t);
     }
@@ -104,7 +109,7 @@ function CartLineRow({
           variant="outline"
           size="sm"
           className="shrink-0"
-          onClick={() => void handleRemove(item.productId)}
+          onClick={() => void handleRemove(item.productId, item.variantSku)}
         >
           {t("storefront.cart.remove")}
         </Button>
@@ -119,9 +124,24 @@ function CartLineRow({
     product.brand_name_en,
   );
   const img = storefrontPrimaryImageUrl(product);
-  const unit = cartLineUnitPrice(product, tier);
+  const unit = cartLineUnitPrice(product, tier, item.variantSku);
   const lineTotal = unit * item.qty;
   const maxQty = Math.max(0, product.stock);
+  const displaySku = item.variantSku ?? product.sku;
+  const variantConfig = item.variantOptions
+    ? storefrontVariantOptionKeysInOrder(item.variantOptions)
+        .map((key) => {
+          const labelKey = storefrontVariantOptionLabelKey(key);
+          const label = labelKey ? t(labelKey) : key;
+          const value = storefrontVariantOptionDisplayValue(
+            key,
+            item.variantOptions?.[key] ?? "",
+            t("storefront.productDetail.variantNoHardDrive"),
+          );
+          return `${label}: ${value}`;
+        })
+        .join(" · ")
+    : null;
   return (
     <div
       className={cn(
@@ -165,12 +185,17 @@ function CartLineRow({
             >
               {displayName}
             </Link>
-            {product.sku.trim() ? (
+            {displaySku.trim() ? (
               <p className="mt-1 text-left text-[11px] leading-tight">
                 <span className="text-muted-foreground/80">
                   {t("storefront.productDetail.skuLabel")}{" "}
                 </span>
-                <span className="text-muted-foreground">{product.sku.trim()}</span>
+                <span className="text-muted-foreground">{displaySku.trim()}</span>
+              </p>
+            ) : null}
+            {variantConfig ? (
+              <p className="mt-1 text-left text-[11px] font-medium leading-tight text-foreground/80">
+                {variantConfig}
               </p>
             ) : null}
           </div>
@@ -180,7 +205,7 @@ function CartLineRow({
             size="icon"
             className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
             aria-label={t("storefront.cart.removeFromCartAria")}
-            onClick={() => void handleRemove(product.id)}
+            onClick={() => void handleRemove(product.id, item.variantSku)}
           >
             <Trash2 className="h-4 w-4" aria-hidden />
           </Button>
@@ -191,9 +216,9 @@ function CartLineRow({
             max={maxQty}
             className="h-10 rounded-lg border-border/80 bg-white shadow-none dark:bg-white [&>button]:w-8 [&>button_svg]:h-4 [&>button_svg]:w-4 [&>span]:min-w-[2rem] [&>span]:px-1 [&>span]:text-sm"
             allowDecrementAtMin
-            onDecrementAtMin={() => void handleRemove(product.id)}
+            onDecrementAtMin={() => void handleRemove(product.id, item.variantSku)}
             onChange={(nextQty) =>
-              void handleQtyChange(product.id, nextQty, product.stock)
+              void handleQtyChange(product.id, nextQty, product.stock, item.variantSku)
             }
           />
           <div className="flex flex-col items-end gap-0.5">
@@ -250,7 +275,7 @@ export function StoreCartLineItems({
     return (
       <>
         {items.map((item) => (
-          <CartLineSkeleton key={item.productId} dense={dense} />
+          <CartLineSkeleton key={gcCartLineKey(item)} dense={dense} />
         ))}
       </>
     );
@@ -268,7 +293,7 @@ export function StoreCartLineItems({
     <>
       {linesNewestFirst.map((line) => (
         <CartLineRow
-          key={line.productId}
+          key={gcCartLineKey(line)}
           item={line}
           product={productsById[line.productId]}
           tier={tier}
