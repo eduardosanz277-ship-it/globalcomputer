@@ -51,6 +51,16 @@ export const metadata: Metadata = {
     shortcut: "/logos/favicon-48.png",
     apple: "/logos/apple-touch-icon.png",
   },
+  // Protección global contra el traductor automático del navegador (orden de
+  // Jose, 2026-11-30): Chrome Translate reescribe los nodos de texto que
+  // React administra y rompía el catálogo al re-renderizar listados. El sitio
+  // tiene su propio selector ES/EN, así que nadie pierde idioma. Se emite
+  // <meta name="google" content="notranslate"> en el <head> de todo el sitio;
+  // se suman el translate="no" del <html> y las protecciones puntuales ya
+  // existentes (nombre de marca y listados del catálogo).
+  other: {
+    google: "notranslate",
+  },
 };
 
 export default async function RootLayout({
@@ -67,6 +77,7 @@ export default async function RootLayout({
   return (
     <html
       lang={locale}
+      translate="no"
       className={`${fontSans.variable} ${fontDisplay.variable} ${fontRoboto.variable}`}
       suppressHydrationWarning
     >
