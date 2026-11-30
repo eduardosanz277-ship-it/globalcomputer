@@ -1,4 +1,10 @@
-/** Nombre comercial del sitio (marketing, admin, metadatos). */
+/**
+ * Nombre comercial del sitio (marketing, admin, metadatos).
+ * MARCA FIJA: nunca se traduce ni pasa por i18n; se lee igual en ES y EN
+ * (orden de Jose, 2026-11-30). Al renderizarlo como texto visible, el
+ * elemento lleva translate="no" y clase notranslate para que tampoco lo
+ * toque el traductor automático del navegador.
+ */
 export const SITE_BRAND_NAME = "Global Computers USA";
 
 /** Contacto público (footer, /contact, etc.). Fallback si falta `support_address` en app_config. */

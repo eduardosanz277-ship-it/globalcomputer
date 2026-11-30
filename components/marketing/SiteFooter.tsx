@@ -209,7 +209,11 @@ export function SiteFooter({ contact }: { contact: PublicSiteContact }) {
 
         <div className="mt-8 flex flex-col items-center justify-between gap-4 border-t border-white/20 pt-8 text-center text-xs text-zinc-400 sm:flex-row sm:text-left">
           <p>
-            © {new Date().getFullYear()} Global Computers USA.{" "}
+            © {new Date().getFullYear()}{" "}
+            <span translate="no" className="notranslate">
+              Global Computers USA
+            </span>
+            .{" "}
             {t("footer.rightsReserved")} {t("footer.createdBy")}
           </p>
           <div className="flex flex-wrap justify-center gap-6">

@@ -32,7 +32,10 @@ export function AuthBrandHeader({
           className="h-[3.25rem] max-h-[3.75rem] shrink-0 sm:h-[4.5rem] sm:max-h-[4.75rem]"
         />
         <span className="min-w-0 text-left">
-          <span className="block truncate font-roboto text-base font-light leading-tight tracking-tight text-[#040b1f] sm:text-lg lg:text-xl">
+          <span
+            translate="no"
+            className="notranslate block truncate font-roboto text-base font-light leading-tight tracking-tight text-[#040b1f] sm:text-lg lg:text-xl"
+          >
             {SITE_BRAND_NAME}
           </span>
           {!hideTagline ? (

@@ -922,8 +922,11 @@ export function SiteHeader({ user }: Props) {
                   variant="mark"
                   className="h-9 w-9 shrink-0 sm:h-10 sm:w-10"
                 />
-                <span className="truncate font-roboto text-sm font-light leading-tight tracking-tight text-[#040b1f] sm:text-[0.95rem]">
-                  Global Computers USA
+                <span
+                  translate="no"
+                  className="notranslate truncate font-roboto text-sm font-light leading-tight tracking-tight text-[#040b1f] sm:text-[0.95rem]"
+                >
+                  {SITE_BRAND_NAME}
                 </span>
               </Link>
 
@@ -1128,7 +1131,10 @@ export function SiteHeader({ user }: Props) {
                     className="h-[3.25rem] max-h-[3.75rem] shrink-0 sm:h-[4.5rem] sm:max-h-[4.75rem]"
                   />
                   <span className="min-w-0">
-                    <span className="block truncate font-roboto text-base font-light leading-tight tracking-tight text-[#040b1f] sm:text-lg lg:text-xl">
+                    <span
+                      translate="no"
+                      className="notranslate block truncate font-roboto text-base font-light leading-tight tracking-tight text-[#040b1f] sm:text-lg lg:text-xl"
+                    >
                       {SITE_BRAND_NAME}
                     </span>
                     <span className="hidden truncate text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground/90 sm:block">
