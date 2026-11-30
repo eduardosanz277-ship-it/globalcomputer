@@ -536,7 +536,15 @@ export function StorefrontProductCatalog({ catalog, priceTier }: Props) {
   };
 
   return (
-    <div className="mt-2" ref={catalogRootRef}>
+    /**
+     * Zona dinámica protegida contra el traductor automático del navegador:
+     * Chrome Translate reescribe los nodos de texto que React administra y,
+     * al re-renderizar el listado (p. ej. pasar de 20 a 50 por página), React
+     * explota con NotFoundError (removeChild/insertBefore) y cae en el
+     * error boundary. Con `notranslate` el traductor no toca esta zona; el
+     * sitio ya ofrece ES/EN con su propio selector de idioma.
+     */
+    <div className="mt-2 notranslate" ref={catalogRootRef} translate="no">
       <div
         className={cn(
           "sticky z-40 -mx-4 mb-2 flex flex-col gap-3 bg-background px-4 py-3 sm:-mx-6 sm:flex-row sm:items-center sm:px-6 lg:-mx-8 lg:px-8 lg:py-4",

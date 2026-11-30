@@ -21,18 +21,28 @@ export function StorefrontProductGrid({
 
   if (products.length === 0) {
     return (
-      <p className="rounded-2xl border border-dashed border-border/60 bg-card/40 px-6 py-12 text-center text-sm text-muted-foreground">
+      <p
+        className="notranslate rounded-2xl border border-dashed border-border/60 bg-card/40 px-6 py-12 text-center text-sm text-muted-foreground"
+        translate="no"
+      >
         {t("storefront.grid.emptySection")}
       </p>
     );
   }
 
   return (
+    /**
+     * `notranslate`: la parrilla es una lista que React re-renderiza al
+     * paginar o cambiar el tamaño de página; si el traductor automático del
+     * navegador reescribe los textos de las tarjetas, React falla al
+     * insertar o retirar nodos y la página cae en el error boundary.
+     */
     <ul
       className={cn(
-        "grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5",
+        "notranslate grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5",
         gridClassName,
       )}
+      translate="no"
     >
       {products.map((p) => (
         <StorefrontProductCard
