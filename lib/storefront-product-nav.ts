@@ -50,9 +50,6 @@ export function isStorefrontListingPath(pathname: string): boolean {
   }
   if (path.startsWith("/catalog/")) return true;
   if (path.startsWith("/brands/") && path !== "/brands") return true;
-  if (path === "/security-system" || path.startsWith("/security-system/")) {
-    return true;
-  }
   return false;
 }
 

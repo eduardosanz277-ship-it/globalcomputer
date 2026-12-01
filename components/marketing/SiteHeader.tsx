@@ -28,8 +28,6 @@ import type { SessionUser } from "@/modules/auth/auth.types";
 import type {
   NavigationBrand,
   NavigationBrandType,
-  NavigationCharacteristicGeneral,
-  NavigationCharacteristicSpecific,
   NavigationData,
   NavigationService,
 } from "@/modules/navigation/navigation.types";
@@ -50,7 +48,6 @@ import {
   Menu,
   MessageCircle,
   Package,
-  Shield,
   ShoppingCart,
   Tags,
   UserRound,
@@ -96,7 +93,7 @@ const navMegaCascadeWidthClass = "w-[min(100vw-2rem,16rem)]";
 const navMegaLeafCardClass =
   "flex items-center justify-between gap-2 rounded-lg border border-white/70 bg-white px-3 py-2.5 text-sm font-medium text-foreground shadow-sm transition hover:bg-white/90";
 
-/** Tarjeta de hoja en los paneles móviles de catálogo (Categorías, Marcas, Sistemas de seguridad y Servicios). */
+/** Tarjeta de hoja en los paneles móviles de catálogo (Categorías, Marcas y Servicios). */
 const mobileNavLeafCardClass =
   "flex items-center justify-between gap-2 rounded-xl border border-border bg-white px-4 py-3 text-sm font-medium text-foreground shadow-sm transition hover:border-primary/40 active:bg-muted";
 
@@ -330,22 +327,12 @@ const catalogBrandTypeUrl = (
   type: NavigationBrandType,
 ) => `${catalogBrandUrl(brand)}/${ensureSlug(type.name, type.slug)}`;
 
-const catalogGeneralUrl = (general: NavigationCharacteristicGeneral) =>
-  `/security-system/${ensureSlug(general.name, general.slug)}`;
-
-const catalogSpecificUrl = (
-  general: NavigationCharacteristicGeneral,
-  specific: NavigationCharacteristicSpecific,
-) =>
-  `${catalogGeneralUrl(general)}/${ensureSlug(specific.name, specific.slug)}`;
-
 const catalogServiceUrl = (service: NavigationService) =>
   `/services/${ensureSlug(service.name, service.slug)}`;
 
 /** Paneles del menú móvil (deslizamiento horizontal). */
 type MobileNavPanel =
   | { kind: "root" }
-  | { kind: "security" }
   | { kind: "brands" }
   | { kind: "categories" }
   | { kind: "services" }
@@ -355,8 +342,6 @@ function mobileNavPanelKey(panel: MobileNavPanel): string {
   switch (panel.kind) {
     case "root":
       return "root";
-    case "security":
-      return "security";
     case "brands":
       return "brands";
     case "categories":
@@ -506,7 +491,6 @@ export function SiteHeader({ user }: Props) {
   const [navData, setNavData] = useState<NavigationData | null>(null);
   const [navLoading, setNavLoading] = useState(true);
   /** Columna derecha en menús mega (evita overflow que recorta submenús CSS) */
-  const [hoveredGeneralId, setHoveredGeneralId] = useState<string | null>(null);
   const [hoveredBrandId, setHoveredBrandId] = useState<string | null>(null);
   const [hoveredCategoryId, setHoveredCategoryId] = useState<string | null>(
     null,
@@ -625,16 +609,6 @@ export function SiteHeader({ user }: Props) {
       : "pointer-events-none -translate-y-1 opacity-0",
   );
 
-  const activeGeneral = useMemo(() => {
-    if (!navData?.characteristicsGeneral?.length || !hoveredGeneralId) {
-      return null;
-    }
-    return (
-      navData.characteristicsGeneral.find((c) => c.id === hoveredGeneralId) ??
-      null
-    );
-  }, [navData?.characteristicsGeneral, hoveredGeneralId]);
-
   const activeBrand = useMemo(() => {
     if (!navData?.brands?.length || !hoveredBrandId) return null;
     return navData.brands.find((b) => b.id === hoveredBrandId) ?? null;
@@ -649,7 +623,6 @@ export function SiteHeader({ user }: Props) {
     );
   }, [navData?.categoryFamilies, hoveredCategoryId]);
 
-  const generalPanelHasSubs = Boolean(activeGeneral?.specifics?.length);
   const brandPanelHasSubs = Boolean(activeBrand?.brandTypes?.length);
   const categoryPanelHasSubs = Boolean(activeFamily?.leaves?.length);
 
@@ -678,8 +651,8 @@ export function SiteHeader({ user }: Props) {
   const mobileNavRootIconClass = "h-4 w-4 shrink-0 text-foreground/80";
 
   /**
-   * Filas principales del panel raíz móvil (Inicio, Categorías, Sistemas
-   * de seguridad, Ver marcas, Servicios y Contacto) Y las de la sección de
+   * Filas principales del panel raíz móvil (Inicio, Categorías,
+   * Ver marcas, Servicios y Contacto) Y las de la sección de
    * cuenta (Iniciar sesión, Crear cuenta, Mi cuenta, Pedidos, Direcciones
    * y Panel): TODAS con el mismo tratamiento base de tarjeta blanca suave
    * sobre el gris del drawer, para que ninguna se lea como seleccionada
@@ -706,7 +679,6 @@ export function SiteHeader({ user }: Props) {
   /** Cierra estado hover del mega menú y bloquea el :hover de la franja hasta movimiento o timeout (evita reapertura al quedar el puntero sobre el trigger). */
   function armDesktopNavStripSuppress() {
     setHoveredBrandId(null);
-    setHoveredGeneralId(null);
     setHoveredCategoryId(null);
     setCategoriesForcedOpen(false);
     suppressNavStripCleanupRef.current?.();
@@ -1535,85 +1507,6 @@ export function SiteHeader({ user }: Props) {
                 )}
               </div>
 
-              <div className="group/nav relative flex items-center">
-                <DesktopNavDropdownTrigger
-                  label={t("header.nav.securitySystems")}
-                  hoverClass="group-hover/nav:scale-x-100"
-                />
-                {(navLoading ||
-                  (navData?.characteristicsGeneral?.length ?? 0) > 0) && (
-                  <div className="pointer-events-none invisible absolute left-0 top-full z-[60] -mt-1 flex flex-col pt-1 opacity-0 transition-none group-hover/nav:pointer-events-auto group-hover/nav:visible group-hover/nav:opacity-100">
-                    <NavMegaCascadeShell
-                      megaPanelClass={megaPanelClass}
-                      loading={navLoading}
-                      activeId={
-                        generalPanelHasSubs ? (hoveredGeneralId ?? null) : null
-                      }
-                      onMouseLeave={() => setHoveredGeneralId(null)}
-                      submenu={
-                        generalPanelHasSubs && activeGeneral ? (
-                          <ul className="grid gap-1.5 p-1.5">
-                            {activeGeneral.specifics.map((specific) => (
-                              <li key={specific.id}>
-                                <Link
-                                  href={catalogSpecificUrl(
-                                    activeGeneral,
-                                    specific,
-                                  )}
-                                  onClick={armDesktopNavStripSuppress}
-                                  className={navMegaLeafCardClass}
-                                >
-                                  <span className="truncate">
-                                    {localizeName(specific)}
-                                  </span>
-                                  <ChevronRight
-                                    className="h-4 w-4 shrink-0 text-primary"
-                                    aria-hidden
-                                  />
-                                </Link>
-                              </li>
-                            ))}
-                          </ul>
-                        ) : null
-                      }
-                    >
-                      {(setRowRef) =>
-                        navData!.characteristicsGeneral.map((general) => {
-                          const rowActive = hoveredGeneralId === general.id;
-                          const hasSubs = general.specifics.length > 0;
-                          return (
-                            <div
-                              key={general.id}
-                              ref={(el) => setRowRef(general.id, el)}
-                              role="presentation"
-                              onMouseEnter={() =>
-                                setHoveredGeneralId(general.id)
-                              }
-                              className={cn(
-                                navMegaRowClass,
-                                "cursor-default justify-between select-none",
-                                "hover:bg-white/10",
-                                rowActive && "bg-white/10",
-                              )}
-                            >
-                              <span className="truncate">
-                                {t("header.viewBy")} {localizeName(general)}
-                              </span>
-                              {hasSubs ? (
-                                <ChevronRight
-                                  className="h-4 w-4 shrink-0 text-white"
-                                  aria-hidden
-                                />
-                              ) : null}
-                            </div>
-                          );
-                        })
-                      }
-                    </NavMegaCascadeShell>
-                  </div>
-                )}
-              </div>
-
               <div className="group/shop relative flex items-center">
                 <DesktopNavDropdownTrigger
                   label={t("header.nav.brands")}
@@ -1940,32 +1833,6 @@ export function SiteHeader({ user }: Props) {
                                 navPrimaryLabelClass,
                               )}
                               onClick={() =>
-                                pushMobileNavPanel({ kind: "security" })
-                              }
-                            >
-                              <span className="flex min-w-0 items-center gap-2">
-                                <Shield
-                                  className={mobileNavRootIconClass}
-                                  strokeWidth={2}
-                                  aria-hidden
-                                />
-                                <span className="truncate">
-                                  {t("header.nav.securitySystems")}
-                                </span>
-                              </span>
-                              <ChevronRight
-                                className="h-4 w-4 shrink-0 opacity-80"
-                                aria-hidden
-                              />
-                            </button>
-                            <button
-                              type="button"
-                              className={cn(
-                                mobileNavRootRowClass,
-                                "justify-between text-left",
-                                navPrimaryLabelClass,
-                              )}
-                              onClick={() =>
                                 pushMobileNavPanel({ kind: "brands" })
                               }
                             >
@@ -2238,108 +2105,6 @@ export function SiteHeader({ user }: Props) {
                             )}
 
                           </div>
-                        ) : panel.kind === "security" ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={popMobileNavPanel}
-                              className={cn(
-                                "flex w-full shrink-0 items-center gap-2 border-b border-border/60 bg-[#e4e7ec] px-3 py-2.5 text-left transition hover:bg-muted/60",
-                              )}
-                              aria-label={t("header.backToMainMenu")}
-                            >
-                              <ChevronLeft
-                                className="h-5 w-5 shrink-0"
-                                aria-hidden
-                              />
-                              <Shield
-                                className={cn(
-                                  mobileNavRootIconClass,
-                                  "text-foreground/70",
-                                )}
-                                strokeWidth={2}
-                                aria-hidden
-                              />
-                              <span
-                                className={cn(
-                                  "min-w-0 flex-1 truncate",
-                                  navPrimaryLabelClass,
-                                )}
-                              >
-                                {t("header.nav.securitySystems")}
-                              </span>
-                            </button>
-                            <div className="grid min-h-0 flex-1 auto-rows-min gap-2 overflow-y-auto overscroll-contain p-3">
-                              {navLoading ? (
-                                <div
-                                  className="flex flex-col items-center justify-center gap-3 py-10 text-muted-foreground"
-                                  role="status"
-                                >
-                                  <Loader2 className="h-8 w-8 animate-spin" />
-                                  <span className="text-xs uppercase tracking-widest">
-                                    Cargando
-                                  </span>
-                                </div>
-                              ) : (
-                                (navData?.characteristicsGeneral ?? []).map(
-                                  (general) =>
-                                    general.specifics.length > 0 ? (
-                                      <details key={general.id} className="group">
-                                        <summary
-                                          className={cn(
-                                            "flex cursor-pointer list-none items-center justify-between gap-2 rounded-xl border border-border bg-white px-4 py-3 shadow-sm transition group-open:border-primary/40 group-open:bg-primary/[0.05] [&::-webkit-details-marker]:hidden",
-                                            mobileNavCatalogHeadingClass,
-                                          )}
-                                        >
-                                          <span className="truncate">
-                                            {t("header.viewBy")}{" "}
-                                            {localizeName(general)}
-                                          </span>
-                                          <ChevronDown
-                                            className="h-4 w-4 shrink-0 opacity-80 transition-transform duration-200 group-open:-rotate-180"
-                                            aria-hidden
-                                          />
-                                        </summary>
-                                        <div className="grid gap-2 pt-1.5">
-                                          {general.specifics.map((specific) => (
-                                            <Link
-                                              key={specific.id}
-                                              href={catalogSpecificUrl(
-                                                general,
-                                                specific,
-                                              )}
-                                              onClick={() =>
-                                                setMobileNavOpen(false)
-                                              }
-                                              className={mobileNavLeafCardClass}
-                                            >
-                                              <span className="min-w-0 truncate">
-                                                {localizeName(specific)}
-                                              </span>
-                                              <ChevronRight
-                                                className="h-4 w-4 shrink-0 text-primary"
-                                                aria-hidden
-                                              />
-                                            </Link>
-                                          ))}
-                                        </div>
-                                      </details>
-                                    ) : (
-                                      <div
-                                        key={general.id}
-                                        className={cn(
-                                          "rounded-lg px-3 py-2 text-left",
-                                          mobileNavCatalogHeadingClass,
-                                        )}
-                                      >
-                                        {t("header.viewBy")}{" "}
-                                        {localizeName(general)}
-                                      </div>
-                                    ),
-                                )
-                              )}
-                            </div>
-                          </>
                         ) : panel.kind === "brands" ? (
                           <>
                             <button

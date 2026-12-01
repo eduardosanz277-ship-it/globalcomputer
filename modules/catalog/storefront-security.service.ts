@@ -38,6 +38,45 @@ export type StorefrontSecuritySpecificRow = {
   general_id: string;
 };
 
+/**
+ * Generales activos (id + slug): los filtros del catálogo principal se
+ * identifican por slug, sin depender del menú de navegación.
+ */
+export async function listActiveCharacteristicGenerals(): Promise<
+  StorefrontSecurityGeneralRow[]
+> {
+  const supabase = await getCatalogSupabase();
+  let { data, error } = await supabase
+    .from("product_characteristics_general")
+    .select("id, name, name_en, slug, active")
+    .eq("active", true)
+    .order("name");
+
+  if (error && looksLikeMissingColumnError(error)) {
+    const r = await supabase
+      .from("product_characteristics_general")
+      .select("id, name, slug, active")
+      .eq("active", true)
+      .order("name");
+    data = r.data as typeof data;
+    error = r.error;
+  }
+
+  if (error) {
+    warnUnlessNetwork(error, "[storefront-security] listActiveCharacteristicGenerals");
+    return [];
+  }
+  return (data ?? []).map((row) => {
+    const r = row as Record<string, unknown>;
+    return {
+      id: r.id as string,
+      name: r.name as string,
+      nameEn: mapNameEn(r),
+      slug: (r.slug as string | null | undefined) ?? slugify(String(r.name)),
+    };
+  });
+}
+
 export async function getCharacteristicGeneralById(
   generalId: string,
 ): Promise<StorefrontSecurityGeneralRow | null> {

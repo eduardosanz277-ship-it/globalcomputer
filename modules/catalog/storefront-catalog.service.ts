@@ -8,6 +8,7 @@ import {
   type StorefrontCatalogFacets,
   type StorefrontCatalogPageData,
 } from "@/modules/catalog/storefront-catalog.shared";
+import { listActiveCharacteristicGenerals } from "@/modules/catalog/storefront-security.service";
 import type { StorefrontProduct } from "@/modules/catalog/storefront-product.shared";
 import {
   mapStorefrontProductRow,
@@ -101,6 +102,29 @@ const getCatalogFacets = withCatalogCache(
   },
 );
 
+/**
+ * Generales que el catálogo principal (/products) ofrece como filtro, por
+ * slug: los que aportan sin duplicar la taxonomía de tipos. «Estilo de
+ * Cámara» y «Tipo de Producto» quedan fuera a propósito (ya los cubren las
+ * categorías y los tipos de marca). Las facetas del RPC ya solo traen
+ * valores con al menos un producto del ámbito, así que aquí solo se acota
+ * qué generales se muestran.
+ */
+const MAIN_CATALOG_FILTER_GENERAL_SLUGS = [
+  "capacidad-de-grabadora",
+  "resolucion",
+  "tecnologia",
+] as const;
+
+const getMainCatalogFilterGeneralIds = withCatalogCache(
+  "storefront-main-catalog-filter-generals",
+  async (): Promise<string[]> => {
+    const generals = await listActiveCharacteristicGenerals();
+    const wanted = new Set<string>(MAIN_CATALOG_FILTER_GENERAL_SLUGS);
+    return generals.filter((g) => wanted.has(g.slug)).map((g) => g.id);
+  },
+);
+
 type PageArgs = ScopeArgs & {
   p_tier: StorefrontPriceTier;
   p_locale: Locale;
@@ -180,7 +204,7 @@ export async function loadStorefrontCatalogPage(
   // se fija para que ambos idiomas compartan la misma entrada de caché.
   const localeMatters = query.q !== "" || query.sort === "name_asc" || query.sort === "name_desc";
 
-  const [facets, page] = await Promise.all([
+  const [facets, page, filterGeneralIds] = await Promise.all([
     getCatalogFacets(scopeParams),
     getCatalogPage({
       ...scopeParams,
@@ -198,11 +222,26 @@ export async function loadStorefrontCatalogPage(
       p_page: query.page,
       p_page_size: query.pageSize,
     }),
+    scope.kind === "all"
+      ? getMainCatalogFilterGeneralIds()
+      : Promise.resolve([] as string[]),
   ]);
+
+  // Solo el catálogo principal acota los generales ofrecidos como filtro;
+  // el resto de listados conserva todas las facetas de su ámbito.
+  const visibleFacets: StorefrontCatalogFacets =
+    filterGeneralIds.length > 0
+      ? {
+          ...facets,
+          specifics: facets.specifics.filter((s) =>
+            filterGeneralIds.includes(s.general_id),
+          ),
+        }
+      : facets;
 
   return {
     products: page.products,
-    facets,
+    facets: visibleFacets,
     filteredCount: page.filteredCount,
     query: { ...query, page: page.pageIndex },
     locale,
