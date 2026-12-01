@@ -87,7 +87,10 @@ function NavMegaMenuLoading() {
   );
 }
 
-const navMegaCascadeWidthClass = "w-[min(100vw-2rem,16rem)]";
+/** Ancho de cada columna de la cascada mega (Categorías y Marcas): cabe la
+ *  etiqueta más larga («Cámaras Hikvision Fisheye y Panorámicas») en una
+ *  línea, con tope de viewport para no salirse de la pantalla. */
+const navMegaCascadeWidthClass = "w-[min(100vw-2rem,22rem)]";
 
 /** Tarjeta de hoja en los submenús mega de escritorio: fondo blanco sobre el panel azul, chevron en el azul de la tienda. */
 const navMegaLeafCardClass =
@@ -383,7 +386,7 @@ function MobileNavSplitRow({
           onClick={onNavigate}
           className={cn("min-w-0 flex-1 px-4 py-3", headingClassName)}
         >
-          <span className="block truncate">{label}</span>
+          <span className="block">{label}</span>
         </Link>
         <button
           type="button"
@@ -453,7 +456,7 @@ function MobileNavAccordionRow({
             headingClassName,
           )}
         >
-          <span className="block truncate">{label}</span>
+          <span className="block">{label}</span>
         </button>
         <button
           type="button"
@@ -1456,7 +1459,7 @@ export function SiteHeader({ user }: Props) {
                                   }}
                                   className={navMegaLeafCardClass}
                                 >
-                                  <span className="truncate">
+                                  <span className="min-w-0">
                                     {localizeName(leaf)}
                                   </span>
                                   <ChevronRight
@@ -1489,7 +1492,7 @@ export function SiteHeader({ user }: Props) {
                                 rowActive && "bg-white/10",
                               )}
                             >
-                              <span className="truncate">
+                              <span className="min-w-0">
                                 {localizeName(family)}
                               </span>
                               {hasSubs ? (
@@ -1530,7 +1533,7 @@ export function SiteHeader({ user }: Props) {
                                 onClick={armDesktopNavStripSuppress}
                                 className={navMegaLeafCardClass}
                               >
-                                <span className="truncate">
+                                <span className="min-w-0">
                                   {t("header.viewAllBrand").replace(
                                     "{name}",
                                     localizeName(activeBrand),
@@ -1549,7 +1552,7 @@ export function SiteHeader({ user }: Props) {
                                   onClick={armDesktopNavStripSuppress}
                                   className={navMegaLeafCardClass}
                                 >
-                                  <span className="truncate">
+                                  <span className="min-w-0">
                                     {localizeName(type)}
                                   </span>
                                   <ChevronRight
@@ -1581,7 +1584,7 @@ export function SiteHeader({ user }: Props) {
                                 rowActive && "bg-white/10",
                               )}
                             >
-                              <span className="truncate">
+                              <span className="min-w-0">
                                 {localizeName(brand)}
                               </span>
                               {hasSubs ? (
@@ -2176,7 +2179,7 @@ export function SiteHeader({ user }: Props) {
                                         }
                                         className={mobileNavLeafCardClass}
                                       >
-                                        <span className="min-w-0 truncate">
+                                        <span className="min-w-0">
                                           {t("header.viewAllBrand").replace(
                                             "{name}",
                                             brandLabel,
@@ -2199,7 +2202,7 @@ export function SiteHeader({ user }: Props) {
                                           }
                                           className={mobileNavLeafCardClass}
                                         >
-                                          <span className="min-w-0 truncate">
+                                          <span className="min-w-0">
                                             {localizeName(type)}
                                           </span>
                                           <ChevronRight
@@ -2219,7 +2222,7 @@ export function SiteHeader({ user }: Props) {
                                         mobileNavCatalogHeadingClass,
                                       )}
                                     >
-                                      <span className="min-w-0 truncate">
+                                      <span className="min-w-0">
                                         {brandLabel}
                                       </span>
                                       <ChevronRight
@@ -2326,7 +2329,7 @@ export function SiteHeader({ user }: Props) {
                                             }}
                                             className={mobileNavLeafCardClass}
                                           >
-                                            <span className="min-w-0 truncate">
+                                            <span className="min-w-0">
                                               {localizeName(leaf)}
                                             </span>
                                             <ChevronRight
@@ -2392,7 +2395,7 @@ export function SiteHeader({ user }: Props) {
                                     onClick={() => setMobileNavOpen(false)}
                                     className={mobileNavLeafCardClass}
                                   >
-                                    <span className="min-w-0 truncate">
+                                    <span className="min-w-0">
                                       {localizeName(service)}
                                     </span>
                                     <ChevronRight
@@ -2441,7 +2444,7 @@ export function SiteHeader({ user }: Props) {
                                 onClick={() => setMobileNavOpen(false)}
                                 className={mobileNavLeafCardClass}
                               >
-                                <span className="min-w-0 truncate">
+                                <span className="min-w-0">
                                   {t("header.nav.contactForm")}
                                 </span>
                                 <ChevronRight
@@ -2462,7 +2465,7 @@ export function SiteHeader({ user }: Props) {
                                     strokeWidth={2}
                                     aria-hidden
                                   />
-                                  <span className="min-w-0 truncate">
+                                  <span className="min-w-0">
                                     {t("header.nav.whatsapp")}
                                   </span>
                                 </span>
