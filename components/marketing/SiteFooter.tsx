@@ -12,6 +12,7 @@ import {
   Music2,
   Phone,
 } from "lucide-react";
+import { AdvisorCallButton } from "@/components/marketing/AdvisorCallButton";
 import { type PublicSiteContact, siteContactMapsUrl } from "@/lib/site";
 import {
   parseHomeSectionId,
@@ -127,8 +128,8 @@ export function SiteFooter({ contact }: { contact: PublicSiteContact }) {
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-secondary">
               {t("footer.contactSection")}
             </p>
-            <a
-              href={`tel:${contact.phoneTel}`}
+            <AdvisorCallButton
+              phoneTel={contact.phoneTel}
               className="group flex items-start gap-3 text-zinc-400 transition hover:text-white"
             >
               <Phone
@@ -136,7 +137,7 @@ export function SiteFooter({ contact }: { contact: PublicSiteContact }) {
                 aria-hidden
               />
               <span>{contact.phoneDisplay}</span>
-            </a>
+            </AdvisorCallButton>
             <a
               href={`mailto:${contact.email}`}
               className="group flex items-start gap-3 text-zinc-400 transition hover:text-white"

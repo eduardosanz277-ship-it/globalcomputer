@@ -1,6 +1,7 @@
 "use client";
 
 import { useI18n } from "@/components/i18n/I18nProvider";
+import { AdvisorCallButton } from "@/components/marketing/AdvisorCallButton";
 import {
   HERO_CYCLE_SLIDE_TRANSITION,
   HeroAjaxPulseVisual,
@@ -182,20 +183,20 @@ export function StoreHeroBanner({
                   {t("Comprar ahora", "Shop now")}
                   <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
                 </Link>
-                <Link
-                  href={`tel:${contact.phoneTel}`}
+                <AdvisorCallButton
+                  phoneTel={contact.phoneTel}
                   className={cn(
                     buttonVariants({ size: "lg", variant: "outline" }),
                     "h-10 w-full gap-2 rounded-full border-border bg-white px-5 font-semibold text-foreground transition hover:bg-muted/60 sm:h-11 sm:w-auto",
                   )}
-                  aria-label={`${t("Hablar con un asesor", "Talk to an advisor")} (${contact.phoneDisplay})`}
+                  ariaLabel={`${t("Hablar con un asesor", "Talk to an advisor")} (${contact.phoneDisplay})`}
                 >
                   <PhoneCall
                     className="h-4 w-4 shrink-0 text-foreground"
                     aria-hidden
                   />
                   {t("Hablar con un asesor", "Talk to an advisor")}
-                </Link>
+                </AdvisorCallButton>
               </div>
 
               <ul className="mt-5 flex flex-wrap justify-start gap-2">

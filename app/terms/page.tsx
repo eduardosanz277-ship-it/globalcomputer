@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LocalizedText } from "@/components/i18n/LocalizedText";
+import { AdvisorCallButton } from "@/components/marketing/AdvisorCallButton";
 import { LocalizedContent } from "@/components/i18n/LocalizedContent";
 
 export const metadata: Metadata = {
@@ -34,12 +35,12 @@ function ContactInfo({ lang }: { lang: "es" | "en" }) {
       </p>
       <p>
         {lang === "es" ? "Teléfono" : "Phone"}:{" "}
-        <a
-          href="tel:+17863951076"
+        <AdvisorCallButton
+          phoneTel="+17863951076"
           className="underline underline-offset-4 hover:text-foreground transition-colors"
         >
           +1 (786) 395-1076
-        </a>
+        </AdvisorCallButton>
       </p>
     </address>
   );
@@ -292,12 +293,12 @@ export default function TerminosPage() {
                         globalcomputerusasales@gmail.com
                       </a><br />
                       Teléfono:{" "}
-                      <a
-                        href="tel:+17863951076"
-                        className="underline underline-offset-4 hover:text-foreground transition-colors"
-                      >
-                        +1 (786) 395-1076
-                      </a>
+                      <AdvisorCallButton
+          phoneTel="+17863951076"
+          className="underline underline-offset-4 hover:text-foreground transition-colors"
+        >
+          +1 (786) 395-1076
+        </AdvisorCallButton>
                     </p>
 
                     <h3 className="text-base font-semibold text-foreground mt-5 mb-2">
@@ -399,12 +400,12 @@ export default function TerminosPage() {
                         globalcomputerusasales@gmail.com
                       </a><br />
                       Phone:{" "}
-                      <a
-                        href="tel:+17863951076"
-                        className="underline underline-offset-4 hover:text-foreground transition-colors"
-                      >
-                        +1 (786) 395-1076
-                      </a>
+                      <AdvisorCallButton
+          phoneTel="+17863951076"
+          className="underline underline-offset-4 hover:text-foreground transition-colors"
+        >
+          +1 (786) 395-1076
+        </AdvisorCallButton>
                     </p>
 
                     <h3 className="text-base font-semibold text-foreground mt-5 mb-2">

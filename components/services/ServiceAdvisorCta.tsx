@@ -1,6 +1,7 @@
 "use client";
 
 import { useI18n } from "@/components/i18n/I18nProvider";
+import { AdvisorCallButton } from "@/components/marketing/AdvisorCallButton";
 import Link from "next/link";
 import { Headset, MessageCircle, PhoneCall } from "lucide-react";
 import { cn } from "@/utils/cn";
@@ -43,16 +44,16 @@ export function ServiceAdvisorCta({
         <MessageCircle className="h-4 w-4 shrink-0" aria-hidden />
       </Link>
       {phoneTel && phoneDisplay ? (
-        <a
-          href={`tel:${phoneTel}`}
+        <AdvisorCallButton
+          phoneTel={phoneTel}
           className="inline-flex h-11 min-h-11 w-full items-center justify-center gap-2 rounded-full border border-border/70 bg-background/80 px-5 text-sm font-semibold text-foreground/90 backdrop-blur-sm transition hover:border-primary/30 hover:bg-primary/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 focus-visible:ring-offset-2 md:w-auto md:flex-none"
-          aria-label={`${
+          ariaLabel={`${
             locale === "en" ? "Talk to an advisor" : "Hablar con un asesor"
           } (${phoneDisplay})`}
         >
           <PhoneCall className="h-4 w-4 shrink-0" aria-hidden />
           {locale === "en" ? "Talk to an advisor" : "Hablar con un asesor"}
-        </a>
+        </AdvisorCallButton>
       ) : null}
     </>
   );

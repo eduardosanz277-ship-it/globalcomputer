@@ -9,6 +9,7 @@ import { formatClientError } from "@/lib/errors/format-client-error";
 import { toast } from "react-toastify";
 import type { TurnstileInstance } from "@marsidev/react-turnstile";
 import { TurnstileFit } from "@/components/site/TurnstileFit";
+import { AdvisorCallButton } from "@/components/marketing/AdvisorCallButton";
 import {
   Clock3,
   Loader2,
@@ -292,20 +293,31 @@ export function ContactPageClient({ contact, initialSubject = "" }: Props) {
                       {title}
                     </p>
                     {href ? (
-                      <a
-                        href={href}
-                        target={id === "address" ? "_blank" : undefined}
-                        rel={
-                          id === "address" ? "noopener noreferrer" : undefined
-                        }
-                        className={cn(
-                          "mt-1.5 block min-w-0 text-sm font-medium leading-relaxed text-foreground transition hover:text-primary sm:text-base",
-                          id === "email" && "break-all",
-                          id === "address" && "break-words",
-                        )}
-                      >
-                        {value}
-                      </a>
+                      id === "phone" ? (
+                        <AdvisorCallButton
+                          phoneTel={contact.phoneTel}
+                          className="mt-1.5 block min-w-0 text-sm font-medium leading-relaxed text-foreground transition hover:text-primary sm:text-base"
+                        >
+                          {value}
+                        </AdvisorCallButton>
+                      ) : (
+                        <a
+                          href={href}
+                          target={id === "address" ? "_blank" : undefined}
+                          rel={
+                            id === "address"
+                              ? "noopener noreferrer"
+                              : undefined
+                          }
+                          className={cn(
+                            "mt-1.5 block min-w-0 text-sm font-medium leading-relaxed text-foreground transition hover:text-primary sm:text-base",
+                            id === "email" && "break-all",
+                            id === "address" && "break-words",
+                          )}
+                        >
+                          {value}
+                        </a>
+                      )
                     ) : (
                       <p className="mt-1.5 min-w-0 break-words text-sm font-medium leading-relaxed text-foreground sm:text-base">
                         {value}

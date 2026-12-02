@@ -1,9 +1,9 @@
 import { LocalizedText } from "@/components/i18n/LocalizedText";
+import { AdvisorCallButton } from "@/components/marketing/AdvisorCallButton";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/utils/cn";
 import { inter } from "@/lib/fonts/inter";
 import { PhoneCall } from "lucide-react";
-import Link from "next/link";
 
 
 export function ServicesListingAdvisorCta({
@@ -32,21 +32,21 @@ export function ServicesListingAdvisorCta({
             en="Talk to an advisor and we'll help you choose the right solution for your space."
           />
         </p>
-        <Link
-          href={`tel:${phoneTel}`}
+        <AdvisorCallButton
+          phoneTel={phoneTel}
           className={cn(
             buttonVariants({ size: "lg" }),
             inter.className,
             "mt-6 inline-flex h-10 gap-2 rounded-xl border border-primary/25 bg-primary px-8 font-semibold text-primary-foreground transition-colors duration-200 hover:border-primary hover:bg-primary/85 sm:h-11",
           )}
-          aria-label={`Hablar con un asesor (${phoneDisplay})`}
+          ariaLabel={`Hablar con un asesor (${phoneDisplay})`}
         >
           <PhoneCall
             className="h-4 w-4 shrink-0 text-primary-foreground"
             aria-hidden
           />
           {phoneDisplay}
-        </Link>
+        </AdvisorCallButton>
       </div>
     </section>
   );

@@ -7,12 +7,12 @@ import {
   resolvePrimaryServiceImage,
   type ServiceRow,
 } from "@/components/marketing/service-card-shared";
+import { AdvisorCallButton } from "@/components/marketing/AdvisorCallButton";
 import { ServiceCardLink } from "@/components/marketing/ServiceCardLink";
 import type { HeroContact } from "@/components/marketing/StoreHero";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/utils/cn";
 import { PhoneCall } from "lucide-react";
-import Link from "next/link";
 
 const fallbackServices: Array<{
   name: string;
@@ -107,17 +107,17 @@ export function ServicesSection({
             titleClassName="text-3xl sm:text-4xl"
           />
           {contact.phoneTel ? (
-            <Link
-              href={`tel:${contact.phoneTel}`}
+            <AdvisorCallButton
+              phoneTel={contact.phoneTel}
               className={cn(
                 buttonVariants({ variant: "outline" }),
                 "w-full shrink-0 gap-2 rounded-full border-primary/30 bg-card px-5 font-semibold hover:bg-primary/5 sm:w-auto",
               )}
-              aria-label={`${t("Hablar con un asesor", "Talk to an advisor")} (${contact.phoneDisplay})`}
+              ariaLabel={`${t("Hablar con un asesor", "Talk to an advisor")} (${contact.phoneDisplay})`}
             >
               <PhoneCall className="h-4 w-4 shrink-0" aria-hidden />
               {t("Hablar con un asesor", "Talk to an advisor")}
-            </Link>
+            </AdvisorCallButton>
           ) : null}
         </div>
 
