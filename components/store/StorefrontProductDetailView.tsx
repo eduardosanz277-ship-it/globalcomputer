@@ -92,8 +92,11 @@ type ProductDescriptionCollapsibleProps = {
   description: string;
   /** Encabezado del acordeón (p. ej. Descripción o Especificaciones). */
   title?: string;
+  /** Clase extra para el contenedor del contenido (p. ej. scroll horizontal en tablas anchas). */
+  contentClassName?: string;
+  /** Clase extra para el visor HTML (p. ej. tratamiento de tablas de especificaciones). */
+  viewerClassName?: string;
 };
-type ProductInfoTabId = "technical_specs" | "downloads";
 
 const PRODUCT_REVIEWS_PAGE_SIZE_DESKTOP = 12;
 const PRODUCT_REVIEWS_PAGE_SIZE_MOBILE_TABLET = 6;
@@ -543,9 +546,71 @@ function ProductReviewsSection({
   );
 }
 
+const SPECS_HEADING_PATTERN =
+  /especificaciones\s+t[ée]cnicas|technical\s+specifications/i;
+
+/**
+ * Algunas descripciones traen las especificaciones embebidas al final, tras
+ * un encabezado «Especificaciones técnicas» / «Technical Specifications».
+ * Se separan del cuerpo principal para mostrarlas en su propio acordeón y
+ * que la descripción no repita la tabla.
+ */
+function splitEmbeddedSpecs(html: string | null): {
+  main: string | null;
+  specs: string | null;
+} {
+  if (!html) return { main: html, specs: null };
+  const heading = SPECS_HEADING_PATTERN.exec(html);
+  if (!heading) return { main: html, specs: null };
+
+  const before = html.slice(0, heading.index);
+  const blockStart = Math.max(
+    before.lastIndexOf("<br"),
+    before.lastIndexOf("<p"),
+    before.lastIndexOf("<h1"),
+    before.lastIndexOf("<h2"),
+    before.lastIndexOf("<h3"),
+    before.lastIndexOf("<h4"),
+    before.lastIndexOf("<li"),
+  );
+  const cut = blockStart >= 0 ? blockStart : heading.index;
+  const main = html
+    .slice(0, cut)
+    .replace(/(<br\s*\/?>\s*)+$/i, "")
+    .trim();
+
+  let specsPart = html.slice(cut);
+  const inner = SPECS_HEADING_PATTERN.exec(specsPart);
+  if (inner) {
+    // El acordeón ya titula la sección: se quita el encabezado propio del
+    // fragmento (y su viñeta «•» si la trae) junto con su salto de línea.
+    let removeFrom = inner.index;
+    const prefix = specsPart.slice(0, inner.index);
+    const bulletAt = prefix.lastIndexOf("•");
+    if (bulletAt >= 0 && /^[\s•·-]*$/.test(prefix.slice(bulletAt + 1))) {
+      removeFrom = bulletAt;
+    }
+    const afterHeading = specsPart.slice(inner.index + inner[0].length);
+    const lineEnd = /<br\s*\/?>|<\/p>|<\/h[1-4]>|<\/li>/i.exec(afterHeading);
+    const body = lineEnd
+      ? afterHeading.slice(lineEnd.index + lineEnd[0].length)
+      : afterHeading;
+    specsPart = (specsPart.slice(0, removeFrom) + body)
+      .replace(/^(<br\s*\/?>\s*)+/i, "")
+      .trim();
+  }
+
+  return {
+    main: main || null,
+    specs: hasPublishedRichHtml(specsPart) ? specsPart : null,
+  };
+}
+
 function ProductDescriptionCollapsible({
   description,
   title,
+  contentClassName,
+  viewerClassName,
 }: ProductDescriptionCollapsibleProps) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -587,123 +652,18 @@ function ProductDescriptionCollapsible({
         )}
       >
         <div className="overflow-hidden">
-          <div className="border-t border-border/70 px-6 py-2">
+          <div
+            className={cn(
+              "border-t border-border/70 px-6 py-2",
+              contentClassName,
+            )}
+          >
             <ProductDescriptionViewer
               descripcion={description}
-              className="[&>:last-child]:mb-0"
+              className={cn("[&>:last-child]:mb-0", viewerClassName)}
             />
           </div>
         </div>
-      </div>
-    </section>
-  );
-}
-
-function ProductSpecsContent({ specifications }: { specifications: string }) {
-  return (
-    <div className="min-w-0 max-w-full overflow-x-auto">
-      <ProductDescriptionViewer
-        descripcion={specifications}
-        className="storefront-product-specs max-w-full break-words [&_img]:max-w-full"
-      />
-    </div>
-  );
-}
-
-function ProductManualDownloadLink({ href }: { href: string }) {
-  const { t } = useI18n();
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="inline-flex items-center gap-3 rounded-xl border border-dashed border-primary/35 bg-primary/[0.04] px-5 py-4 text-sm font-medium text-primary transition hover:bg-primary/[0.08]"
-    >
-      <FileText className="h-5 w-5 shrink-0" strokeWidth={1.75} />
-      <span>{t("storefront.productDetail.downloadManual")}</span>
-    </a>
-  );
-}
-
-function ProductInformationTabsSection({
-  specifications,
-  manualPdfUrl,
-}: {
-  specifications: string | null;
-  manualPdfUrl: string | null;
-}) {
-  const { t } = useI18n();
-  const specsHtml = specifications?.trim() || "";
-  const manualHref = manualPdfUrl?.trim() || "";
-  const hasSpecs = hasPublishedRichHtml(specsHtml);
-  const hasDownloads = Boolean(manualHref);
-
-  const [activeTab, setActiveTab] = useState<ProductInfoTabId>(
-    hasSpecs ? "technical_specs" : "downloads",
-  );
-
-  if (!hasSpecs && !hasDownloads) return null;
-
-  const showTabs = hasSpecs && hasDownloads;
-  const heading = hasSpecs
-    ? t("storefront.productDetail.specsTab")
-    : t("storefront.productDetail.downloadsTab");
-
-  return (
-    <section className="mt-10 rounded-xl border border-border/70 bg-card/80 p-4 shadow-sm sm:mt-14 sm:p-6">
-      {showTabs ? (
-        <div
-          className="-mx-4 flex min-w-0 gap-2 overflow-x-auto overflow-y-hidden overscroll-x-contain border-b border-border/60 bg-transparent px-4 pb-3 pt-1 shadow-[0_1px_0_0_rgba(0,0,0,0.08)] [scrollbar-width:thin] sm:mx-0 sm:px-0 sm:pt-0"
-          role="tablist"
-          aria-label={t("storefront.productDetail.infoTabsAria")}
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "technical_specs"}
-            className={cn(
-              "shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium transition",
-              activeTab === "technical_specs"
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "border border-border/80 bg-white/60 text-muted-foreground shadow-sm hover:bg-muted/30 hover:text-foreground dark:bg-card",
-            )}
-            onClick={() => setActiveTab("technical_specs")}
-          >
-            {t("storefront.productDetail.specsTab")}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "downloads"}
-            className={cn(
-              "shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium transition",
-              activeTab === "downloads"
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "border border-border/80 bg-white/60 text-muted-foreground shadow-sm hover:bg-muted/30 hover:text-foreground dark:bg-card",
-            )}
-            onClick={() => setActiveTab("downloads")}
-          >
-            {t("storefront.productDetail.downloadsTab")}
-          </button>
-        </div>
-      ) : (
-        <h2 className="border-b border-border/60 pb-3 text-base font-semibold text-foreground">
-          {heading}
-        </h2>
-      )}
-
-      <div className="mt-4" role={showTabs ? "tabpanel" : undefined}>
-        {showTabs ? (
-          activeTab === "technical_specs" ? (
-            <ProductSpecsContent specifications={specsHtml} />
-          ) : (
-            <ProductManualDownloadLink href={manualHref} />
-          )
-        ) : hasSpecs ? (
-          <ProductSpecsContent specifications={specsHtml} />
-        ) : (
-          <ProductManualDownloadLink href={manualHref} />
-        )}
       </div>
     </section>
   );
@@ -760,17 +720,38 @@ export function StorefrontProductDetailView({
   const canBuy = effectiveStock > 0;
   const maxCartQty = Math.max(1, effectiveStock);
   const isNew = isNewFromCreatedAt(product.created_at);
-  const descriptionForLocale = resolveLocalizedRichHtml(
+  const rawDescriptionForLocale = resolveLocalizedRichHtml(
     locale,
     product.description,
     product.description_en,
   );
+  // Las especificaciones viven en su columna propia; si una descripción las
+  // trae embebidas al final, se separan para mostrarlas en su acordeón.
+  const { main: descriptionMain, specs: embeddedSpecs } =
+    splitEmbeddedSpecs(rawDescriptionForLocale);
+  const descriptionForLocale = hasPublishedRichHtml(descriptionMain)
+    ? descriptionMain
+    : null;
   const hasDescription = Boolean(descriptionForLocale);
-  const specificationsForLocale = resolveLocalizedRichHtml(
+  const specsColumnForLocale = resolveLocalizedRichHtml(
     locale,
     product.specifications,
     product.specifications_en,
   );
+  const specificationsForLocale = hasPublishedRichHtml(specsColumnForLocale)
+    ? specsColumnForLocale
+    : embeddedSpecs;
+  const hasSpecifications = hasPublishedRichHtml(specificationsForLocale);
+  // Acordeón propio de especificaciones, justo debajo del de descripción y
+  // con su mismo patrón: cerrado por defecto, el cliente lo despliega.
+  const specsCollapsible = hasSpecifications ? (
+    <ProductDescriptionCollapsible
+      description={specificationsForLocale ?? ""}
+      title={t("storefront.productDetail.specsTab")}
+      contentClassName="overflow-x-auto"
+      viewerClassName="storefront-product-specs max-w-full break-words [&_img]:max-w-full"
+    />
+  ) : null;
   const displayName = storefrontProductDisplayName(product, locale);
   const displayBrandName = storefrontLocalizedText(
     locale,
@@ -1076,6 +1057,10 @@ export function StorefrontProductDetailView({
               />
             </div>
           ) : null}
+
+          {specsCollapsible ? (
+            <div className="hidden lg:block">{specsCollapsible}</div>
+          ) : null}
         </div>
 
         <div className="min-w-0 w-full space-y-6 lg:sticky lg:top-[calc(var(--site-header-height)+3.5rem)]">
@@ -1311,6 +1296,10 @@ export function StorefrontProductDetailView({
             </div>
           ) : null}
 
+          {specsCollapsible ? (
+            <div className="lg:hidden">{specsCollapsible}</div>
+          ) : null}
+
           {/*
             Sección ocultada temporalmente por solicitud.
             Para reactivar, descomentar este bloque.
@@ -1385,13 +1374,6 @@ export function StorefrontProductDetailView({
           />
         </div>
       ) : null}
-      {specificationsForLocale || product.manual_pdf_url?.trim() ? (
-        <ProductInformationTabsSection
-          specifications={specificationsForLocale}
-          manualPdfUrl={product.manual_pdf_url}
-        />
-      ) : null}
-
       <ProductReviewsSection
         productName={displayName}
         rows={initialProductReviews}
