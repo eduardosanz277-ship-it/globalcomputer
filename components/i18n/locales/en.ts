@@ -192,13 +192,13 @@ export const en = {
     hidePassword: "Hide password",
     errors: {
       network:
-        "Could not connect to the server. Check your Internet connection and try again.",
+        "There was a problem connecting to the server. Please try again in a few seconds.",
       unexpected: "An unexpected error occurred. Please try again.",
     },
     connectionError: {
-      title: "No connection to the server",
+      title: "The connection could not be completed",
       description:
-        "Could not connect to the server. Check your Internet connection and try again.",
+        "There was a problem connecting to the server. Please try again in a few seconds.",
       retry: "Try again",
       retrying: "Retrying",
       reload: "Reload page",

@@ -196,13 +196,13 @@ export const es = {
     hidePassword: "Ocultar contraseña",
     errors: {
       network:
-        "No se pudo conectar con el servidor. Comprueba tu conexión a Internet e inténtalo de nuevo.",
+        "Hubo un problema al conectar con el servidor. Inténtalo de nuevo en unos segundos.",
       unexpected: "Ha ocurrido un error inesperado. Inténtalo de nuevo.",
     },
     connectionError: {
-      title: "Sin conexión con el servidor",
+      title: "No se pudo completar la conexión",
       description:
-        "No se pudo conectar con el servidor. Comprueba tu conexión a Internet e inténtalo de nuevo.",
+        "Hubo un problema al conectar con el servidor. Inténtalo de nuevo en unos segundos.",
       retry: "Reintentar",
       retrying: "Reintentando",
       reload: "Recargar página",

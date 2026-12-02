@@ -33,6 +33,8 @@ const POPULAR_SEARCHES_BY_LOCALE: Record<string, string[]> = {
   en: ["Ip Camera", "Security Kits", "Uniview"],
 };
 const DEBOUNCE_MS = 350;
+/** Pausa antes del único reintento automático de sugerencias. */
+const SEARCH_RETRY_DELAY_MS = 800;
 
 function formatUsd(price: number): string {
   return new Intl.NumberFormat("en-US", {
@@ -181,11 +183,12 @@ export function SearchAutocompleteDropdown({
     abortRef.current = controller;
 
     const timer = window.setTimeout(async () => {
-      try {
-        const params = new URLSearchParams({
-          q: trimmedQuery,
-          locale,
-        });
+      const params = new URLSearchParams({
+        q: trimmedQuery,
+        locale,
+      });
+
+      const attempt = async (): Promise<SearchSuggestions> => {
         const response = await fetch(`/api/search/suggest?${params}`, {
           signal: controller.signal,
           cache: "no-store",
@@ -194,13 +197,47 @@ export function SearchAutocompleteDropdown({
           error?: string;
           code?: string;
         };
-        if (fetchGen !== fetchGenRef.current) return;
         if (!response.ok) {
           if (response.status === 503 || data.code === "NETWORK") {
             throw new TypeError("Failed to fetch");
           }
-          throw new Error(data.error ?? "search_failed");
+          const httpError = new Error(
+            data.error ?? "search_failed",
+          ) as Error & { status?: number };
+          httpError.status = response.status;
+          throw httpError;
         }
+        return data;
+      };
+
+      /**
+       * Un fallo transitorio (red caída un instante o un 5xx puntual) no
+       * debe tumbar la búsqueda: se reintenta UNA vez en silencio tras una
+       * pausa corta y solo si ese reintento también falla se muestra el
+       * error, como antes.
+       */
+      const isRetryable = (error: unknown): boolean => {
+        if (controller.signal.aborted) return false;
+        if (error instanceof TypeError) return true;
+        const status = (error as { status?: number } | null)?.status;
+        return typeof status === "number" && status >= 500;
+      };
+
+      try {
+        let data: SearchSuggestions;
+        try {
+          data = await attempt();
+        } catch (firstError) {
+          if (!isRetryable(firstError)) throw firstError;
+          await new Promise((resolve) =>
+            window.setTimeout(resolve, SEARCH_RETRY_DELAY_MS),
+          );
+          if (controller.signal.aborted || fetchGen !== fetchGenRef.current) {
+            return;
+          }
+          data = await attempt();
+        }
+        if (fetchGen !== fetchGenRef.current) return;
         setSuggestions(data);
         setLoadError(null);
         setActiveIndex(-1);

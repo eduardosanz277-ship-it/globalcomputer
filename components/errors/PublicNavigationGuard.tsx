@@ -17,8 +17,10 @@ function isPublicMarketingRoute(pathname: string): boolean {
  */
 export function PublicNavigationGuard({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "";
-  const { failed, startNavigation, retry } =
-    useClientNavigationFailure(pathname);
+  const { failed, startNavigation, retry } = useClientNavigationFailure(
+    pathname,
+    { autoRetryOnce: true },
+  );
 
   useEffect(() => {
     if (!isPublicMarketingRoute(pathname)) return;
