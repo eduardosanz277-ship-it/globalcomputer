@@ -98,7 +98,7 @@ const navMegaLeafCardClass =
 
 /** Tarjeta de hoja en los paneles móviles de catálogo (Categorías, Marcas y Servicios). */
 const mobileNavLeafCardClass =
-  "flex items-center justify-between gap-2 rounded-xl border border-border bg-white px-4 py-3 text-sm font-medium text-foreground shadow-sm transition hover:border-primary/40 active:bg-muted";
+  "flex min-w-0 max-w-full items-center justify-between gap-2 rounded-xl border border-border bg-white px-4 py-3 text-sm font-medium text-foreground shadow-sm transition hover:border-primary/40 active:bg-muted";
 
 /** Cabecera-tarjeta (familia, marca o general) en los paneles móviles: la desplegada se distingue con borde y tinte sutiles del azul de la tienda, sin romper la uniformidad. */
 const mobileNavHeaderCardClass = (open: boolean) =>
@@ -379,14 +379,14 @@ function MobileNavSplitRow({
   const [open, setOpen] = useState(false);
 
   return (
-    <div>
+    <div className="min-w-0 max-w-full">
       <div className={mobileNavHeaderCardClass(open)}>
         <Link
           href={href}
           onClick={onNavigate}
           className={cn("min-w-0 flex-1 px-4 py-3", headingClassName)}
         >
-          <span className="block">{label}</span>
+          <span className="block break-words">{label}</span>
         </Link>
         <button
           type="button"
@@ -445,7 +445,7 @@ function MobileNavAccordionRow({
   };
 
   return (
-    <div>
+    <div className="min-w-0 max-w-full">
       <div className={mobileNavHeaderCardClass(open)}>
         <button
           type="button"
@@ -456,7 +456,7 @@ function MobileNavAccordionRow({
             headingClassName,
           )}
         >
-          <span className="block">{label}</span>
+          <span className="block break-words">{label}</span>
         </button>
         <button
           type="button"
@@ -1735,9 +1735,14 @@ export function SiteHeader({ user }: Props) {
               onClick={() => setMobileNavOpen(false)}
               aria-hidden
             />
+            {/* Ancho en dvw (viewport visible) y no en %/vw: con w-full el drawer
+                heredaba el viewport de layout, que en Safari iOS se ensancha si
+                la página tiene cualquier desborde horizontal, y las filas del
+                menú quedaban más anchas que la pantalla (se cortaba el nombre
+                o la flecha). Orden de Jose, 2026-12-01: que se vea todo. */}
             <aside
               className={cn(
-                "fixed inset-y-0 left-0 z-[101] w-full border-r border-border/70 bg-[#e4e7ec] text-foreground shadow-2xl transition-transform duration-300 ease-out sm:w-[min(92vw,26rem)]",
+                "fixed inset-y-0 left-0 z-[101] w-[100dvw] max-w-[100dvw] border-r border-border/70 bg-[#e4e7ec] text-foreground shadow-2xl transition-transform duration-300 ease-out sm:w-[min(92dvw,26rem)]",
                 mobileNavOpen ? "translate-x-0" : "-translate-x-full",
               )}
               aria-label={t("header.mobileMenuLabel")}
@@ -1782,11 +1787,11 @@ export function SiteHeader({ user }: Props) {
                     {mobileNavStack.map((panel) => (
                       <div
                         key={mobileNavPanelKey(panel)}
-                        className="flex h-full max-h-full shrink-0 flex-col overflow-hidden"
+                        className="flex h-full max-h-full min-w-0 shrink-0 flex-col overflow-hidden"
                         style={{ width: `${100 / mobileNavStack.length}%` }}
                       >
                         {panel.kind === "root" ? (
-                          <div className="grid min-h-0 flex-1 auto-rows-min gap-1.5 overflow-y-auto overscroll-contain py-3">
+                          <div className="grid min-h-0 flex-1 auto-rows-min gap-1.5 overflow-x-hidden overflow-y-auto overscroll-contain py-3">
                             <Link
                               href="/"
                               onClick={handleScrollToTopOnHome}
@@ -2139,7 +2144,7 @@ export function SiteHeader({ user }: Props) {
                                 {t("header.nav.brands")}
                               </span>
                             </button>
-                            <div className="grid min-h-0 flex-1 auto-rows-min gap-2 overflow-y-auto overscroll-contain p-3">
+                            <div className="grid min-h-0 flex-1 auto-rows-min gap-2 overflow-x-hidden overflow-y-auto overscroll-contain p-3">
                               {navLoading ? (
                                 <div
                                   className="flex flex-col items-center justify-center gap-3 py-10 text-muted-foreground"
@@ -2218,7 +2223,7 @@ export function SiteHeader({ user }: Props) {
                                       href={catalogBrandUrl(brand)}
                                       onClick={() => setMobileNavOpen(false)}
                                       className={cn(
-                                        "flex items-center justify-between gap-2 rounded-xl border border-border bg-white px-4 py-3 shadow-sm transition hover:border-primary/40",
+                                        "flex min-w-0 max-w-full items-center justify-between gap-2 rounded-xl border border-border bg-white px-4 py-3 shadow-sm transition hover:border-primary/40",
                                         mobileNavCatalogHeadingClass,
                                       )}
                                     >
@@ -2266,7 +2271,7 @@ export function SiteHeader({ user }: Props) {
                                 {t("header.nav.categories")}
                               </span>
                             </button>
-                            <div className="grid min-h-0 flex-1 auto-rows-min gap-2 overflow-y-auto overscroll-contain p-3">
+                            <div className="grid min-h-0 flex-1 auto-rows-min gap-2 overflow-x-hidden overflow-y-auto overscroll-contain p-3">
                               {navLoading ? (
                                 <div
                                   className="flex flex-col items-center justify-center gap-3 py-10 text-muted-foreground"
@@ -2376,7 +2381,7 @@ export function SiteHeader({ user }: Props) {
                                 {t("header.nav.services")}
                               </span>
                             </button>
-                            <div className="grid min-h-0 flex-1 auto-rows-min gap-2 overflow-y-auto overscroll-contain p-3">
+                            <div className="grid min-h-0 flex-1 auto-rows-min gap-2 overflow-x-hidden overflow-y-auto overscroll-contain p-3">
                               {navLoading ? (
                                 <div
                                   className="flex flex-col items-center justify-center gap-3 py-10 text-muted-foreground"
@@ -2438,7 +2443,7 @@ export function SiteHeader({ user }: Props) {
                                 {t("header.nav.contact")}
                               </span>
                             </button>
-                            <div className="grid min-h-0 flex-1 auto-rows-min gap-2 overflow-y-auto overscroll-contain p-3">
+                            <div className="grid min-h-0 flex-1 auto-rows-min gap-2 overflow-x-hidden overflow-y-auto overscroll-contain p-3">
                               <Link
                                 href="/contact"
                                 onClick={() => setMobileNavOpen(false)}
