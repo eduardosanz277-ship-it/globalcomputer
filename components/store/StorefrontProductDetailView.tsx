@@ -4,7 +4,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { inter } from "@/lib/fonts/inter";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import {
   CheckCircle2,
   ChevronLeft,
@@ -828,6 +834,98 @@ export function StorefrontProductDetailView({
     return () => window.removeEventListener("keydown", onKey);
   }, [lightboxOpen, canNavigateImages, imageCount]);
 
+  // Galería deslizable (pedido de Jose, 2026-12-01): la pista horizontal
+  // con snap foto a foto es la superficie principal. Al deslizar con el
+  // dedo o arrastrar con el mouse, onScroll sincroniza activeIdx (y con
+  // él la miniatura activa); cuando activeIdx cambia desde fuera
+  // (miniaturas, flechas, imagen compuesta del configurador de kits), el
+  // efecto desplaza la pista hasta esa foto. Un clic sin arrastre sigue
+  // abriendo el lightbox.
+  const galleryTrackRef = useRef<HTMLDivElement | null>(null);
+  const galleryDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startScrollLeft: number;
+    moved: boolean;
+  } | null>(null);
+  const suppressGalleryClickRef = useRef(false);
+
+  const galleryIndexFromScroll = (el: HTMLDivElement) =>
+    Math.max(
+      0,
+      Math.min(imageCount - 1, Math.round(el.scrollLeft / el.clientWidth)),
+    );
+
+  const handleGalleryScroll = () => {
+    const el = galleryTrackRef.current;
+    if (!el || el.clientWidth === 0) return;
+    const idx = galleryIndexFromScroll(el);
+    setActiveIdx((current) => (current === idx ? current : idx));
+  };
+
+  useEffect(() => {
+    const el = galleryTrackRef.current;
+    if (!el || el.clientWidth === 0) return;
+    if (Math.round(el.scrollLeft / el.clientWidth) !== activeIdx) {
+      el.scrollTo({ left: activeIdx * el.clientWidth, behavior: "smooth" });
+    }
+  }, [activeIdx]);
+
+  const handleGalleryPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    const el = galleryTrackRef.current;
+    if (!el) return;
+    galleryDragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startScrollLeft: el.scrollLeft,
+      moved: false,
+    };
+    // Sin snap durante el arrastre para que el desplazamiento sea libre;
+    // al soltar se restaura y la pista se ajusta a la foto más cercana.
+    el.style.scrollSnapType = "none";
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      // Sin captura el arrastre sigue funcionando dentro del elemento.
+    }
+  };
+
+  const handleGalleryPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = galleryDragRef.current;
+    const el = galleryTrackRef.current;
+    if (!drag || !el || e.pointerId !== drag.pointerId) return;
+    const dx = e.clientX - drag.startX;
+    if (Math.abs(dx) > 6) drag.moved = true;
+    if (drag.moved) {
+      el.scrollLeft = drag.startScrollLeft - dx;
+    }
+  };
+
+  const endGalleryDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = galleryDragRef.current;
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    galleryDragRef.current = null;
+    const el = galleryTrackRef.current;
+    if (el) el.style.scrollSnapType = "";
+    if (drag.moved) {
+      // El clic que sigue a un arrastre no debe abrir el lightbox.
+      suppressGalleryClickRef.current = true;
+      if (el && el.clientWidth > 0) {
+        const idx = galleryIndexFromScroll(el);
+        el.scrollTo({ left: idx * el.clientWidth, behavior: "smooth" });
+      }
+    }
+  };
+
+  const handleGallerySlideClick = () => {
+    if (suppressGalleryClickRef.current) {
+      suppressGalleryClickRef.current = false;
+      return;
+    }
+    setLightboxOpen(true);
+  };
+
   const brandSlug = product.brand_slug;
   const brandHref = `/brands/${brandSlug}`;
   const brandTypeHref =
@@ -862,39 +960,55 @@ export function StorefrontProductDetailView({
               )}
             >
               {hasImages ? (
-                <div className="relative w-full">
+                <div className="group/gallery relative w-full">
                   <Dialog open={lightboxOpen} onOpenChange={setLightboxOpen}>
-                    <button
-                      type="button"
-                      className="group relative w-full cursor-pointer overflow-hidden rounded-xl text-left ring-offset-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                      aria-haspopup="dialog"
-                      aria-expanded={lightboxOpen}
-                      aria-label={t("storefront.productDetail.zoomImageAria")}
-                      onClick={() => setLightboxOpen(true)}
+                    <div
+                      ref={galleryTrackRef}
+                      onScroll={handleGalleryScroll}
+                      onPointerDown={handleGalleryPointerDown}
+                      onPointerMove={handleGalleryPointerMove}
+                      onPointerUp={endGalleryDrag}
+                      onPointerCancel={endGalleryDrag}
+                      className="flex w-full snap-x snap-mandatory select-none overflow-x-auto rounded-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                      role="group"
+                      aria-label={displayName}
                     >
-                      <div className="relative aspect-square w-full overflow-hidden rounded-xl">
-                        <Image
-                          src={images[activeIdx].url}
-                          alt={displayName}
-                          fill
-                          className="object-cover object-center transition duration-300 ease-out group-hover:scale-[1.02]"
-                          sizes="(max-width: 768px) 100vw, (max-width: 1024px) 65vw, 50vw"
-                          priority
-                        />
-                        <div
-                          className="pointer-events-none absolute inset-0 flex items-center justify-center bg-gradient-to-t from-black/35 via-black/10 to-transparent opacity-0 transition-opacity duration-200 group-hover:opacity-100"
-                          aria-hidden
+                      {images.map((img, i) => (
+                        <button
+                          key={img.id}
+                          type="button"
+                          onClick={handleGallerySlideClick}
+                          aria-haspopup="dialog"
+                          aria-expanded={lightboxOpen}
+                          aria-label={t(
+                            "storefront.productDetail.zoomImageAria",
+                          )}
+                          className="group/slide relative aspect-square w-full shrink-0 snap-start snap-always overflow-hidden text-left ring-offset-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                         >
-                          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-background/85 text-foreground shadow-lg ring-1 ring-white/25 backdrop-blur-md transition duration-200 group-hover:scale-105 dark:bg-background/75 dark:ring-white/10">
-                            <ZoomIn
-                              className="h-7 w-7"
-                              strokeWidth={1.5}
-                              aria-hidden
-                            />
-                          </span>
-                        </div>
-                      </div>
-                    </button>
+                          <Image
+                            src={img.url}
+                            alt={displayName}
+                            fill
+                            draggable={false}
+                            className="object-cover object-center transition duration-300 ease-out group-hover/slide:scale-[1.02]"
+                            sizes="(max-width: 768px) 100vw, (max-width: 1024px) 65vw, 50vw"
+                            priority={i === 0}
+                          />
+                          <div
+                            className="pointer-events-none absolute inset-0 flex items-center justify-center bg-gradient-to-t from-black/35 via-black/10 to-transparent opacity-0 transition-opacity duration-200 group-hover/slide:opacity-100"
+                            aria-hidden
+                          >
+                            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-background/85 text-foreground shadow-lg ring-1 ring-white/25 backdrop-blur-md transition duration-200 group-hover/slide:scale-105 dark:bg-background/75 dark:ring-white/10">
+                              <ZoomIn
+                                className="h-7 w-7"
+                                strokeWidth={1.5}
+                                aria-hidden
+                              />
+                            </span>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
                     <DialogContent
                       className={cn(
                         "flex max-h-[90vh] w-full max-w-[min(90vw,1200px)] translate-x-[-50%] translate-y-[-50%] flex-col gap-0 overflow-y-auto border-0 bg-transparent p-0 shadow-none sm:rounded-none",
@@ -966,7 +1080,7 @@ export function StorefrontProductDetailView({
                           e.stopPropagation();
                           goToPrevImage();
                         }}
-                        className="absolute left-2 top-1/2 z-20 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-border/60 bg-background/95 text-foreground shadow-md backdrop-blur-sm transition hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:left-3"
+                        className="absolute left-2 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-border/60 bg-background/95 text-foreground opacity-0 pointer-events-none shadow-md backdrop-blur-sm transition hover:bg-background focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary group-hover/gallery:pointer-events-auto group-hover/gallery:opacity-100 md:inline-flex sm:left-3"
                         aria-label={t("storefront.productDetail.prevImageAria")}
                       >
                         <ChevronLeft
@@ -981,7 +1095,7 @@ export function StorefrontProductDetailView({
                           e.stopPropagation();
                           goToNextImage();
                         }}
-                        className="absolute right-2 top-1/2 z-20 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-border/60 bg-background/95 text-foreground shadow-md backdrop-blur-sm transition hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:right-3"
+                        className="absolute right-2 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-border/60 bg-background/95 text-foreground opacity-0 pointer-events-none shadow-md backdrop-blur-sm transition hover:bg-background focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary group-hover/gallery:pointer-events-auto group-hover/gallery:opacity-100 md:inline-flex sm:right-3"
                         aria-label={t("storefront.productDetail.nextImageAria")}
                       >
                         <ChevronRight
@@ -990,6 +1104,12 @@ export function StorefrontProductDetailView({
                           aria-hidden
                         />
                       </button>
+                      <span
+                        className="pointer-events-none absolute bottom-3 right-3 z-20 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-medium tabular-nums text-white backdrop-blur-sm"
+                        aria-hidden
+                      >
+                        {activeIdx + 1} / {imageCount}
+                      </span>
                     </>
                   ) : null}
                 </div>
