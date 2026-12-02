@@ -67,8 +67,8 @@ export function AdvisorCallButton({
             </DialogTitle>
             <DialogDescription className="pt-1 text-[15px] leading-relaxed">
               {t(
-                "Gracias por escribirnos. En este momento estamos fuera del horario de atención (lunes a viernes, de 8:00 AM a 5:00 PM, hora de Miami). Déjanos tu mensaje por WhatsApp y un asesor te responderá al abrir.",
-                "Thanks for reaching out. We're currently outside our business hours (Monday to Friday, 8:00 AM to 5:00 PM, Miami time). Leave us a message on WhatsApp and an advisor will get back to you as soon as we open.",
+                "Gracias por contactarnos. En este momento estamos fuera del horario de atención (lunes a viernes, de 8:00 AM a 5:00 PM, hora de Miami). Las llamadas se reciben dentro de ese mismo horario. Déjanos tu mensaje por WhatsApp y un asesor te responderá al abrir.",
+                "Thanks for contacting us. We are currently outside business hours (Monday to Friday, 8:00 AM to 5:00 PM, Miami time). Calls are received during those same hours. Leave us a message on WhatsApp and an advisor will reply when we open.",
               )}
             </DialogDescription>
           </DialogHeader>
