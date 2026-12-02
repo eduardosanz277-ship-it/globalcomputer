@@ -291,6 +291,8 @@ export const en = {
     createdBy: "Created by Veltrix Digital.",
     privacy: "Privacy Policy",
     terms: "Terms and Conditions",
+    privacyChoices: "Your privacy choices",
+    accessibility: "Accessibility",
   },
   orderLookup: {
     metaTitle: "Track order | Global Computers USA",

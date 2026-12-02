@@ -83,11 +83,21 @@ export default async function RootLayout({
     >
       <body className="min-h-screen bg-background font-sans text-foreground antialiased">
         <I18nProvider initialLocale={locale}>
+          <a
+            href="#contenido-principal"
+            className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[10001] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:font-medium focus:text-primary-foreground"
+          >
+            {locale === "en" ? "Skip to content" : "Saltar al contenido"}
+          </a>
           <AppLoadingListener />
           <ScrollToTopOnPathname />
           <ConditionalSiteHeader user={user} />
           <StorefrontGlobalBackLink />
-          <main className="relative isolate z-0 flex-1">
+          <main
+            id="contenido-principal"
+            tabIndex={-1}
+            className="relative isolate z-0 flex-1"
+          >
             <PublicNavigationGuard>{children}</PublicNavigationGuard>
           </main>
           <ConditionalSiteFooter contact={contact} />

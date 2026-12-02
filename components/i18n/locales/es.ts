@@ -295,6 +295,8 @@ export const es = {
     createdBy: "Creado por Veltrix Digital.",
     privacy: "Política de privacidad",
     terms: "Términos y condiciones",
+    privacyChoices: "Tus opciones de privacidad",
+    accessibility: "Accesibilidad",
   },
   orderLookup: {
     metaTitle: "Consultar pedido | Global Computers USA",

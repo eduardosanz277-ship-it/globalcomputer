@@ -7,7 +7,7 @@ import { LocalizedContent } from "@/components/i18n/LocalizedContent";
 export const metadata: Metadata = {
   title: "Términos y condiciones | Global Computers USA",
   description:
-    "Conoce los términos que regulan el uso del sitio y el programa de mensajes de texto de Global Computers USA.",
+    "Conoce los términos que regulan el uso del sitio, las compras en la tienda en línea y el programa de mensajes de texto de Global Computers USA.",
   alternates: { canonical: "/terms" },
 };
 
@@ -15,6 +15,7 @@ function ContactInfo({ lang }: { lang: "es" | "en" }) {
   return (
     <address className="not-italic space-y-1">
       <p className="font-medium">GLOBAL COMPUTERS USA CORP</p>
+      <p>11629 SW 216th St, Miami, FL 33170</p>
       <p>
         {lang === "es" ? "Sitio web" : "Website"}:{" "}
         <a
@@ -58,16 +59,16 @@ export default function TerminosPage() {
               en="Terms and Conditions"
             />
           </h1>
-          <p className="text-sm text-foreground/50 mt-2">
+          <p className="text-sm text-foreground/70 mt-2">
             <LocalizedText
-              es="Última actualización: 11 de noviembre de 2026"
-              en="Last updated: November 11, 2026"
+              es="Última actualización: 1 de diciembre de 2026"
+              en="Last updated: December 1, 2026"
             />
           </p>
           <p className="mt-4 text-base text-foreground/70 max-w-2xl">
             <LocalizedText
-              es="Estos términos regulan el uso del sitio www.globalcomputersusa.com y del programa de mensajes de texto de GLOBAL COMPUTERS USA CORP."
-              en="These terms govern the use of www.globalcomputersusa.com and the GLOBAL COMPUTERS USA CORP text message program."
+              es="Estos términos regulan el uso del sitio www.globalcomputersusa.com, las compras en su tienda en línea y el programa de mensajes de texto de GLOBAL COMPUTERS USA CORP."
+              en="These terms govern the use of www.globalcomputersusa.com, purchases in its online store, and the GLOBAL COMPUTERS USA CORP text message program."
             />
           </p>
         </div>
@@ -90,7 +91,7 @@ export default function TerminosPage() {
               <LocalizedContent
                 es={
                   <p>
-                    GLOBAL Computers USA ofrece productos y servicios
+                    Global Computers USA ofrece productos y servicios
                     relacionados con cámaras de seguridad, alarmas, redes,
                     sistemas de control de acceso, audio y soluciones IT. La
                     información del sitio es de carácter general. La
@@ -163,10 +164,219 @@ export default function TerminosPage() {
             </div>
           </section>
 
-          {/* 3. Uso del sitio */}
+          {/* 3. Pedidos y aceptación */}
           <section id="section-3">
             <h2 className="text-xl font-semibold text-foreground mb-3">
               3.{" "}
+              <LocalizedText
+                es="Compras en la tienda: pedidos y aceptación"
+                en="Store purchases: orders and acceptance"
+              />
+            </h2>
+            <div className="text-foreground/75 space-y-3 leading-relaxed">
+              <LocalizedContent
+                es={
+                  <p>
+                    Al completar una compra en la tienda, tu pedido es una
+                    oferta de compra y recibirás un correo de confirmación
+                    cuando lo aceptemos. Podemos rechazar o cancelar un
+                    pedido antes de su despacho si el producto no está
+                    disponible, si existe un error evidente de precio o de
+                    información, o si detectamos una operación fraudulenta o
+                    no autorizada. Si ya se hubiera capturado algún monto, se
+                    reembolsará por completo; si solo existía la autorización
+                    temporal, esta se libera y no se realiza ningún cobro.
+                  </p>
+                }
+                en={
+                  <p>
+                    When you complete a purchase in the store, your order is
+                    an offer to buy, and you will receive a confirmation
+                    email when we accept it. We may reject or cancel an order
+                    before it ships if the product is unavailable, if there
+                    is an obvious pricing or information error, or if we
+                    detect a fraudulent or unauthorized transaction. If any
+                    amount had already been captured, it will be refunded in
+                    full; if only the temporary authorization existed, it is
+                    released and no charge is made.
+                  </p>
+                }
+              />
+            </div>
+          </section>
+
+          {/* 4. Precios, impuestos y errores */}
+          <section id="section-4">
+            <h2 className="text-xl font-semibold text-foreground mb-3">
+              4.{" "}
+              <LocalizedText
+                es="Precios, impuestos y errores"
+                en="Prices, taxes, and errors"
+              />
+            </h2>
+            <div className="text-foreground/75 space-y-3 leading-relaxed">
+              <LocalizedContent
+                es={
+                  <p>
+                    Todos los precios se muestran en dólares estadounidenses
+                    (USD). Los impuestos aplicables se calculan y se muestran
+                    antes de confirmar el pago. La información de los
+                    productos proviene de los fabricantes y trabajamos para
+                    mantenerla exacta; si un precio o un dato publicado
+                    contiene un error evidente, podemos corregirlo y cancelar
+                    los pedidos afectados conforme a la sección anterior.
+                  </p>
+                }
+                en={
+                  <p>
+                    All prices are shown in U.S. dollars (USD). Applicable
+                    taxes are calculated and shown before you confirm
+                    payment. Product information comes from the manufacturers
+                    and we work to keep it accurate; if a published price or
+                    detail contains an obvious error, we may correct it and
+                    cancel the affected orders as described in the previous
+                    section.
+                  </p>
+                }
+              />
+            </div>
+          </section>
+
+          {/* 5. Pago y autorización */}
+          <section id="section-5">
+            <h2 className="text-xl font-semibold text-foreground mb-3">
+              5.{" "}
+              <LocalizedText
+                es="Pago y autorización"
+                en="Payment and authorization"
+              />
+            </h2>
+            <div className="text-foreground/75 space-y-3 leading-relaxed">
+              <LocalizedContent
+                es={
+                  <p>
+                    Al pagar, tu tarjeta recibe solo una retención temporal
+                    (una autorización) por el monto de la compra, no un
+                    cobro. Capturamos el cobro únicamente cuando confirmamos
+                    la disponibilidad de tu pedido y lo despachamos. Si no
+                    podemos completar tu pedido, la retención se libera y no
+                    pagas nada. El tiempo que tarda en liberarse una
+                    retención depende de tu banco o del emisor de tu tarjeta.
+                  </p>
+                }
+                en={
+                  <p>
+                    At checkout, your card receives only a temporary hold (an
+                    authorization) for the purchase amount, not a charge. We
+                    capture the charge only when we confirm your order's
+                    availability and ship it. If we cannot complete your
+                    order, the hold is released and you pay nothing. How long
+                    a hold takes to be released depends on your bank or card
+                    issuer.
+                  </p>
+                }
+              />
+            </div>
+          </section>
+
+          {/* 6. Disponibilidad de productos */}
+          <section id="section-6">
+            <h2 className="text-xl font-semibold text-foreground mb-3">
+              6.{" "}
+              <LocalizedText
+                es="Disponibilidad de productos"
+                en="Product availability"
+              />
+            </h2>
+            <div className="text-foreground/75 space-y-3 leading-relaxed">
+              <LocalizedContent
+                es={
+                  <p>
+                    Trabajamos con inventario propio y con distribuidores,
+                    por lo que algunos productos se venden sobre pedido. Si
+                    después de tu compra no podemos conseguir un producto, te
+                    contactaremos y te ofreceremos un modelo equivalente que
+                    cumpla la misma función o, si lo prefieres, la
+                    cancelación de la compra sin ningún cobro, con la
+                    liberación completa de la retención.
+                  </p>
+                }
+                en={
+                  <p>
+                    We work with our own inventory and with distributors, so
+                    some products are sold to order. If after your purchase
+                    we cannot source a product, we will contact you and offer
+                    an equivalent model that serves the same function or, if
+                    you prefer, cancellation of the purchase with no charge
+                    at all, with the hold fully released.
+                  </p>
+                }
+              />
+            </div>
+          </section>
+
+          {/* 7. Envíos, devoluciones y garantía */}
+          <section id="section-7">
+            <h2 className="text-xl font-semibold text-foreground mb-3">
+              7.{" "}
+              <LocalizedText
+                es="Envíos, devoluciones y garantía"
+                en="Shipping, returns, and warranty"
+              />
+            </h2>
+            <div className="text-foreground/75 space-y-3 leading-relaxed">
+              <LocalizedContent
+                es={
+                  <p>
+                    Los plazos, costos y opciones de envío, y el proceso de
+                    devoluciones y reembolsos, se describen en nuestra página
+                    de{" "}
+                    <Link
+                      href="/shipping-returns"
+                      className="underline underline-offset-4 hover:text-foreground transition-colors"
+                    >
+                      Envíos y devoluciones
+                    </Link>
+                    . Los productos cuentan con la garantía de su fabricante;
+                    consulta nuestra página de{" "}
+                    <Link
+                      href="/warranty"
+                      className="underline underline-offset-4 hover:text-foreground transition-colors"
+                    >
+                      Garantía
+                    </Link>
+                    .
+                  </p>
+                }
+                en={
+                  <p>
+                    Shipping times, costs, and options, and the returns and
+                    refunds process, are described on our{" "}
+                    <Link
+                      href="/shipping-returns"
+                      className="underline underline-offset-4 hover:text-foreground transition-colors"
+                    >
+                      Shipping and returns
+                    </Link>{" "}
+                    page. Products are covered by their manufacturer's
+                    warranty; see our{" "}
+                    <Link
+                      href="/warranty"
+                      className="underline underline-offset-4 hover:text-foreground transition-colors"
+                    >
+                      Warranty
+                    </Link>{" "}
+                    page.
+                  </p>
+                }
+              />
+            </div>
+          </section>
+
+          {/* 8. Uso del sitio */}
+          <section id="section-8">
+            <h2 className="text-xl font-semibold text-foreground mb-3">
+              8.{" "}
               <LocalizedText es="Uso del sitio" en="Use of the site" />
             </h2>
             <div className="text-foreground/75 space-y-3 leading-relaxed">
@@ -181,7 +391,8 @@ export default function TerminosPage() {
                       funcionamiento del sitio.
                     </p>
                     <p className="mt-3">
-                      Debes tener 18 años de edad o más para usar este SMS.
+                      Debes tener 18 años de edad o más para usar este sitio,
+                      comprar en la tienda y participar en el programa de SMS.
                     </p>
                   </>
                 }
@@ -194,7 +405,8 @@ export default function TerminosPage() {
                       interfere with the site's operation.
                     </p>
                     <p className="mt-3">
-                      You must be 18 years of age or older to use this SMS.
+                      You must be 18 years of age or older to use this site,
+                      buy from the store, and take part in the SMS program.
                     </p>
                   </>
                 }
@@ -202,10 +414,10 @@ export default function TerminosPage() {
             </div>
           </section>
 
-          {/* 4. Programa de SMS */}
-          <section id="section-4">
+          {/* 9. Programa de SMS */}
+          <section id="section-9">
             <h2 className="text-xl font-semibold text-foreground mb-3">
-              4.{" "}
+              9.{" "}
               <LocalizedText
                 es="Programa de SMS de atención al cliente"
                 en="Customer service SMS program"
@@ -432,10 +644,10 @@ export default function TerminosPage() {
             </div>
           </section>
 
-          {/* 5. Privacidad */}
-          <section id="section-5">
+          {/* 10. Privacidad */}
+          <section id="section-10">
             <h2 className="text-xl font-semibold text-foreground mb-3">
-              5.{" "}
+              10.{" "}
               <LocalizedText es="Privacidad" en="Privacy" />
             </h2>
             <div className="text-foreground/75 space-y-3 leading-relaxed">
@@ -470,10 +682,10 @@ export default function TerminosPage() {
             </div>
           </section>
 
-          {/* 6. Contenido y enlaces */}
-          <section id="section-6">
+          {/* 11. Contenido y enlaces */}
+          <section id="section-11">
             <h2 className="text-xl font-semibold text-foreground mb-3">
-              6.{" "}
+              11.{" "}
               <LocalizedText
                 es="Contenido y enlaces externos"
                 en="Content and external links"
@@ -503,10 +715,47 @@ export default function TerminosPage() {
             </div>
           </section>
 
-          {/* 7. Actualizaciones */}
-          <section id="section-7">
+          {/* 12. Responsabilidad y ley aplicable */}
+          <section id="section-12">
             <h2 className="text-xl font-semibold text-foreground mb-3">
-              7.{" "}
+              12.{" "}
+              <LocalizedText
+                es="Responsabilidad y ley aplicable"
+                en="Liability and governing law"
+              />
+            </h2>
+            <div className="text-foreground/75 space-y-3 leading-relaxed">
+              <LocalizedContent
+                es={
+                  <p>
+                    Nada en estos términos limita los derechos que te
+                    corresponden como consumidor ni las garantías que no
+                    puedan excluirse por ley. En la medida permitida por la
+                    legislación aplicable, nuestra responsabilidad por una
+                    compra se limita al monto pagado por el producto o
+                    servicio relacionado con la reclamación. Estos términos
+                    se rigen por las leyes del estado de Florida, Estados
+                    Unidos.
+                  </p>
+                }
+                en={
+                  <p>
+                    Nothing in these terms limits your rights as a consumer
+                    or any warranties that cannot be excluded by law. To the
+                    extent permitted by applicable law, our liability for a
+                    purchase is limited to the amount paid for the product or
+                    service related to the claim. These terms are governed by
+                    the laws of the State of Florida, United States.
+                  </p>
+                }
+              />
+            </div>
+          </section>
+
+          {/* 13. Actualizaciones */}
+          <section id="section-13">
+            <h2 className="text-xl font-semibold text-foreground mb-3">
+              13.{" "}
               <LocalizedText es="Actualizaciones" en="Updates" />
             </h2>
             <div className="text-foreground/75 space-y-3 leading-relaxed">
@@ -531,10 +780,10 @@ export default function TerminosPage() {
             </div>
           </section>
 
-          {/* 8. Contacto */}
-          <section id="section-8">
+          {/* 14. Contacto */}
+          <section id="section-14">
             <h2 className="text-xl font-semibold text-foreground mb-3">
-              8.{" "}
+              14.{" "}
               <LocalizedText es="Contacto" en="Contact" />
             </h2>
             <div className="text-foreground/75 space-y-3 leading-relaxed">
@@ -550,7 +799,7 @@ export default function TerminosPage() {
         <div className="mt-14 flex flex-wrap items-center gap-4 border-t border-border/60 pt-8">
           <Link
             href="/"
-            className="text-sm text-foreground/60 hover:text-foreground transition-colors"
+            className="text-sm text-foreground/70 hover:text-foreground transition-colors"
           >
             ←{" "}
             <LocalizedText es="Volver al inicio" en="Back to home" />
@@ -558,7 +807,7 @@ export default function TerminosPage() {
           <span className="text-border hidden sm:inline">|</span>
           <Link
             href="/privacy"
-            className="text-sm text-foreground/60 hover:text-foreground transition-colors"
+            className="text-sm text-foreground/70 hover:text-foreground transition-colors"
           >
             <LocalizedText
               es="← Ver Política de privacidad"

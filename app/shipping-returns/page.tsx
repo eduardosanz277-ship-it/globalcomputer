@@ -54,14 +54,25 @@ export default function ShippingReturnsPage() {
                 es={
                   <>
                     <p>
-                      Realizamos envíos únicamente dentro de Estados Unidos. El
-                      costo del envío se muestra al finalizar la compra, antes
-                      de confirmar el pago.
+                      Realizamos envíos dentro de Estados Unidos y a destinos
+                      internacionales. El costo del envío se muestra al
+                      finalizar la compra, antes de confirmar el pago. En
+                      Estados Unidos, el envío estándar es gratis para
+                      clientes finales en pedidos de $149 o más; por debajo de
+                      ese monto, el costo lo calcula la empresa de transporte
+                      según el peso y el destino. El envío exprés dentro de
+                      Estados Unidos tiene una tarifa plana de $15. En los
+                      envíos internacionales, el costo lo calcula la empresa
+                      de transporte y los aranceles e impuestos del país de
+                      destino no están incluidos: los paga el comprador al
+                      recibir el paquete.
                     </p>
                     <p className="mt-3">
-                      Los pedidos se preparan para su envío en un plazo de 1
-                      día hábil, excluyendo fines de semana y feriados. Este
-                      plazo corresponde únicamente a la preparación del pedido;
+                      Los pedidos realizados antes de las 2:00 PM (hora del
+                      Este) se despachan el mismo día hábil; los realizados
+                      después de ese corte se despachan el siguiente día
+                      hábil, excluyendo fines de semana y feriados. Este plazo
+                      corresponde a la preparación y el despacho del pedido;
                       el tiempo de entrega dependerá del destino y de la
                       empresa de transporte.
                     </p>
@@ -104,14 +115,25 @@ export default function ShippingReturnsPage() {
                 en={
                   <>
                     <p>
-                      We ship only within the United States. The shipping cost
-                      is shown at checkout, before you confirm payment.
+                      We ship within the United States and to international
+                      destinations. The shipping cost is shown at checkout,
+                      before you confirm payment. In the United States,
+                      standard shipping is free for end customers on orders of
+                      $149 or more; below that amount, the cost is calculated
+                      by the carrier based on weight and destination. Express
+                      shipping within the United States is a flat $15. For
+                      international shipments, the cost is calculated by the
+                      carrier, and the destination country's duties and taxes
+                      are not included: they are paid by the buyer upon
+                      delivery.
                     </p>
                     <p className="mt-3">
-                      Orders are prepared for shipment within 1 business day,
-                      excluding weekends and holidays. This period covers order
-                      preparation only; delivery time depends on the
-                      destination and the carrier.
+                      Orders placed before 2:00 PM (Eastern Time) ship the
+                      same business day; orders placed after that cutoff ship
+                      the next business day, excluding weekends and holidays.
+                      This period covers preparation and dispatch of the
+                      order; delivery time depends on the destination and the
+                      carrier.
                     </p>
                     <p className="mt-3">
                       Orders are shipped through a carrier selected by Global

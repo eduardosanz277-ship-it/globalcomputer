@@ -15,6 +15,7 @@ function ContactInfo({ lang }: { lang: "es" | "en" }) {
   return (
     <address className="not-italic space-y-1">
       <p className="font-medium">GLOBAL COMPUTERS USA CORP</p>
+      <p>11629 SW 216th St, Miami, FL 33170</p>
       <p>
         {lang === "es" ? "Sitio web" : "Website"}:{" "}
         <a
@@ -55,10 +56,10 @@ export default function PrivacidadPage() {
           <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
             <LocalizedText es="Política de privacidad" en="Privacy Policy" />
           </h1>
-          <p className="text-sm text-foreground/50 mt-2">
+          <p className="text-sm text-foreground/70 mt-2">
             <LocalizedText
-              es="Última actualización: 11 de noviembre de 2026"
-              en="Last updated: November 11, 2026"
+              es="Última actualización: 1 de diciembre de 2026"
+              en="Last updated: December 1, 2026"
             />
           </p>
           <p className="mt-4 text-base text-foreground/70 max-w-2xl">
@@ -109,7 +110,18 @@ export default function PrivacidadPage() {
                         Tu elección de consentimiento para recibir SMS y el
                         registro de dicha autorización.
                       </li>
+                      <li>
+                        Al comprar en la tienda: datos del pedido, dirección
+                        de envío y de facturación, historial de compras y
+                        datos de tu cuenta si creas una.
+                      </li>
                     </ul>
+                    <p className="mt-3">
+                      El pago de las compras se procesa a través de Shopify.
+                      Los datos completos de tu tarjeta los recibe y procesa
+                      el procesador de pagos; nosotros no almacenamos el
+                      número completo de tu tarjeta.
+                    </p>
                     <p className="mt-3">
                       El sitio también puede recopilar información técnica,
                       como dirección IP, navegador, dispositivo y registros de
@@ -140,7 +152,17 @@ export default function PrivacidadPage() {
                         Your SMS consent choice and the record of that
                         authorization.
                       </li>
+                      <li>
+                        When you buy from the store: order details, shipping
+                        and billing addresses, purchase history, and your
+                        account details if you create one.
+                      </li>
                     </ul>
+                    <p className="mt-3">
+                      Store payments are processed through Shopify. Your full
+                      card details are received and processed by the payment
+                      processor; we do not store your full card number.
+                    </p>
                     <p className="mt-3">
                       The site may also collect technical information such as
                       IP address, browser, device, and access logs through
@@ -320,10 +342,13 @@ export default function PrivacidadPage() {
                   <>
                     <p>
                       Podemos proporcionar la información necesaria a
-                      proveedores que nos ayudan con el alojamiento del sitio,
-                      la gestión de consultas, las comunicaciones, la
-                      programación de citas y la atención al cliente. Su
-                      acceso debe limitarse a la prestación de esos servicios.
+                      proveedores que nos ayudan con el alojamiento del sitio
+                      y su base de datos, el proceso de compra y los pagos
+                      (Shopify), la gestión de consultas y las comunicaciones
+                      con clientes (GoHighLevel), la programación de citas,
+                      la atención al cliente y la entrega de pedidos (las
+                      empresas de transporte). Su acceso debe limitarse a la
+                      prestación de esos servicios.
                     </p>
                     <p className="mt-3">
                       No compartimos información móvil con terceros ni
@@ -345,9 +370,11 @@ export default function PrivacidadPage() {
                   <>
                     <p>
                       We may provide necessary information to vendors who
-                      assist us with site hosting, inquiry management,
-                      communications, appointment scheduling, and customer
-                      service. Their access must be limited to providing those
+                      assist us with site hosting and its database, checkout
+                      and payments (Shopify), inquiry management and customer
+                      communications (GoHighLevel), appointment scheduling,
+                      customer service, and order delivery (the carriers).
+                      Their access must be limited to providing those
                       services.
                     </p>
                     <p className="mt-3">
@@ -475,10 +502,202 @@ export default function PrivacidadPage() {
             </div>
           </section>
 
-          {/* 8. Enlaces externos */}
-          <section id="section-8">
+          {/* 8. Derechos estatales */}
+          <section id="privacy-rights">
             <h2 className="text-xl font-semibold text-foreground mb-3">
               8.{" "}
+              <LocalizedText
+                es="Tus derechos de privacidad por estado"
+                en="Your state privacy rights"
+              />
+            </h2>
+            <div className="text-foreground/75 space-y-3 leading-relaxed">
+              <LocalizedContent
+                es={
+                  <>
+                    <p>
+                      Si resides en California o en otro estado con ley de
+                      privacidad vigente (como Virginia, Colorado,
+                      Connecticut, Utah o Texas), además de las opciones de
+                      la sección 7 puedes tener derecho a:
+                    </p>
+                    <ul className="list-disc pl-6 space-y-1 mt-2">
+                      <li>
+                        Saber qué información personal tenemos sobre ti y
+                        acceder a ella, incluida su portabilidad en un
+                        formato utilizable.
+                      </li>
+                      <li>Corregir información personal inexacta.</li>
+                      <li>Eliminar tu información personal.</li>
+                      <li>
+                        Excluirte de la venta de tu información, de su
+                        compartición para publicidad dirigida y de la
+                        elaboración de perfiles con efectos legales o
+                        similares.
+                      </li>
+                      <li>
+                        Limitar el uso de información personal sensible.
+                      </li>
+                      <li>
+                        No recibir un trato discriminatorio por ejercer tus
+                        derechos.
+                      </li>
+                    </ul>
+                    <p className="mt-3">
+                      Para ejercer estos derechos, escríbenos a{" "}
+                      <a
+                        href="mailto:globalcomputerusasales@gmail.com"
+                        className="underline underline-offset-4 hover:text-foreground transition-colors"
+                      >
+                        globalcomputerusasales@gmail.com
+                      </a>{" "}
+                      o llama al +1 (786) 395-1076. Verificaremos tu
+                      identidad antes de responder y atenderemos la
+                      solicitud en los plazos que exija la ley aplicable.
+                      Puedes designar un agente autorizado para que actúe en
+                      tu nombre. Si denegamos tu solicitud, puedes apelar
+                      escribiéndonos a la misma dirección de correo.
+                    </p>
+                  </>
+                }
+                en={
+                  <>
+                    <p>
+                      If you live in California or another state with a
+                      privacy law in force (such as Virginia, Colorado,
+                      Connecticut, Utah, or Texas), in addition to the
+                      choices in section 7 you may have the right to:
+                    </p>
+                    <ul className="list-disc pl-6 space-y-1 mt-2">
+                      <li>
+                        Know what personal information we hold about you and
+                        access it, including portability in a usable format.
+                      </li>
+                      <li>Correct inaccurate personal information.</li>
+                      <li>Delete your personal information.</li>
+                      <li>
+                        Opt out of the sale of your information, of its
+                        sharing for targeted advertising, and of profiling
+                        with legal or similar effects.
+                      </li>
+                      <li>Limit the use of sensitive personal information.</li>
+                      <li>
+                        Not be discriminated against for exercising your
+                        rights.
+                      </li>
+                    </ul>
+                    <p className="mt-3">
+                      To exercise these rights, email us at{" "}
+                      <a
+                        href="mailto:globalcomputerusasales@gmail.com"
+                        className="underline underline-offset-4 hover:text-foreground transition-colors"
+                      >
+                        globalcomputerusasales@gmail.com
+                      </a>{" "}
+                      or call +1 (786) 395-1076. We will verify your identity
+                      before responding and will handle the request within
+                      the timeframes required by applicable law. You may
+                      designate an authorized agent to act on your behalf. If
+                      we deny your request, you may appeal by writing to the
+                      same email address.
+                    </p>
+                  </>
+                }
+              />
+            </div>
+          </section>
+
+          {/* 9. No vendemos ni compartimos */}
+          <section id="do-not-sell">
+            <h2 className="text-xl font-semibold text-foreground mb-3">
+              9.{" "}
+              <LocalizedText
+                es="No vendemos ni compartimos tu información"
+                en="We do not sell or share your information"
+              />
+            </h2>
+            <div className="text-foreground/75 space-y-3 leading-relaxed">
+              <LocalizedContent
+                es={
+                  <p>
+                    No vendemos tu información personal ni la compartimos
+                    para publicidad conductual de contexto cruzado. Nuestro
+                    sitio no carga píxeles publicitarios ni herramientas de
+                    analítica de terceros. Si esto cambiara en el futuro,
+                    actualizaremos esta política y ofreceremos el mecanismo
+                    de exclusión correspondiente antes de activar cualquier
+                    herramienta de ese tipo. Mientras tanto, si deseas
+                    registrar una solicitud de exclusión o cualquier otra
+                    solicitud de privacidad, escríbenos a{" "}
+                    <a
+                      href="mailto:globalcomputerusasales@gmail.com"
+                      className="underline underline-offset-4 hover:text-foreground transition-colors"
+                    >
+                      globalcomputerusasales@gmail.com
+                    </a>
+                    .
+                  </p>
+                }
+                en={
+                  <p>
+                    We do not sell your personal information or share it for
+                    cross-context behavioral advertising. Our site does not
+                    load advertising pixels or third-party analytics tools.
+                    If that ever changes, we will update this policy and
+                    provide the corresponding opt-out mechanism before
+                    enabling any such tool. In the meantime, if you wish to
+                    record an opt-out request or any other privacy request,
+                    email us at{" "}
+                    <a
+                      href="mailto:globalcomputerusasales@gmail.com"
+                      className="underline underline-offset-4 hover:text-foreground transition-colors"
+                    >
+                      globalcomputerusasales@gmail.com
+                    </a>
+                    .
+                  </p>
+                }
+              />
+            </div>
+          </section>
+
+          {/* 10. Menores */}
+          <section id="section-10">
+            <h2 className="text-xl font-semibold text-foreground mb-3">
+              10.{" "}
+              <LocalizedText
+                es="Menores de edad"
+                en="Children and minors"
+              />
+            </h2>
+            <div className="text-foreground/75 space-y-3 leading-relaxed">
+              <LocalizedContent
+                es={
+                  <p>
+                    Este sitio está dirigido a personas adultas y a empresas.
+                    No recopilamos conscientemente información de menores de
+                    16 años. Si crees que un menor nos proporcionó sus datos,
+                    escríbenos a los datos de contacto de abajo y los
+                    eliminaremos.
+                  </p>
+                }
+                en={
+                  <p>
+                    This site is intended for adults and businesses. We do
+                    not knowingly collect information from children under
+                    16. If you believe a minor provided us with their data,
+                    contact us using the details below and we will delete
+                    it.
+                  </p>
+                }
+              />
+            </div>
+          </section>
+
+          {/* 11. Enlaces externos */}
+          <section id="section-11">
+            <h2 className="text-xl font-semibold text-foreground mb-3">
+              11.{" "}
               <LocalizedText es="Enlaces externos" en="External links" />
             </h2>
             <div className="text-foreground/75 space-y-3 leading-relaxed">
@@ -500,10 +719,10 @@ export default function PrivacidadPage() {
             </div>
           </section>
 
-          {/* 9. Cambios */}
-          <section id="section-9">
+          {/* 12. Cambios */}
+          <section id="section-12">
             <h2 className="text-xl font-semibold text-foreground mb-3">
-              9.{" "}
+              12.{" "}
               <LocalizedText
                 es="Cambios en esta política"
                 en="Changes to this policy"
@@ -530,10 +749,10 @@ export default function PrivacidadPage() {
             </div>
           </section>
 
-          {/* 10. Contacto */}
-          <section id="section-10">
+          {/* 13. Contacto */}
+          <section id="section-13">
             <h2 className="text-xl font-semibold text-foreground mb-3">
-              10.{" "}
+              13.{" "}
               <LocalizedText es="Contacto" en="Contact" />
             </h2>
             <div className="text-foreground/75 space-y-3 leading-relaxed">
@@ -549,7 +768,7 @@ export default function PrivacidadPage() {
         <div className="mt-14 flex flex-wrap items-center gap-4 border-t border-border/60 pt-8">
           <Link
             href="/"
-            className="text-sm text-foreground/60 hover:text-foreground transition-colors"
+            className="text-sm text-foreground/70 hover:text-foreground transition-colors"
           >
             ←{" "}
             <LocalizedText es="Volver al inicio" en="Back to home" />
@@ -557,7 +776,7 @@ export default function PrivacidadPage() {
           <span className="text-border hidden sm:inline">|</span>
           <Link
             href="/terms"
-            className="text-sm text-foreground/60 hover:text-foreground transition-colors"
+            className="text-sm text-foreground/70 hover:text-foreground transition-colors"
           >
             <LocalizedText
               es="Ver Términos y condiciones →"

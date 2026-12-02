@@ -104,8 +104,8 @@ export function HomeReviewsSection({
                   </div>
                   <p className="mt-2 max-w-lg text-pretty text-sm leading-relaxed text-muted-foreground sm:text-base">
                     <LocalizedText
-                      es="Nuestros clientes nos califican con 4.8 de 5 en Google, basado en 70 reseñas reales. Cuéntanos también tu experiencia."
-                      en="Our customers rate us 4.8 out of 5 on Google, based on 70 real reviews. Share your experience too."
+                      es="Nuestros clientes nos califican con 4.8 de 5 en Google, basado en más de 70 reseñas reales. Cuéntanos también tu experiencia."
+                      en="Our customers rate us 4.8 out of 5 on Google, based on over 70 real reviews. Share your experience too."
                     />
                   </p>
                 </div>

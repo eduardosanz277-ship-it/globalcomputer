@@ -112,7 +112,12 @@ export function SiteFooter({ contact }: { contact: PublicSiteContact }) {
                 </Link>
               </li>
               <li>
-                <span className="text-zinc-500">{t("footer.warranty")}</span>
+                <Link
+                  href="/warranty"
+                  className="text-zinc-400 transition hover:text-white"
+                >
+                  {t("footer.warranty")}
+                </Link>
               </li>
               <li>
                 <Link
@@ -223,6 +228,18 @@ export function SiteFooter({ contact }: { contact: PublicSiteContact }) {
             </Link>
             <Link href="/terms" className="transition hover:text-zinc-300">
               {t("footer.terms")}
+            </Link>
+            <Link
+              href="/privacy#do-not-sell"
+              className="transition hover:text-zinc-300"
+            >
+              {t("footer.privacyChoices")}
+            </Link>
+            <Link
+              href="/accessibility"
+              className="transition hover:text-zinc-300"
+            >
+              {t("footer.accessibility")}
             </Link>
           </div>
         </div>

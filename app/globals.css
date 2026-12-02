@@ -972,3 +972,17 @@ body.swal2-shown .swal2-container.swal-saas-hide-backdrop {
   ) {
   background-color: #ffffff !important;
 }
+
+/* Accesibilidad (WCAG 2.4.7): foco visible global al navegar con teclado.
+   Solo :focus-visible, no aparece con clics de raton. Color primario del
+   sitio (#357fd2, el mismo de tailwind.config). */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #357fd2;
+  outline-offset: 2px;
+}

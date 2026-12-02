@@ -21,6 +21,7 @@ import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { formatClientError } from "@/lib/errors/format-client-error";
 import { toast } from "react-toastify";
+import { ProductPaymentHoldNotice } from "@/components/store/ProductPaymentHoldNotice";
 
 /** Skeleton de importe: misma caja que el número para no cambiar la altura de la fila. */
 function CartAmountValue({
@@ -601,6 +602,10 @@ export function StoreCartOrderSummary({
           )}
           {requiresQuote ? quoteButton : payButton}
         </div>
+      ) : null}
+
+      {!requiresQuote && (variant === "page" || items.length > 0) ? (
+        <ProductPaymentHoldNotice className="pt-1" />
       ) : null}
     </div>
   );
