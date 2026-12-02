@@ -1,14 +1,24 @@
 import { NextResponse } from "next/server";
 import { isNetworkActionError } from "@/lib/errors/network-action-error";
+import { getCatalogSupabase } from "@/lib/supabaseCatalogClient";
 import { listAccessoryStorefrontProducts } from "@/modules/catalog/storefront-product-accessories.service";
-import type { StorefrontProduct } from "@/modules/catalog/storefront-product.shared";
+import {
+  getStorefrontProductsByIds,
+  mapStorefrontProductRow,
+  STOREFRONT_PRODUCT_SELECT,
+  type StorefrontProduct,
+} from "@/modules/catalog/storefront-products.service";
 
 const MAX_SUGGESTIONS = 6;
 
 /**
  * GET /api/carrito/compatibles?ids=uuid1,uuid2
- * Devuelve los accesorios compatibles (tabla product_accessories) de los
- * productos del carrito, excluyendo los que ya están en el carrito.
+ * Sugerencias bajo el carrito, en este orden (orden de Jose, 2026-12-01):
+ * 1. Los realmente compatibles con los productos del carrito
+ *    (tabla product_accessories, compatibilidad documentada).
+ * 2. Si quedan huecos, productos de la misma categoría (misma marca y
+ *    tipo) de los productos del carrito.
+ * Sin duplicados y excluyendo lo que ya está en el carrito.
  */
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -27,17 +37,53 @@ export async function GET(req: Request) {
     const inCart = new Set(ids);
     const seen = new Set<string>();
     const products: StorefrontProduct[] = [];
+    const push = (product: StorefrontProduct) => {
+      if (inCart.has(product.id) || seen.has(product.id)) return;
+      seen.add(product.id);
+      products.push(product);
+    };
+
+    // 1. Compatibles documentados de cada producto del carrito.
     for (const id of ids) {
       const accessories = await listAccessoryStorefrontProducts(id);
       for (const accessory of accessories) {
-        if (inCart.has(accessory.id) || seen.has(accessory.id)) continue;
-        seen.add(accessory.id);
-        products.push(accessory);
+        push(accessory);
         if (products.length >= MAX_SUGGESTIONS) break;
       }
       if (products.length >= MAX_SUGGESTIONS) break;
     }
-    return NextResponse.json({ products });
+
+    // 2. Relleno con la misma categoría (marca + tipo) de lo que lleva.
+    if (products.length < MAX_SUGGESTIONS) {
+      const cartProducts = await getStorefrontProductsByIds(ids);
+      const byId = new Map(cartProducts.map((p) => [p.id, p]));
+      const supabase = await getCatalogSupabase();
+      for (const id of ids) {
+        if (products.length >= MAX_SUGGESTIONS) break;
+        const base = byId.get(id);
+        if (!base) continue;
+        let query = supabase
+          .from("products")
+          .select(STOREFRONT_PRODUCT_SELECT)
+          .eq("active", true)
+          .eq("brand_id", base.brand_id);
+        if (base.brand_type_id) {
+          query = query.eq("brand_type_id", base.brand_type_id);
+        } else if (base.category_id) {
+          query = query.eq("category_id", base.category_id);
+        }
+        const { data, error } = await query.order("name").limit(32);
+        if (error || !data?.length) continue;
+        for (const row of data) {
+          push(
+            mapStorefrontProductRow(row as unknown as Record<string, unknown>),
+          );
+          if (products.length >= MAX_SUGGESTIONS) break;
+        }
+      }
+    }
+
+    return NextResponse.json({ products: products.slice(0, MAX_SUGGESTIONS) });
   } catch (error: unknown) {
     const network = isNetworkActionError(error);
     return NextResponse.json(

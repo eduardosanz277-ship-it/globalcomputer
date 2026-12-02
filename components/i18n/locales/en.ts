@@ -519,7 +519,8 @@ export const en = {
       drawerDescription: "Review added items before continuing.",
       drawerContentAria: "Cart product list",
       compatiblesTitle: "Complete your purchase",
-      compatiblesSubtitle: "Compatible with your items, per the manufacturer.",
+      compatiblesSubtitle:
+        "Compatible with your items per the manufacturer, plus more from the same category.",
       compatiblesAdd: "Add",
       emptyTitle: "Your cart is empty",
       emptyDescription: "Add products from the catalog to see them here.",

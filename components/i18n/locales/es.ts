@@ -526,7 +526,7 @@ export const es = {
       drawerContentAria: "Lista de productos en el carrito",
       compatiblesTitle: "Completa tu compra",
       compatiblesSubtitle:
-        "Compatibles con lo que llevas, según el fabricante.",
+        "Compatibles con lo que llevas según el fabricante, y más de la misma categoría.",
       compatiblesAdd: "Añadir",
       emptyTitle: "Tu carrito está vacío",
       emptyDescription:
