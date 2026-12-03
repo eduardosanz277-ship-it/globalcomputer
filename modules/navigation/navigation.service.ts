@@ -200,46 +200,92 @@ export const getNavigationData = cache(withCatalogCache("navigation-data", async
     }
   }
 
-  // Conteo de productos activos por tipo de marca: alimenta las familias del
-  // menú «Categorías» (solo se muestran hojas con productos). Paginado porque
-  // PostgREST corta en 1000 filas.
+  // Conteo de productos activos por marca, tipo de marca, categoría y
+  // subcategoría. Alimenta las familias del menú «Categorías» y el filtro de
+  // contenedores visibles: por regla de Jose, ningún contenedor (marca, tipo
+  // o categoría) se muestra si no tiene al menos 1 producto activo.
+  // Paginado porque PostgREST corta en 1000 filas.
   const activeCountByBrandTypeId = new Map<string, number>();
+  const activeCountByBrandId = new Map<string, number>();
+  const activeCountByCategoryId = new Map<string, number>();
+  const activeCountBySubcategoryId = new Map<string, number>();
+  // Solo se filtran contenedores si el conteo terminó completo; con un conteo
+  // parcial se devuelven las listas sin filtrar (comportamiento anterior) para
+  // no ocultar contenedores con productos por un error transitorio.
+  let productCountsComplete = false;
   {
+    const categoryIdBySubcategoryId = new Map(
+      subcategoryRows.map((row) => [row.id, row.category_id]),
+    );
+    const bump = (map: Map<string, number>, id: string | null | undefined) => {
+      if (id) map.set(id, (map.get(id) ?? 0) + 1);
+    };
     const PAGE = 1000;
+    let complete = true;
     for (let offset = 0; ; offset += PAGE) {
       const { data, error } = await supabase
         .from("products")
-        .select("brand_type_id")
+        .select("brand_id, brand_type_id, category_id, subcategory_id")
         .eq("active", true)
-        .not("brand_type_id", "is", null)
         .range(offset, offset + PAGE - 1);
       if (error) {
-        console.warn(
-          "Navigation: failed to count products by brand type",
-          error,
-        );
+        console.warn("Navigation: failed to count products", error);
+        complete = false;
         break;
       }
       const rows = data ?? [];
       for (const row of rows) {
-        if (row.brand_type_id) {
-          activeCountByBrandTypeId.set(
-            row.brand_type_id,
-            (activeCountByBrandTypeId.get(row.brand_type_id) ?? 0) + 1,
+        bump(activeCountByBrandTypeId, row.brand_type_id);
+        bump(activeCountByBrandId, row.brand_id);
+        // La categoría de un producto es su `category_id` directo o la
+        // categoría padre de su `subcategory_id` (mismo criterio del listado).
+        bump(activeCountByCategoryId, row.category_id);
+        bump(activeCountBySubcategoryId, row.subcategory_id);
+        if (row.subcategory_id) {
+          bump(
+            activeCountByCategoryId,
+            categoryIdBySubcategoryId.get(row.subcategory_id),
           );
         }
       }
       if (rows.length < PAGE) break;
     }
+    productCountsComplete = complete;
   }
 
-  const brands = Array.from(brandsMap.values());
+  const allBrands = Array.from(brandsMap.values());
+  const brands = productCountsComplete
+    ? allBrands
+        .filter((brand) => (activeCountByBrandId.get(brand.id) ?? 0) > 0)
+        .map((brand) => ({
+          ...brand,
+          brandTypes: brand.brandTypes.filter(
+            (brandType) =>
+              (activeCountByBrandTypeId.get(brandType.id) ?? 0) > 0,
+          ),
+        }))
+    : allBrands;
+
+  const allCatalogCategories = Array.from(categoriesMap.values());
+  const catalogCategories = productCountsComplete
+    ? allCatalogCategories
+        .filter(
+          (category) => (activeCountByCategoryId.get(category.id) ?? 0) > 0,
+        )
+        .map((category) => ({
+          ...category,
+          subcategories: category.subcategories.filter(
+            (subcategory) =>
+              (activeCountBySubcategoryId.get(subcategory.id) ?? 0) > 0,
+          ),
+        }))
+    : allCatalogCategories;
 
   return {
     characteristicsGeneral: Array.from(generalMap.values()),
     brands,
     services,
-    catalogCategories: Array.from(categoriesMap.values()),
+    catalogCategories,
     categoryFamilies: buildCategoryFamilies(brands, activeCountByBrandTypeId),
   };
 }));

@@ -220,7 +220,7 @@ export default async function HomePage() {
             />
             {featuredProducts.length > 0 ? (
               <Link
-                href="/products/featured"
+                href="/products"
                 className={cn(
                   buttonVariants({ variant: "outline" }),
                   "shrink-0 rounded-full border-primary/30 bg-card px-5 font-semibold hover:bg-primary/5",
