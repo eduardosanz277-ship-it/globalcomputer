@@ -699,8 +699,27 @@ export const listOfferStorefrontProducts = withCatalogCache(
 );
 
 /**
+ * Producto principal que representa a su marca en el bloque de marcas del
+ * home, por id de marca. El RPC devuelve la imagen del último producto por
+ * nombre, que en estas marcas caía en un accesorio o una pieza (el soporte
+ * Holder de Ajax, la placa del detector de lazo de DoorKing, el soporte de
+ * lector de ZKTeco). Si el producto elegido deja de estar activo o pierde
+ * su imagen, la marca vuelve sola al valor del RPC.
+ */
+const BRAND_SHOWCASE_PRODUCT_BY_BRAND_ID: Record<string, string> = {
+  // Ajax Sys → Hub 2 Plus negro, su panel principal.
+  "95ca2521-cead-45c0-b0a0-a1106a257312": "44525.40.BL3",
+  // DoorKing → operador de portón corredizo 9150.
+  "03e18849-14ee-409a-b438-17ac84e972dd": "9150-380",
+  // ZKTeco → terminal biométrico F22-ID.
+  "ed26adf6-8d6b-4438-a928-3433a83c707a": "F22-ID",
+};
+
+/**
  * Marcas con productos activos y la imagen de su último producto por nombre
- * (bloque de marcas del home), sin cargar el catálogo completo.
+ * (bloque de marcas del home), sin cargar el catálogo completo. Las marcas
+ * con producto representante definido arriba usan la imagen principal de
+ * ese producto en vez de la del RPC.
  */
 export const listStorefrontBrandShowcase = withCatalogCache(
   "storefront-brand-showcase",
@@ -708,9 +727,53 @@ export const listStorefrontBrandShowcase = withCatalogCache(
     const supabase = await getCatalogSupabase();
     const { data, error } = await supabase.rpc("storefront_brand_showcase");
     if (error) assertRemoteOk(error);
-    return ((data ?? []) as { brand_id: string; image_url: string | null }[]).map(
+    const rows = ((data ?? []) as { brand_id: string; image_url: string | null }[]).map(
       (row) => ({ brandId: String(row.brand_id), imageUrl: row.image_url ?? null }),
     );
+
+    const overrideSkus = Object.values(BRAND_SHOWCASE_PRODUCT_BY_BRAND_ID);
+    if (overrideSkus.length > 0) {
+      const { data: products, error: productsError } = await supabase
+        .from("products")
+        .select("id, sku, brand_id")
+        .in("sku", overrideSkus)
+        .eq("active", true);
+      if (productsError) assertRemoteOk(productsError);
+      const productByBrandId = new Map<string, string>();
+      for (const product of (products ?? []) as {
+        id: string;
+        sku: string;
+        brand_id: string;
+      }[]) {
+        if (BRAND_SHOWCASE_PRODUCT_BY_BRAND_ID[String(product.brand_id)] === product.sku) {
+          productByBrandId.set(String(product.brand_id), String(product.id));
+        }
+      }
+      const productIds = [...productByBrandId.values()];
+      if (productIds.length > 0) {
+        const { data: images, error: imagesError } = await supabase
+          .from("product_images")
+          .select("product_id, url")
+          .in("product_id", productIds)
+          .order("is_primary", { ascending: false })
+          .order("sort_order", { ascending: true })
+          .order("id", { ascending: true });
+        if (imagesError) assertRemoteOk(imagesError);
+        const imageByProductId = new Map<string, string>();
+        for (const image of (images ?? []) as { product_id: string; url: string }[]) {
+          const productId = String(image.product_id);
+          if (!imageByProductId.has(productId) && image.url) {
+            imageByProductId.set(productId, String(image.url));
+          }
+        }
+        for (const row of rows) {
+          const productId = productByBrandId.get(row.brandId);
+          const imageUrl = productId ? imageByProductId.get(productId) : undefined;
+          if (imageUrl) row.imageUrl = imageUrl;
+        }
+      }
+    }
+    return rows;
   },
 );
 
