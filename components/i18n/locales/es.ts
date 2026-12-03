@@ -593,7 +593,7 @@ export const es = {
       specialShippingDescription:
         "Este producto requiere una cotización de envío independiente.",
       trustShipping: "Envíos a todo EE. UU.",
-      trustWarranty: "Garantía de 1 año",
+      trustWarranty: "Garantía del fabricante",
       trustSupport: "Soporte experto",
       googleRatingLabel: "{rating} en Google · {count} reseñas de clientes",
       paymentHoldNotice:

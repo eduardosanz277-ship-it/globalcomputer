@@ -33,8 +33,8 @@ export default function WarrantyPage() {
           </h1>
           <p className="mt-4 text-base text-foreground/70 max-w-2xl">
             <LocalizedText
-              es="Todos los productos que vendemos cuentan con la garantía de su fabricante. En Global Computers USA te ayudamos a gestionarla."
-              en="Every product we sell is covered by its manufacturer's warranty. At Global Computers USA we help you process it."
+              es="Todos los productos que vendemos cuentan con la garantía de su fabricante. Durante el primer mes desde la recepción, la devolución y el reclamo se gestionan con nosotros; pasado ese mes, la garantía se gestiona directamente con el fabricante."
+              en="Every product we sell is covered by its manufacturer's warranty. During the first month after receipt, returns and claims are handled with us; after that month, the warranty is handled directly with the manufacturer."
             />
           </p>
         </div>
@@ -88,7 +88,8 @@ export default function WarrantyPage() {
                 es={
                   <>
                     <p>
-                      Escríbenos a <SalesEmailLink /> con tu número de
+                      Dentro del primer mes desde la recepción de tu pedido,
+                      escríbenos a <SalesEmailLink /> con tu número de
                       pedido, el producto y una descripción de la falla.
                       Cuando sea posible, incluye fotografías o video del
                       problema para agilizar la revisión.
@@ -103,12 +104,19 @@ export default function WarrantyPage() {
                       Antes de enviar cualquier equipo, contáctanos para
                       recibir las instrucciones de envío.
                     </p>
+                    <p className="mt-3">
+                      Pasado el primer mes desde la recepción, la garantía
+                      se gestiona directamente con el fabricante: contacta
+                      al fabricante del producto para iniciar tu reclamo de
+                      garantía.
+                    </p>
                   </>
                 }
                 en={
                   <>
                     <p>
-                      Email us at <SalesEmailLink /> with your order number,
+                      Within the first month after you receive your order,
+                      email us at <SalesEmailLink /> with your order number,
                       the product, and a description of the failure. When
                       possible, include photos or video of the problem to
                       speed up the review.
@@ -122,6 +130,11 @@ export default function WarrantyPage() {
                     <p className="mt-3">
                       Before sending any equipment, contact us for shipping
                       instructions.
+                    </p>
+                    <p className="mt-3">
+                      After the first month from receipt, the warranty is
+                      handled directly with the manufacturer: contact the
+                      product's manufacturer to start your warranty claim.
                     </p>
                   </>
                 }

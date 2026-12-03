@@ -186,7 +186,7 @@ export default function ShippingReturnsPage() {
                 es={
                   <>
                     <p>
-                      Dispones de 30 días a partir de la recepción de tu
+                      Dispones de 1 mes a partir de la recepción de tu
                       artículo para solicitar una devolución por cambio de
                       opinión o por un error al seleccionar el producto.
                     </p>
@@ -232,12 +232,17 @@ export default function ShippingReturnsPage() {
                       Las devoluciones por estos motivos requieren autorización
                       previa.
                     </p>
+                    <p className="mt-3">
+                      Pasado ese mes, la devolución con la tienda ya no
+                      aplica y la garantía del producto se gestiona
+                      directamente con el fabricante.
+                    </p>
                   </>
                 }
                 en={
                   <>
                     <p>
-                      You have 30 days from receipt of your item to request a
+                      You have 1 month from receipt of your item to request a
                       return because you changed your mind or selected the
                       wrong product.
                     </p>
@@ -278,6 +283,11 @@ export default function ShippingReturnsPage() {
                     </p>
                     <p className="mt-3">
                       Returns for these reasons require prior authorization.
+                    </p>
+                    <p className="mt-3">
+                      After that month, store returns no longer apply and
+                      the product warranty is handled directly with the
+                      manufacturer.
                     </p>
                   </>
                 }
@@ -330,7 +340,7 @@ export default function ShippingReturnsPage() {
                       solos una reclamación válida por defecto.
                     </p>
                     <p className="mt-3">
-                      Los plazos de 30 días para solicitar la devolución y de 3
+                      Los plazos de 1 mes para solicitar la devolución y de 3
                       días naturales para enviar el paquete corresponden
                       únicamente a devoluciones por cambio de opinión o error
                       del cliente al seleccionar el producto. No limitan los
@@ -372,7 +382,7 @@ export default function ShippingReturnsPage() {
                       product does not by itself exclude a valid defect claim.
                     </p>
                     <p className="mt-3">
-                      The 30-day period to request a return and the 3 calendar
+                      The 1-month period to request a return and the 3 calendar
                       days to ship the package apply only to returns for a
                       change of mind or a customer product-selection error.
                       They do not limit legal rights or warranties that apply

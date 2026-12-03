@@ -586,7 +586,7 @@ export const en = {
       specialShippingDescription:
         "This product requires an independent shipping quote.",
       trustShipping: "Shipping across the U.S.",
-      trustWarranty: "1-year warranty",
+      trustWarranty: "Manufacturer warranty",
       trustSupport: "Expert support",
       googleRatingLabel: "{rating} on Google · {count} customer reviews",
       paymentHoldNotice:
