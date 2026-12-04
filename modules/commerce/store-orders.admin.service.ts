@@ -6,7 +6,12 @@ import { recordStoreOrderStatusChange } from "@/modules/commerce/store-order-sta
 import type { StoreOrderStatusHistoryRow } from "@/modules/commerce/store-order-status-history";
 import { processOrderInventory } from "@/modules/commerce/inventory.service";
 import { SiteOrderStatus } from "./store-orders.service";
-import { PICKUP_ORDER_HISTORY_NOTE } from "@/lib/store-order-pickup";
+import {
+  PICKUP_ORDER_HISTORY_NOTE,
+  SHOPIFY_PAYMENT_CONFIRMED_NOTE,
+  SHOPIFY_PAYMENT_LINK_NOTE_PREFIX,
+  parseShopifyPaymentLinkNote,
+} from "@/lib/store-order-pickup";
 
 /** ¿La orden es de recogida en tienda? Su marca es la nota de creación. */
 async function repoOrderIsPickup(
@@ -43,6 +48,10 @@ export type AdminStoreOrderRow = {
   shipping_method: "automatic" | "manual";
   /** Orden «Recoger en tienda» de compañía (marca en el historial). */
   is_pickup: boolean;
+  /** Enlace de pago de Shopify de la recogida (nota del puente de pago). */
+  shopify_payment_url: string | null;
+  /** El pago de Shopify de la recogida ya quedó confirmado. */
+  shopify_paid: boolean;
   stripe_amount_total: string;
   stripe_payment_status: string | null;
   stripe_session_id: string | null;
@@ -160,6 +169,28 @@ async function repoListAdminStoreOrdersByIds(
     }
   }
 
+  // Pago por Shopify de las recogidas: enlace (nota del puente en la fila
+  // «confirmed») y confirmación del pago (nota al avanzar a «processing»).
+  const shopifyPaymentUrlById = new Map<string, string>();
+  const shopifyPaidIds = new Set<string>();
+  if (pickupIds.size > 0) {
+    const { data: paymentNotes } = await supabase
+      .from("store_order_status_history")
+      .select("store_order_id, note")
+      .in("store_order_id", [...pickupIds])
+      .like("note", "shopify_payment%");
+    for (const row of paymentNotes ?? []) {
+      const orderId = String(row.store_order_id);
+      const note = row.note != null ? String(row.note) : "";
+      if (note === SHOPIFY_PAYMENT_CONFIRMED_NOTE) {
+        shopifyPaidIds.add(orderId);
+      } else if (note.startsWith(SHOPIFY_PAYMENT_LINK_NOTE_PREFIX)) {
+        const link = parseShopifyPaymentLinkNote(note);
+        if (link) shopifyPaymentUrlById.set(orderId, link.invoiceUrl);
+      }
+    }
+  }
+
   return (
     data?.map((row) => ({
       id: String(row.id),
@@ -181,6 +212,8 @@ async function repoListAdminStoreOrdersByIds(
       shipping_method:
         row.shipping_method === "manual" ? "manual" : "automatic",
       is_pickup: pickupIds.has(String(row.id)),
+      shopify_payment_url: shopifyPaymentUrlById.get(String(row.id)) ?? null,
+      shopify_paid: shopifyPaidIds.has(String(row.id)),
       stripe_amount_total: String(row.stripe_amount_total),
       stripe_payment_status: row.stripe_payment_status ?? null,
       stripe_session_id: row.stripe_session_id ?? null,

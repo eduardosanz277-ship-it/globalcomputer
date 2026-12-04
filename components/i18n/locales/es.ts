@@ -773,6 +773,15 @@ export const es = {
 
     ordersTitle: "Pedidos recientes",
     ordersDescription: "Consulta el estado y el importe de tus compras.",
+    pickupPayment: {
+      title: "Pago en Shopify",
+      description:
+        "Tu orden está confirmada. Paga en línea por Shopify con tu precio de compañía; cuando el pago se confirme, preparamos tu recogida en tienda.",
+      payButton: "Pagar en Shopify",
+      linkPending:
+        "Tu orden está confirmada. En breve te enviaremos el enlace de pago de Shopify por correo y también aparecerá aquí.",
+      paidNote: "Pago confirmado por Shopify.",
+    },
     ordersEmpty:
       "Aún no tienes pedidos. Cuando hagas uno aparecerá aquí.",
     orderColOrder: "Pedido",
@@ -1757,6 +1766,14 @@ export const es = {
         shipping: "Lista para recoger",
         completed: "Recogida",
         cancelled: "Cancelada",
+      },
+      shopifyPayment: {
+        label: "Pago en Shopify",
+        statePaid: "Pagada",
+        stateLinkSent: "Enlace enviado",
+        stateGenerating: "Generando enlace…",
+        stateOnConfirm: "Se genera al confirmar",
+        openLink: "Abrir enlace de pago",
       },
       filters: {
         searchPlaceholder: "Buscar por nº de orden, cliente, email o estado…",

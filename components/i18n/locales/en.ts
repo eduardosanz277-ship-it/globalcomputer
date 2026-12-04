@@ -762,6 +762,15 @@ export const en = {
 
     ordersTitle: "Recent orders",
     ordersDescription: "Review your purchase status and totals.",
+    pickupPayment: {
+      title: "Payment via Shopify",
+      description:
+        "Your order is confirmed. Pay online through Shopify at your company price; once the payment is confirmed, we will get your in-store pickup ready.",
+      payButton: "Pay with Shopify",
+      linkPending:
+        "Your order is confirmed. We will email you the Shopify payment link shortly, and it will also appear here.",
+      paidNote: "Payment confirmed via Shopify.",
+    },
     ordersEmpty:
       "You don't have any orders yet. When you place one it will appear here.",
     orderColOrder: "Order",
@@ -1744,6 +1753,14 @@ export const en = {
         shipping: "Ready for pickup",
         completed: "Picked up",
         cancelled: "Cancelled",
+      },
+      shopifyPayment: {
+        label: "Shopify payment",
+        statePaid: "Paid",
+        stateLinkSent: "Link sent",
+        stateGenerating: "Generating link…",
+        stateOnConfirm: "Generated on confirmation",
+        openLink: "Open payment link",
       },
       filters: {
         searchPlaceholder: "Search by order no., customer, email, or status…",

@@ -1548,6 +1548,35 @@ export function StoreOrdersTable({ page }: { page: AdminStoreOrdersPage }) {
                   </OrderDetailSummaryTile>
                 </div>
 
+                {detailOrder.is_pickup ? (
+                  <div className="rounded-xl border border-border/70 bg-muted/25 px-4 py-3">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                      <span className="text-sm font-semibold text-foreground">
+                        {t("admin.orders.shopifyPayment.label")}
+                      </span>
+                      <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold tracking-wide text-primary">
+                        {detailOrder.shopify_paid
+                          ? t("admin.orders.shopifyPayment.statePaid")
+                          : detailOrder.shopify_payment_url
+                            ? t("admin.orders.shopifyPayment.stateLinkSent")
+                            : detailOrder.status === "confirmed"
+                              ? t("admin.orders.shopifyPayment.stateGenerating")
+                              : t("admin.orders.shopifyPayment.stateOnConfirm")}
+                      </span>
+                      {detailOrder.shopify_payment_url ? (
+                        <a
+                          href={detailOrder.shopify_payment_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-xs font-semibold text-primary underline-offset-2 hover:underline"
+                        >
+                          {t("admin.orders.shopifyPayment.openLink")}
+                        </a>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
+
                 {orderShippingAddress ? (
                   <OrderDetailsRecipientSection
                     recipient={orderShippingAddress}

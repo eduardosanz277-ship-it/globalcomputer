@@ -21,6 +21,10 @@ export type CuentaOrder = {
   orderNumber: string;
   /** Orden «Recoger en tienda» (marca en el historial de estados). */
   isPickup: boolean;
+  /** Enlace de pago de Shopify de la recogida confirmada, si ya se generó. */
+  shopifyPaymentUrl: string | null;
+  /** El pago de Shopify de la recogida ya quedó confirmado. */
+  shopifyPaid: boolean;
   status: string;
   total: number;
   createdAt: string | null;

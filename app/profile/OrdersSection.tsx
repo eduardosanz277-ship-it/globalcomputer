@@ -9,6 +9,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import {
   Dialog,
   DialogContent,
@@ -575,6 +576,42 @@ export function OrdersSection({ orders }: Props) {
                     {formatOrderCurrency(detailOrder.total, localeTag)}
                   </SummaryTile>
                 </div>
+
+                {detailOrder.isPickup &&
+                detailOrder.status === "confirmed" ? (
+                  detailOrder.shopifyPaymentUrl ? (
+                    <div className="space-y-3 rounded-xl border border-primary/30 bg-primary/[0.06] px-4 py-4">
+                      <p className="text-sm font-semibold text-foreground">
+                        {t("profile.pickupPayment.title")}
+                      </p>
+                      <p className="text-sm leading-relaxed text-muted-foreground">
+                        {t("profile.pickupPayment.description")}
+                      </p>
+                      <a
+                        href={detailOrder.shopifyPaymentUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={cn(buttonVariants({ size: "sm" }), "rounded-full px-4")}
+                      >
+                        {t("profile.pickupPayment.payButton")}
+                      </a>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-border/70 bg-muted/25 px-4 py-3">
+                      <p className="text-sm leading-relaxed text-muted-foreground">
+                        {t("profile.pickupPayment.linkPending")}
+                      </p>
+                    </div>
+                  )
+                ) : null}
+
+                {detailOrder.isPickup && detailOrder.shopifyPaid ? (
+                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/[0.07] px-4 py-3">
+                    <p className="text-sm font-medium text-foreground">
+                      {t("profile.pickupPayment.paidNote")}
+                    </p>
+                  </div>
+                ) : null}
 
                 {detailOrder.shippingAddress ? (
                   <OrderDetailsRecipientSection
