@@ -122,6 +122,32 @@ export function OrdersSection({ orders }: Props) {
     [t],
   );
 
+  /** Etiquetas propias de las órdenes de recogida en tienda. */
+  const pickupStatusLabels = useMemo<Record<SiteOrderStatus, string>>(
+    () => ({
+      pending: t("admin.orders.pickupStatus.pending"),
+      confirmed: t("admin.orders.pickupStatus.confirmed"),
+      processing: t("admin.orders.pickupStatus.processing"),
+      shipping: t("admin.orders.pickupStatus.shipping"),
+      completed: t("admin.orders.pickupStatus.completed"),
+      cancelled: t("admin.orders.pickupStatus.cancelled"),
+    }),
+    [t],
+  );
+
+  const labelForOrder = useCallback(
+    (order: CuentaOrder): string => {
+      if (
+        order.isPickup &&
+        (STATUS_OPTIONS as readonly string[]).includes(order.status)
+      ) {
+        return pickupStatusLabels[order.status as SiteOrderStatus];
+      }
+      return orderStatusLabel(order.status, t);
+    },
+    [pickupStatusLabels, t],
+  );
+
   const statusSelectOptions = useMemo(
     () =>
       STATUS_OPTIONS.map((value) => ({
@@ -273,7 +299,7 @@ export function OrdersSection({ orders }: Props) {
         },
         cell: ({ row }) => (
           <span className={statusPillClass(row.original.status)}>
-            {orderStatusLabel(row.original.status, t)}
+            {labelForOrder(row.original)}
           </span>
         ),
       },
@@ -298,7 +324,7 @@ export function OrdersSection({ orders }: Props) {
         ),
       },
     ],
-    [t, localeTag],
+    [t, localeTag, labelForOrder],
   );
 
   const renderMobileRow = useCallback(
@@ -325,8 +351,13 @@ export function OrdersSection({ orders }: Props) {
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <span className={statusPillClass(order.status)}>
-                {orderStatusLabel(order.status, t)}
+                {labelForOrder(order)}
               </span>
+              {order.isPickup ? (
+                <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold tracking-wide text-primary">
+                  {t("admin.orders.shippingMethod.pickup")}
+                </span>
+              ) : null}
             </div>
             <div className="flex items-center gap-2">
               <Button
@@ -344,7 +375,7 @@ export function OrdersSection({ orders }: Props) {
         </li>
       );
     },
-    [localeTag, t],
+    [localeTag, t, labelForOrder],
   );
 
   return (
@@ -425,8 +456,13 @@ export function OrdersSection({ orders }: Props) {
                             statusPillClass(detailOrder.status),
                           )}
                         >
-                          {orderStatusLabel(detailOrder.status, t)}
+                          {labelForOrder(detailOrder)}
                         </span>
+                        {detailOrder.isPickup ? (
+                          <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold tracking-wide text-primary">
+                            {t("admin.orders.shippingMethod.pickup")}
+                          </span>
+                        ) : null}
                       </p>
                     </div>
                   </DialogDescription>
@@ -554,7 +590,9 @@ export function OrdersSection({ orders }: Props) {
                       "",
                     currentStatus: detailOrder.status as SiteOrderStatus,
                   })}
-                  statusLabels={statusLabels}
+                  statusLabels={
+                    detailOrder.isPickup ? pickupStatusLabels : statusLabels
+                  }
                   statusBadgeClass={statusPillClass}
                   showActor={false}
                 />

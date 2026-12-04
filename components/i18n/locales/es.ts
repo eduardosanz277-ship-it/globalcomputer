@@ -581,6 +581,11 @@ export const es = {
       quoteAddressContinue: "Continuar a WhatsApp",
       toastQuoteOrderError: "No se pudo crear el pedido de cotización.",
       toastQuoteOrderSuccess: "Pedido creado. Abriendo WhatsApp…",
+      pickupOrder: "Recoger en tienda",
+      pickupOrderPending: "Enviando orden…",
+      pickupOrderHint:
+        "Solo compañías de Miami: envía tu orden sin pagar, confirmamos lo que hay disponible y pagas después con el método que prefieras al recoger en la tienda.",
+      toastPickupOrderError: "No se pudo enviar la orden de recogida.",
       toastQuoteOpenWhatsApp: "Abrir WhatsApp",
       toastQuotePopupBlocked:
         "El navegador bloqueó la ventana. Ábrela desde el enlace:",
@@ -732,6 +737,19 @@ export const es = {
         "Te iremos enviando toda la información relacionada con este pedido al correo electrónico que indicaste.",
       ordersLink: "Ver mis pedidos",
       openWhatsApp: "Abrir WhatsApp",
+    },
+    pickupSuccess: {
+      metaTitle: "Orden de recogida recibida",
+      metaDescription: "Tu orden de recogida en tienda fue registrada.",
+      heading: "¡Orden de recogida recibida!",
+      orderNumberLabel: "Nº de pedido:",
+      description:
+        "Tu orden quedó pendiente de confirmación. Te confirmaremos lo que hay disponible y después podrás pagar con el método que prefieras y recoger en la tienda.",
+      loggedInHint:
+        "Puedes consultar el estado y los detalles de esta orden en el panel de tu cuenta.",
+      guestHint:
+        "Te iremos enviando toda la información relacionada con esta orden al correo electrónico que indicaste.",
+      ordersLink: "Ver mis pedidos",
     },
   },
   profile: {
@@ -1732,6 +1750,14 @@ export const es = {
         cancelled: "Cancelado",
         updating: "Actualizando",
       },
+      pickupStatus: {
+        pending: "Pendiente de confirmación",
+        confirmed: "Confirmada",
+        processing: "Pagada",
+        shipping: "Lista para recoger",
+        completed: "Recogida",
+        cancelled: "Cancelada",
+      },
       filters: {
         searchPlaceholder: "Buscar por nº de orden, cliente, email o estado…",
         clear: "Limpiar filtros",
@@ -1790,6 +1816,7 @@ export const es = {
       shippingMethod: {
         automatic: "Automático",
         manual: "Manual",
+        pickup: "Recogida en tienda",
       },
       items: {
         title: "Detalles del pedido",

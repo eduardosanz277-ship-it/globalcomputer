@@ -238,12 +238,40 @@ export function StoreOrdersTable({ page }: { page: AdminStoreOrdersPage }) {
     }),
     [t],
   );
+
+  /** Etiquetas de estado propias de las órdenes de recogida en tienda. */
+  const pickupStatusLabels = useMemo<Record<SiteOrderStatus, string>>(
+    () => ({
+      pending: t("admin.orders.pickupStatus.pending"),
+      confirmed: t("admin.orders.pickupStatus.confirmed"),
+      processing: t("admin.orders.pickupStatus.processing"),
+      shipping: t("admin.orders.pickupStatus.shipping"),
+      completed: t("admin.orders.pickupStatus.completed"),
+      cancelled: t("admin.orders.pickupStatus.cancelled"),
+    }),
+    [t],
+  );
+
+  const statusLabelsForOrder = useCallback(
+    (order: AdminStoreOrderRow) =>
+      order.is_pickup ? pickupStatusLabels : statusLabels,
+    [pickupStatusLabels, statusLabels],
+  );
+
   const shippingMethodLabels = useMemo(
     () => ({
       automatic: t("admin.orders.shippingMethod.automatic"),
       manual: t("admin.orders.shippingMethod.manual"),
     }),
     [t],
+  );
+
+  const shippingLabelForOrder = useCallback(
+    (order: AdminStoreOrderRow) =>
+      order.is_pickup
+        ? t("admin.orders.shippingMethod.pickup")
+        : shippingMethodLabels[order.shipping_method],
+    [shippingMethodLabels, t],
   );
   const statusSelectOptions = useMemo(
     () =>
@@ -463,6 +491,7 @@ export function StoreOrdersTable({ page }: { page: AdminStoreOrdersPage }) {
       const order = rows.find((row) => row.id === orderId);
       if (
         order &&
+        !order.is_pickup &&
         order.status === "pending" &&
         order.shipping_method === "manual" &&
         nextStatus === "confirmed"
@@ -962,7 +991,7 @@ export function StoreOrdersTable({ page }: { page: AdminStoreOrdersPage }) {
         cell: ({ row }) => (
           <ShippingMethodBadge
             method={row.original.shipping_method}
-            label={shippingMethodLabels[row.original.shipping_method]}
+            label={shippingLabelForOrder(row.original)}
           />
         ),
       },
@@ -998,7 +1027,7 @@ export function StoreOrdersTable({ page }: { page: AdminStoreOrdersPage }) {
               ) : (
                 <>
                   <span className={orderStatusBadgeClass(row.original.status)}>
-                    {statusLabels[row.original.status]}
+                    {statusLabelsForOrder(row.original)[row.original.status]}
                   </span>
                   <TooltipProvider delayDuration={120}>
                     <Tooltip>
@@ -1057,7 +1086,16 @@ export function StoreOrdersTable({ page }: { page: AdminStoreOrdersPage }) {
         ),
       },
     ],
-    [handleShowItems, locale, shippingMethodLabels, statusLabels, t, updating],
+    [
+      handleShowItems,
+      locale,
+      shippingMethodLabels,
+      shippingLabelForOrder,
+      statusLabels,
+      statusLabelsForOrder,
+      t,
+      updating,
+    ],
   );
 
   const renderMobileRow = useCallback(
@@ -1095,12 +1133,12 @@ export function StoreOrdersTable({ page }: { page: AdminStoreOrdersPage }) {
               {t("admin.orders.mobile.shippingMethodLabel")}:{" "}
               <ShippingMethodBadge
                 method={order.shipping_method}
-                label={shippingMethodLabels[order.shipping_method]}
+                label={shippingLabelForOrder(order)}
               />
             </p>
             <div className="flex items-center gap-2">
               <span className={orderStatusBadgeClass(order.status)}>
-                {statusLabels[order.status]}
+                {statusLabelsForOrder(order)[order.status]}
               </span>
               <button
                 type="button"
@@ -1135,7 +1173,7 @@ export function StoreOrdersTable({ page }: { page: AdminStoreOrdersPage }) {
                         if (!active) requestStatusChange(order.id, status);
                       }}
                     >
-                      <span>{statusLabels[status]}</span>
+                      <span>{statusLabelsForOrder(order)[status]}</span>
                       {active ? (
                         <Check className="h-4 w-4 text-current" />
                       ) : null}
@@ -1165,7 +1203,9 @@ export function StoreOrdersTable({ page }: { page: AdminStoreOrdersPage }) {
       requestStatusChange,
       locale,
       shippingMethodLabels,
+      shippingLabelForOrder,
       statusLabels,
+      statusLabelsForOrder,
       t,
       updating,
     ],
@@ -1282,7 +1322,7 @@ export function StoreOrdersTable({ page }: { page: AdminStoreOrdersPage }) {
                           requestStatusChange(openStatusMenuOrderId, status);
                       }}
                     >
-                      <span>{statusLabels[status]}</span>
+                      <span>{statusLabelsForOrder(order)[status]}</span>
                       {active ? (
                         <Check className="h-4 w-4 text-current" />
                       ) : null}
@@ -1385,7 +1425,7 @@ export function StoreOrdersTable({ page }: { page: AdminStoreOrdersPage }) {
                             orderStatusBadgeClass(detailOrder.status),
                           )}
                         >
-                          {statusLabels[detailOrder.status]}
+                          {statusLabelsForOrder(detailOrder)[detailOrder.status]}
                         </span>
                       </p>
                     </div>
@@ -1519,7 +1559,7 @@ export function StoreOrdersTable({ page }: { page: AdminStoreOrdersPage }) {
                     createdAt: detailOrder.created_at,
                     currentStatus: detailOrder.status,
                   })}
-                  statusLabels={statusLabels}
+                  statusLabels={statusLabelsForOrder(detailOrder)}
                   statusBadgeClass={orderStatusBadgeClass}
                 />
 

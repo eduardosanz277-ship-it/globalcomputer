@@ -31,6 +31,8 @@ import {
 import type { ShippingQuoteLineInput } from "@/modules/shipping/shipping.types";
 import { maybeSendStoreOrderConfirmationEmail } from "@/modules/commerce/store-order-confirmation-email.service";
 import { maybeSendManualQuoteRequestEmail } from "@/modules/commerce/store-manual-quote-email.service";
+import { maybeSendPickupOrderEmails } from "@/modules/commerce/store-pickup-order-email.service";
+import { PICKUP_ORDER_HISTORY_NOTE } from "@/lib/store-order-pickup";
 import { processOrderInventory } from "@/modules/commerce/inventory.service";
 import { recordStoreOrderStatusChange } from "@/modules/commerce/store-order-status-history";
 import { shippingAddressFromStripeSession } from "@/lib/order-shipping-lines";
@@ -998,6 +1000,155 @@ function normalizeManualShippingAddress(
     postalCode,
     country,
   };
+}
+
+export type CreatePickupOrderInput = {
+  items: SiteOrderItemInput[];
+  locale?: string | null;
+  name?: string;
+  email?: string;
+};
+
+/**
+ * Orden «Recoger en tienda» de una cuenta de compañía (Miami, recogida local).
+ *
+ * Solo cuentas BUSINESS aprobadas: la orden nace `pending` (pendiente de
+ * confirmación) con precios de compañía, sin pago, sin envío y sin sesión de
+ * Stripe, así que NO entra al puente de ventas pagadas (GoHighLevel) ni al
+ * flujo de Shopify. Jose la confirma desde el panel admin; el pago se hace
+ * después, con el método que la compañía elija.
+ *
+ * Representación: `shipping_method = 'manual'` + nota de historial
+ * `pickup_order` (ver `lib/store-order-pickup.ts`).
+ */
+export async function createPickupOrder(
+  payload: CreatePickupOrderInput,
+): Promise<SiteOrderRow> {
+  const user = await getCurrentUserService();
+  if (!user || user.role !== "BUSINESS") {
+    throw new SiteOrderError(
+      "La recogida en tienda solo está disponible para cuentas de compañía.",
+      403,
+    );
+  }
+
+  if (payload.items.length < MINIMUM_ITEM_COUNT) {
+    throw new SiteOrderError("El carrito debe tener al menos un producto.");
+  }
+
+  const tier = resolveStorefrontPriceTier(user.role);
+  const locale = parseAppLocale(payload.locale);
+
+  const productIds = [...new Set(payload.items.map((item) => item.productId))];
+  const [products, offer] = await Promise.all([
+    getStorefrontProductsByIds(productIds),
+    getPublicSiteOffer(),
+  ]);
+  const productsById = Object.fromEntries(products.map((p) => [p.id, p]));
+
+  let subtotal = 0;
+  const normalizedItems: {
+    product: (typeof products)[number];
+    qty: number;
+    unitPrice: number;
+    totalPrice: number;
+  }[] = [];
+
+  for (const item of payload.items) {
+    const product = productsById[item.productId];
+    if (!product) {
+      throw new SiteOrderError(`El producto ${item.productId} ya no existe.`, 400);
+    }
+    const qty = Math.max(0, Math.floor(item.qty));
+    if (qty < 1) {
+      throw new SiteOrderError("La cantidad debe ser al menos 1.", 400);
+    }
+    const unitPrice = resolveStorefrontUnitPrice(product, tier);
+    const linePrice = unitPrice * qty;
+    subtotal += linePrice;
+    normalizedItems.push({
+      product,
+      qty,
+      unitPrice,
+      totalPrice: Number(linePrice.toFixed(2)),
+    });
+  }
+
+  subtotal = Number(subtotal.toFixed(2));
+  const { discountUsd, totalAfterDiscountUsd } = computeSiteOfferOnSubtotal(
+    subtotal,
+    offer,
+  );
+  const merchandiseTotal = Number(totalAfterDiscountUsd.toFixed(2));
+
+  const customerName =
+    payload.name?.trim() || user.fullName?.trim() || "Cliente";
+  const customerEmail =
+    payload.email?.trim().toLowerCase() ||
+    user.email?.trim().toLowerCase() ||
+    PLACEHOLDER_CUSTOMER_EMAIL;
+
+  const supabase = createSupabaseAdminClient();
+  const { data: order, error: orderError } = await supabase
+    .from("store_orders")
+    .insert({
+      user_id: user.id,
+      customer_name: customerName,
+      customer_email: customerEmail,
+      stripe_session_id: null,
+      status: "pending",
+      locale,
+      total_amount: merchandiseTotal,
+      amount_subtotal: subtotal,
+      amount_tax: 0,
+      amount_shipping: 0,
+      amount_discount: discountUsd,
+      amount_shipping_base: 0,
+      amount_shipping_surcharge: 0,
+      shipping_method: "manual",
+      stripe_amount_total: 0,
+      stripe_payment_status: null,
+      stripe_payment_intent: null,
+    })
+    .select(SITE_ORDER_SELECT)
+    .maybeSingle();
+
+  if (orderError || !order) {
+    console.error("[store-orders] create pickup order", orderError);
+    throw new SiteOrderError("No se pudo registrar la orden de recogida.", 500);
+  }
+
+  await recordStoreOrderStatusChange({
+    orderId: order.id,
+    status: "pending",
+    previousStatus: null,
+    note: PICKUP_ORDER_HISTORY_NOTE,
+    supabase,
+  });
+
+  const { error: itemsError } = await supabase.from("store_order_items").insert(
+    normalizedItems.map((line) => ({
+      store_order_id: order.id,
+      product_id: line.product.id,
+      product_name: storefrontProductDisplayName(line.product, locale),
+      product_sku: line.product.sku?.trim() || null,
+      quantity: line.qty,
+      unit_price: Number(line.unitPrice.toFixed(2)),
+      total_price: Number(line.totalPrice.toFixed(2)),
+    })),
+  );
+  if (itemsError) {
+    console.error("[store-orders] create pickup order items", itemsError);
+    throw new SiteOrderError("No se pudieron guardar las líneas de la orden.", 500);
+  }
+
+  await maybeSendPickupOrderEmails({
+    orderId: order.id,
+    locale,
+    supabase,
+  });
+
+  return mapSiteOrderRow(order);
 }
 
 function centsToMoney(cents?: number | null): number {

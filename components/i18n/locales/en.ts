@@ -574,6 +574,11 @@ export const en = {
       quoteAddressContinue: "Continue to WhatsApp",
       toastQuoteOrderError: "Could not create the quote order.",
       toastQuoteOrderSuccess: "Order created. Opening WhatsApp…",
+      pickupOrder: "Pick up in store",
+      pickupOrderPending: "Sending order…",
+      pickupOrderHint:
+        "Miami companies only: send your order without paying, we confirm what is available and you pay afterwards with the method you prefer when you pick it up at the store.",
+      toastPickupOrderError: "Could not send the pickup order.",
       toastQuoteOpenWhatsApp: "Open WhatsApp",
       toastQuotePopupBlocked:
         "The browser blocked the window. Open it from this link:",
@@ -721,6 +726,19 @@ export const en = {
         "We will send you all information about this order to the email address you provided.",
       ordersLink: "View my orders",
       openWhatsApp: "Open WhatsApp",
+    },
+    pickupSuccess: {
+      metaTitle: "Pickup order received",
+      metaDescription: "Your store pickup order was registered.",
+      heading: "Pickup order received!",
+      orderNumberLabel: "Order no.:",
+      description:
+        "Your order is pending confirmation. We will confirm what is available and then you can pay with the method you prefer and pick it up at the store.",
+      loggedInHint:
+        "You can check the status and details of this order in your account panel.",
+      guestHint:
+        "We will send you all information about this order to the email address you provided.",
+      ordersLink: "View my orders",
     },
   },
   profile: {
@@ -1719,6 +1737,14 @@ export const en = {
         cancelled: "Cancelled",
         updating: "Updating",
       },
+      pickupStatus: {
+        pending: "Pending confirmation",
+        confirmed: "Confirmed",
+        processing: "Paid",
+        shipping: "Ready for pickup",
+        completed: "Picked up",
+        cancelled: "Cancelled",
+      },
       filters: {
         searchPlaceholder: "Search by order no., customer, email, or status…",
         clear: "Clear filters",
@@ -1777,6 +1803,7 @@ export const en = {
       shippingMethod: {
         automatic: "Automatic",
         manual: "Manual",
+        pickup: "Store pickup",
       },
       items: {
         title: "Order details",

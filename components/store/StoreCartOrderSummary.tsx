@@ -16,12 +16,13 @@ import type { StorefrontPriceTier } from "@/lib/storefront-pricing";
 import type { StorefrontProduct } from "@/modules/catalog/storefront-product.shared";
 import type { ShippingQuote } from "@/modules/shipping/shipping.types";
 import { cn } from "@/utils/cn";
-import { Gift, Info, Loader2, MessageCircle } from "lucide-react";
+import { Gift, Info, Loader2, MessageCircle, Store } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { formatClientError } from "@/lib/errors/format-client-error";
 import { toast } from "react-toastify";
 import { ProductPaymentHoldNotice } from "@/components/store/ProductPaymentHoldNotice";
+import { usePickupOrderSubmit } from "@/components/store/usePickupOrderSubmit";
 
 /** Skeleton de importe: misma caja que el número para no cambiar la altura de la fila. */
 function CartAmountValue({
@@ -101,6 +102,7 @@ export function StoreCartOrderSummary({
 
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const checkoutLockRef = useRef(false);
+  const { pickupLoading, submitPickupOrder } = usePickupOrderSubmit(items);
   const [liveOffer, setLiveOffer] = useState<PublicSiteOffer | null>(null);
   const [shippingQuote, setShippingQuote] = useState<ShippingQuote | null>(
     null,
@@ -332,6 +334,53 @@ export function StoreCartOrderSummary({
       )}
     </Button>
   );
+
+  /** Recogida en tienda: solo cuentas de compañía (tier business). */
+  const pickupDisabled =
+    loading ||
+    items.length === 0 ||
+    productsLoadFailed ||
+    hasUnresolvedProducts ||
+    pricesPending ||
+    pickupLoading;
+
+  const pickupButton =
+    tier === "business" ? (
+      <div
+        className={cn(
+          "w-full space-y-1.5",
+          variant === "page" && "md:flex-1 lg:flex-none",
+        )}
+      >
+        <Button
+          type="button"
+          variant="outline"
+          size={variant === "page" ? "lg" : "default"}
+          className={cn(
+            "w-full gap-2 rounded-xl",
+            variant === "drawer" && "sm:flex-1",
+            variant === "page" && "md:flex-1 lg:h-10 lg:flex-none lg:w-full",
+          )}
+          disabled={pickupDisabled}
+          onClick={() => void submitPickupOrder()}
+        >
+          {pickupLoading ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              {t("storefront.cart.pickupOrderPending")}
+            </>
+          ) : (
+            <>
+              <Store className="h-4 w-4" aria-hidden />
+              {t("storefront.cart.pickupOrder")}
+            </>
+          )}
+        </Button>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {t("storefront.cart.pickupOrderHint")}
+        </p>
+      </div>
+    ) : null;
 
   const quoteButton = requiresQuote ? (
     shippingQuote?.whatsappUrl ? (
@@ -565,6 +614,7 @@ export function StoreCartOrderSummary({
       {variant === "page" ? (
         <div className="flex flex-col gap-2 pt-2 md:flex-row lg:flex-col">
           {requiresQuote ? quoteButton : payButton}
+          {pickupButton}
           <Link
             href="/products"
             className={cn(
@@ -602,6 +652,10 @@ export function StoreCartOrderSummary({
           )}
           {requiresQuote ? quoteButton : payButton}
         </div>
+      ) : null}
+
+      {variant === "drawer" && items.length > 0 && pickupButton ? (
+        <div className="flex flex-col gap-2">{pickupButton}</div>
       ) : null}
 
       {!requiresQuote && (variant === "page" || items.length > 0) ? (

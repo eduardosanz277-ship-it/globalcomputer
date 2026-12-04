@@ -6,6 +6,22 @@ import { recordStoreOrderStatusChange } from "@/modules/commerce/store-order-sta
 import type { StoreOrderStatusHistoryRow } from "@/modules/commerce/store-order-status-history";
 import { processOrderInventory } from "@/modules/commerce/inventory.service";
 import { SiteOrderStatus } from "./store-orders.service";
+import { PICKUP_ORDER_HISTORY_NOTE } from "@/lib/store-order-pickup";
+
+/** ¿La orden es de recogida en tienda? Su marca es la nota de creación. */
+async function repoOrderIsPickup(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  orderId: string,
+): Promise<boolean> {
+  const { data } = await supabase
+    .from("store_order_status_history")
+    .select("id")
+    .eq("store_order_id", orderId)
+    .eq("note", PICKUP_ORDER_HISTORY_NOTE)
+    .limit(1)
+    .maybeSingle();
+  return Boolean(data);
+}
 import type { AdminTablePage, AdminTableQuery } from "@/lib/admin/server-table";
 
 export type { StoreOrderStatusHistoryRow };
@@ -25,6 +41,8 @@ export type AdminStoreOrderRow = {
   amount_shipping_base: string;
   amount_shipping_surcharge: string;
   shipping_method: "automatic" | "manual";
+  /** Orden «Recoger en tienda» de compañía (marca en el historial). */
+  is_pickup: boolean;
   stripe_amount_total: string;
   stripe_payment_status: string | null;
   stripe_session_id: string | null;
@@ -125,6 +143,23 @@ async function repoListAdminStoreOrdersByIds(
     .in("id", ids);
 
   if (error) throw formatOrdersQueryError(error);
+
+  // Marca de recogida en tienda: nota de creación en el historial.
+  const pickupIds = new Set<string>();
+  if (data && data.length > 0) {
+    const { data: markers } = await supabase
+      .from("store_order_status_history")
+      .select("store_order_id")
+      .in(
+        "store_order_id",
+        data.map((row) => String(row.id)),
+      )
+      .eq("note", PICKUP_ORDER_HISTORY_NOTE);
+    for (const marker of markers ?? []) {
+      pickupIds.add(String(marker.store_order_id));
+    }
+  }
+
   return (
     data?.map((row) => ({
       id: String(row.id),
@@ -145,6 +180,7 @@ async function repoListAdminStoreOrdersByIds(
       amount_shipping_surcharge: String(row.amount_shipping_surcharge ?? 0),
       shipping_method:
         row.shipping_method === "manual" ? "manual" : "automatic",
+      is_pickup: pickupIds.has(String(row.id)),
       stripe_amount_total: String(row.stripe_amount_total),
       stripe_payment_status: row.stripe_payment_status ?? null,
       stripe_session_id: row.stripe_session_id ?? null,
@@ -159,6 +195,94 @@ export type UpdateStoreOrderStatusResult = {
   amount_shipping: string;
   total_amount: string;
 };
+
+/**
+ * Flujo de estados de una orden de recogida en tienda:
+ * pendiente → confirmada → (procesando = pagada) → (enviando = lista para
+ * recoger) → (completada = recogida), o cancelada.
+ *
+ * Diferencias con el pedido manual de envío: confirmar NO pide monto de
+ * envío (la orden no lleva envío) y no se envían los correos de estado
+ * pensados para envíos; la compañía sigue el estado en su cuenta.
+ * Al confirmar se descuenta el inventario, igual que en la confirmación
+ * manual: es el compromiso de surtir la orden.
+ */
+async function updatePickupStoreOrderStatus(input: {
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>;
+  orderId: string;
+  current: {
+    status: string;
+    amount_shipping: string | number | null;
+    total_amount: string | number | null;
+  };
+  status: SiteOrderStatus;
+  changedBy?: string | null;
+}): Promise<UpdateStoreOrderStatusResult> {
+  const { supabase, orderId, status } = input;
+  const previousStatus = input.current.status as SiteOrderStatus;
+  const result: UpdateStoreOrderStatusResult = {
+    status,
+    amount_shipping: String(input.current.amount_shipping ?? 0),
+    total_amount: String(input.current.total_amount ?? 0),
+  };
+
+  if (previousStatus === status) {
+    return result;
+  }
+
+  // Desde pendiente solo se puede confirmar o cancelar.
+  if (
+    previousStatus === "pending" &&
+    status !== "confirmed" &&
+    status !== "cancelled"
+  ) {
+    throw new Error("MANUAL_CONFIRM_REQUIRED");
+  }
+
+  const { error } = await supabase
+    .from("store_orders")
+    .update({ status })
+    .eq("id", orderId);
+  if (error) {
+    throw new Error(
+      [error.message, error.code ? `(${error.code})` : ""]
+        .filter(Boolean)
+        .join(" "),
+    );
+  }
+
+  await recordStoreOrderStatusChange({
+    orderId,
+    status,
+    previousStatus,
+    changedBy: input.changedBy ?? null,
+  });
+
+  if (previousStatus === "pending" && status === "confirmed") {
+    const adminSupabase = createSupabaseAdminClient();
+    const inventoryResult = await processOrderInventory(orderId, adminSupabase);
+
+    if (inventoryResult.status === "conflict") {
+      // El RPC deja la orden en pending cuando no hay stock suficiente.
+      console.warn(
+        "[INVENTORY] conflict en confirmación de recogida - queda pending",
+        { orderId, conflicts: inventoryResult.conflicts },
+      );
+      return { ...result, status: "pending" };
+    }
+
+    if (inventoryResult.status === "error") {
+      // Sin mecanismo de reintento automático: se anota y la confirmación
+      // sigue visible; el inventario se puede reprocesar desde el panel.
+      console.error(
+        "[INVENTORY] error al procesar inventario en confirmación de recogida",
+        { orderId, error: inventoryResult.error },
+      );
+    }
+  }
+
+  return result;
+}
 
 export async function repoUpdateStoreOrderStatus(
   orderId: string,
@@ -186,6 +310,17 @@ export async function repoUpdateStoreOrderStatus(
   }
 
   const previousStatus = current.status as SiteOrderStatus;
+
+  // Órdenes de recogida en tienda: flujo propio (ver updatePickupStoreOrderStatus).
+  if (await repoOrderIsPickup(supabase, orderId)) {
+    return updatePickupStoreOrderStatus({
+      supabase,
+      orderId,
+      current,
+      status,
+      changedBy,
+    });
+  }
 
   if (
     current.shipping_method === "automatic" &&

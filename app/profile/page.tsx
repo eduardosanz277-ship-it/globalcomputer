@@ -5,6 +5,7 @@ import { getServerLocale } from "@/lib/i18n/server-locale";
 import { isNetworkActionError } from "@/lib/errors/network-action-error";
 import { rethrowTaggingNetworkError } from "@/lib/errors/rsc-network-error";
 import { mapStoreOrderShippingAddressRow } from "@/lib/order-shipping-recipient";
+import { isPickupOrderHistory } from "@/lib/store-order-pickup";
 import { createSupabaseServerClient } from "@/lib/supabaseServer";
 import { getCurrentUserStrictService } from "@/modules/auth/auth.service";
 import type { StoreOrderStatusHistoryRow } from "@/modules/commerce/store-order-status-history";
@@ -122,6 +123,9 @@ export default async function CuentaPage() {
       id: order.id,
       orderNumber:
         String(order.order_number ?? "").trim() || String(order.id).slice(0, 8),
+      isPickup: isPickupOrderHistory(
+        historyByOrderId.get(String(order.id)) ?? [],
+      ),
       status: order.status,
       total: Number(order.total_amount) || 0,
       createdAt: order.created_at,

@@ -19,6 +19,8 @@ export type CuentaAddress = {
 export type CuentaOrder = {
   id: string;
   orderNumber: string;
+  /** Orden «Recoger en tienda» (marca en el historial de estados). */
+  isPickup: boolean;
   status: string;
   total: number;
   createdAt: string | null;
