@@ -7,6 +7,7 @@ import {
   parseStorefrontCatalogQuery,
   type StorefrontCatalogFacets,
   type StorefrontCatalogPageData,
+  type StorefrontCatalogSort,
 } from "@/modules/catalog/storefront-catalog.shared";
 import { listActiveCharacteristicGenerals } from "@/modules/catalog/storefront-security.service";
 import type { StorefrontProduct } from "@/modules/catalog/storefront-product.shared";
@@ -198,6 +199,16 @@ export async function loadStorefrontCatalogPage(
   locale: Locale,
 ): Promise<StorefrontCatalogPageData> {
   const query = parseStorefrontCatalogQuery(searchParams);
+  // Orden de vitrina: sin un orden elegido por el visitante y sin búsqueda,
+  // el listado abre con el equipo de mayor valor y los accesorios baratos
+  // quedan al final. Antes el orden base era alfabético y un adaptador de
+  // $14 era la primera imagen del catálogo (pedido de Jose, 2026-12-03).
+  const sortParamRaw = searchParams.sort;
+  const sortExplicit = Array.isArray(sortParamRaw)
+    ? sortParamRaw.length > 0
+    : Boolean(sortParamRaw);
+  const effectiveSort: StorefrontCatalogSort =
+    !sortExplicit && query.q === "" ? "price_desc" : query.sort;
   const scopeParams = scopeArgs(scope);
   const nonEmpty = (list: string[]) => (list.length > 0 ? list : null);
   // El idioma solo cambia el resultado al buscar u ordenar por nombre; fuera de eso
@@ -218,7 +229,7 @@ export async function loadStorefrontCatalogPage(
       p_price_max: parseStorefrontCatalogPrice(query.priceMax),
       p_stock: nonEmpty(query.stock),
       p_discount_only: query.discountOnly,
-      p_sort: query.sort,
+      p_sort: effectiveSort,
       p_page: query.page,
       p_page_size: query.pageSize,
     }),
