@@ -3,16 +3,32 @@ import {
   withCatalogCache,
 } from "@/lib/supabaseCatalogClient";
 import {
+  alarmProtocol,
+  backupBatteryRequired,
   cameraDcWatts,
   cameraPoeWatts,
+  cardFrequencies,
+  declaresCxn,
+  deviceConsumptionW,
+  exitButtonInputDocumented,
+  injectorInfo,
+  lockControlDocumented,
+  lockPower,
   OFFICIAL_CAMERA_POE_OVERRIDES,
+  powerRequirement,
   psuInfo,
+  psuOutputs,
+  radioFrequencies,
+  readerInterfaceDocumented,
+  readerProtocols,
   recorderConsumptionW,
   recorderPoePorts,
   recorderSata,
+  relayOutputDocumented,
   specRowsForProduct,
   switchPoeInfo,
   upsWatts,
+  type PowerRequirement,
 } from "@/lib/spec-crossing";
 import type { StorefrontProductDetail } from "@/modules/catalog/storefront-product-detail.service";
 import {
@@ -40,6 +56,30 @@ import {
  *  - mount / access-part: compatibilidades documentadas ya cargadas en
  *    `product_accessories` (caja/soporte = «montaje recomendado»; lector,
  *    cerradura, botón o fuente de una controladora o kit de acceso).
+ *
+ * ÁRBOL COMPLETO (2026-12-05, segunda pasada): nodos por familia sobre el
+ * mismo principio (disparo desde la ficha de la base, filtro desde la
+ * ficha del candidato, verificación numérica):
+ *  - poe-injector / dc-psu: alimentación de productos individuales
+ *    (cámaras IP y análogas, PTZ, intercomunicadores, acceso, red PD):
+ *    PoE declarado → inyector con salida ≥ necesidad; 12/24 V sin PoE →
+ *    fuente del mismo voltaje con amperaje ≥ consumo. Guardias: los PSE
+ *    (grabadores/switches con presupuesto PoE) son FUENTES, no cargas;
+ *    kits, grabadores, CAME y alarmas quedan fuera de este transversal.
+ *  - ups-device: equipo de red con consumo parseable → UPS.
+ *  - backup-battery: ficha que declara batería de respaldo requerida y
+ *    sistema de 12 V → batería 12 V del catálogo.
+ *  - intercom-monitor / intercom-lock: pares documentados en
+ *    product_accessories (hoy 0 cargados: el nodo está vivo y dispara en
+ *    cuanto producción cargue los pares del fabricante).
+ *  - access-reader / access-lock / access-exit / access-credential:
+ *    controladoras y terminales contra lectores (protocolo común),
+ *    cerraduras (12 V y corriente contra su salida), botones de salida
+ *    (entrada documentada) y credenciales (frecuencia idéntica).
+ *  - alarm-hub: dispositivo de alarma → el hub de su marca que declara
+ *    su mismo protocolo con nombre (Jeweller / Tri-X).
+ *  - came-remote / came-photocell: receptor CAME → transmisor con
+ *    frecuencia intersectada; tablero CXN → fotocelda CXN BUS.
  */
 
 export type PoeTier = {
@@ -94,13 +134,66 @@ export type PurchaseSuggestion =
       kind: "access-part";
       product: StorefrontProduct;
       role: "reader" | "lock" | "exit-button" | "psu";
-    };
+    }
+  | {
+      kind: "poe-injector";
+      product: StorefrontProduct;
+      needW: number;
+      injectorW: number;
+      std: string | null;
+    }
+  | {
+      kind: "dc-psu";
+      product: StorefrontProduct;
+      volts: number;
+      currentKind: "DC" | "AC";
+      amps: number;
+      psuAmps: number;
+    }
+  | {
+      kind: "ups-device";
+      product: StorefrontProduct;
+      consumptionW: number;
+      upsWatts: number;
+    }
+  | {
+      kind: "backup-battery";
+      product: StorefrontProduct;
+      volts: number;
+      ah: number;
+    }
+  | { kind: "intercom-monitor"; product: StorefrontProduct }
+  | { kind: "intercom-lock"; product: StorefrontProduct }
+  | {
+      kind: "access-reader";
+      product: StorefrontProduct;
+      protocol: string;
+    }
+  | { kind: "access-lock"; product: StorefrontProduct }
+  | { kind: "access-exit"; product: StorefrontProduct }
+  | {
+      kind: "access-credential";
+      product: StorefrontProduct;
+      frequency: string;
+    }
+  | {
+      kind: "alarm-hub";
+      product: StorefrontProduct;
+      protocol: string;
+    }
+  | {
+      kind: "came-remote";
+      product: StorefrontProduct;
+      frequencies: string;
+    }
+  | { kind: "came-photocell"; product: StorefrontProduct };
 
 type SpecRowLite = {
   id: string;
   sku: string;
   name: string;
   brand_id: string;
+  brand_type_id?: string | null;
   price_client: number;
   specifications: string | null;
   specifications_en: string | null;
@@ -279,8 +372,355 @@ const getCableProductId = withCatalogCache(
   },
 );
 
-const CAMERA_MODEL_RE = /(DS-2[A-Z][0-9A-Za-z\-/.]*|IPC-[0-9A-Za-z\-/.]+)/g;
-const RECORDER_MODEL_RE = /((?:DS|iDS)-7[0-9A-Za-z\-/]+)/g;
+// ============================================================================
+// Pools del ÁRBOL COMPLETO: cada candidato entra solo si SU propia ficha o
+// descripción oficial cargada declara el dato que el nodo cruza.
+// ============================================================================
+
+const SPEC_SELECT_T = `${SPEC_SELECT}, brand_type_id`;
+
+async function fetchTypeIdsByName(name: string): Promise<string[]> {
+  const supabase = await getCatalogSupabase();
+  const { data } = await supabase
+    .from("brand_types")
+    .select("id")
+    .eq("name", name);
+  return (data ?? []).map((t) => String(t.id));
+}
+
+async function fetchTypeIdsIlike(pattern: string): Promise<string[]> {
+  const supabase = await getCatalogSupabase();
+  const { data } = await supabase
+    .from("brand_types")
+    .select("id")
+    .ilike("name", pattern);
+  return (data ?? []).map((t) => String(t.id));
+}
+
+const getBrandIdByName = withCatalogCache(
+  "suggestions:brand-id",
+  async (name: string): Promise<string | null> => {
+    const supabase = await getCatalogSupabase();
+    const { data } = await supabase
+      .from("brands")
+      .select("id")
+      .eq("name", name)
+      .limit(1);
+    return data?.length ? String(data[0].id) : null;
+  },
+);
+
+async function fetchProductsByTypeIds(typeIds: string[]): Promise<SpecRowLite[]> {
+  if (typeIds.length === 0) return [];
+  const supabase = await getCatalogSupabase();
+  const { data, error } = await supabase
+    .from("products")
+    .select(SPEC_SELECT_T)
+    .eq("active", true)
+    .in("brand_type_id", typeIds);
+  if (error || !data) return [];
+  return data as SpecRowLite[];
+}
+
+function descTextOf(row: SpecRowLite): string {
+  return `${plainText(row.description)} ${plainText(row.description_en)}`;
+}
+
+type InjectorCandidate = {
+  productId: string;
+  brandId: string;
+  price: number;
+  outW: number;
+};
+
+const getInjectorCandidates = withCatalogCache(
+  "suggestions:injectors",
+  async (): Promise<InjectorCandidate[]> => {
+    const typeIds = await fetchTypeIdsByName("Inyectores PoE");
+    const rows = await fetchProductsByTypeIds(typeIds);
+    const out: InjectorCandidate[] = [];
+    for (const row of rows) {
+      const info = injectorInfo(specRowsForProduct(row), descTextOf(row));
+      if (!info) continue;
+      out.push({
+        productId: row.id,
+        brandId: row.brand_id,
+        price: Number(row.price_client),
+        outW: info.outW,
+      });
+    }
+    return out;
+  },
+);
+
+type PsuOutputCandidate = {
+  productId: string;
+  price: number;
+  outputs: { volts: number; kind: "DC" | "AC"; amps: number }[];
+};
+
+const getPsuOutputCandidates = withCatalogCache(
+  "suggestions:psu-outputs",
+  async (): Promise<PsuOutputCandidate[]> => {
+    const typeIds = await fetchTypeIdsByName("Fuentes de Poder");
+    const rows = await fetchProductsByTypeIds(typeIds);
+    const out: PsuOutputCandidate[] = [];
+    for (const row of rows) {
+      // El UPS vive en este tipo pero es de otro pool.
+      if (/\bUPS\b/i.test(row.name)) continue;
+      const outputs = psuOutputs(specRowsForProduct(row), descTextOf(row));
+      if (outputs.length === 0) continue;
+      out.push({
+        productId: row.id,
+        price: Number(row.price_client),
+        outputs: outputs.map((o) => ({ volts: o.volts, kind: o.kind, amps: o.amps })),
+      });
+    }
+    return out;
+  },
+);
+
+type BatteryCandidate = { productId: string; price: number; volts: number; ah: number };
+
+const getBatteryCandidates = withCatalogCache(
+  "suggestions:batteries",
+  async (): Promise<BatteryCandidate[]> => {
+    const supabase = await getCatalogSupabase();
+    const { data, error } = await supabase
+      .from("products")
+      .select(SPEC_SELECT_T)
+      .eq("active", true)
+      .or("name.ilike.%batería%,name.ilike.%battery%");
+    if (error || !data) return [];
+    const out: BatteryCandidate[] = [];
+    for (const row of data as SpecRowLite[]) {
+      let volts: number | null = null;
+      let ah: number | null = null;
+      for (const r of specRowsForProduct(row)) {
+        if (/nominal voltage/i.test(r.label)) {
+          const m = /(\d+(?:[.,]\d+)?)\s*V/.exec(r.value);
+          if (m) volts = Number.parseFloat(m[1].replace(",", "."));
+        }
+        if (/rated capacity/i.test(r.label)) {
+          const m = /(\d+(?:[.,]\d+)?)\s*Ah/.exec(r.value);
+          if (m) ah = Number.parseFloat(m[1].replace(",", "."));
+        }
+      }
+      if (volts != null && ah != null) {
+        out.push({
+          productId: row.id,
+          price: Number(row.price_client),
+          volts,
+          ah,
+        });
+      }
+    }
+    return out.sort((a, b) => a.ah - b.ah);
+  },
+);
+
+type ReaderCandidate = {
+  productId: string;
+  brandId: string;
+  price: number;
+  protocols: string[];
+};
+
+const getReaderCandidates = withCatalogCache(
+  "suggestions:readers",
+  async (): Promise<ReaderCandidate[]> => {
+    const typeIds = await fetchTypeIdsIlike("control de acceso");
+    const rows = await fetchProductsByTypeIds(typeIds);
+    const out: ReaderCandidate[] = [];
+    for (const row of rows) {
+      if (!/\blector\b|\breader\b/i.test(row.name)) continue;
+      const protocols = readerProtocols(specRowsForProduct(row));
+      if (protocols.length === 0) continue;
+      out.push({
+        productId: row.id,
+        brandId: row.brand_id,
+        price: Number(row.price_client),
+        protocols,
+      });
+    }
+    return out;
+  },
+);
+
+type LockCandidate = {
+  productId: string;
+  brandId: string;
+  price: number;
+  volts: number[];
+  amps12: number | null;
+};
+
+const getLockCandidates = withCatalogCache(
+  "suggestions:locks",
+  async (): Promise<LockCandidate[]> => {
+    const typeIds = [
+      ...(await fetchTypeIdsIlike("control de acceso")),
+      ...(await fetchTypeIdsByName("Accesorios")),
+    ];
+    const supabase = await getCatalogSupabase();
+    const { data, error } = await supabase
+      .from("products")
+      .select(SPEC_SELECT_T)
+      .eq("active", true)
+      .or(
+        "name.ilike.%cerradura%,name.ilike.%maglock%,name.ilike.%chapa%,name.ilike.%electroim%,name.ilike.%electric strike%",
+      );
+    if (error || !data) return [];
+    const typeSet = new Set(typeIds);
+    const out: LockCandidate[] = [];
+    for (const row of data as SpecRowLite[]) {
+      if (row.brand_type_id && !typeSet.has(String(row.brand_type_id))) continue;
+      const power = lockPower(specRowsForProduct(row), descTextOf(row));
+      if (power.volts.length === 0) continue;
+      out.push({
+        productId: row.id,
+        brandId: row.brand_id,
+        price: Number(row.price_client),
+        volts: power.volts,
+        amps12: power.amps12,
+      });
+    }
+    return out;
+  },
+);
+
+const getExitButtonProductId = withCatalogCache(
+  "suggestions:exit-button",
+  async (): Promise<string | null> => {
+    const supabase = await getCatalogSupabase();
+    const { data } = await supabase
+      .from("products")
+      .select("id, price_client")
+      .eq("active", true)
+      .or("name.ilike.%botón de salida%,name.ilike.%exit button%")
+      .order("price_client", { ascending: true })
+      .limit(1);
+    return data?.length ? String(data[0].id) : null;
+  },
+);
+
+type CredentialCandidate = {
+  productId: string;
+  brandId: string;
+  price: number;
+  frequencies: string[];
+};
+
+const getCredentialCandidates = withCatalogCache(
+  "suggestions:credentials",
+  async (): Promise<CredentialCandidate[]> => {
+    const typeIds = await fetchTypeIdsIlike("control de acceso");
+    const ajaxId = await getBrandIdByName("Ajax Sys");
+    const rows = await fetchProductsByTypeIds(typeIds);
+    const out: CredentialCandidate[] = [];
+    for (const row of rows) {
+      // Las credenciales Ajax son de su ecosistema KeyPad, no genéricas.
+      if (ajaxId && row.brand_id === ajaxId) continue;
+      if (!/tarjeta de proximidad|tarjeta uhf|\btag\b|proxcard/i.test(row.name)) continue;
+      if (/lector|reader|impresora/i.test(row.name)) continue;
+      const frequencies = cardFrequencies(specRowsForProduct(row), descTextOf(row));
+      if (frequencies.length === 0) continue;
+      out.push({
+        productId: row.id,
+        brandId: row.brand_id,
+        price: Number(row.price_client),
+        frequencies,
+      });
+    }
+    return out;
+  },
+);
+
+type AlarmHubCandidate = {
+  productId: string;
+  brandId: string;
+  price: number;
+  name: string;
+  protocol: string;
+};
+
+const getAlarmHubs = withCatalogCache(
+  "suggestions:alarm-hubs",
+  async (): Promise<AlarmHubCandidate[]> => {
+    const typeIds = await fetchTypeIdsByName("Alarmas");
+    const rows = await fetchProductsByTypeIds(typeIds);
+    const out: AlarmHubCandidate[] = [];
+    for (const row of rows) {
+      if (!/\bhub\b|panel de alarma|wireless alarm panel|DS-PWA/i.test(row.name)) continue;
+      if (/kit/i.test(row.name)) continue;
+      const protocol = alarmProtocol(specRowsForProduct(row), descTextOf(row));
+      if (!protocol) continue;
+      out.push({
+        productId: row.id,
+        brandId: row.brand_id,
+        price: Number(row.price_client),
+        name: row.name,
+        protocol,
+      });
+    }
+    return out;
+  },
+);
+
+type CameRemoteCandidate = {
+  productId: string;
+  price: number;
+  frequencies: number[];
+};
+
+const getCameTransmitters = withCatalogCache(
+  "suggestions:came-transmitters",
+  async (): Promise<CameRemoteCandidate[]> => {
+    const cameId = await getBrandIdByName("CAME");
+    if (!cameId) return [];
+    const supabase = await getCatalogSupabase();
+    const { data, error } = await supabase
+      .from("products")
+      .select(SPEC_SELECT_T)
+      .eq("active", true)
+      .eq("brand_id", cameId);
+    if (error || !data) return [];
+    const out: CameRemoteCandidate[] = [];
+    for (const row of data as SpecRowLite[]) {
+      if (!/transmisor|transmitter|mando|control remoto/i.test(row.name)) continue;
+      if (/panel de control|receptor|receiver/i.test(row.name)) continue;
+      const frequencies = radioFrequencies(specRowsForProduct(row));
+      if (frequencies.length === 0) continue;
+      out.push({
+        productId: row.id,
+        price: Number(row.price_client),
+        frequencies,
+      });
+    }
+    return out.sort((a, b) => a.price - b.price);
+  },
+);
+
+const getCameCxnPhotocells = withCatalogCache(
+  "suggestions:came-cxn-photocells",
+  async (): Promise<string[]> => {
+    const cameId = await getBrandIdByName("CAME");
+    if (!cameId) return [];
+    const supabase = await getCatalogSupabase();
+    const { data, error } = await supabase
+      .from("products")
+      .select(SPEC_SELECT_T)
+      .eq("active", true)
+      .eq("brand_id", cameId)
+      .ilike("name", "%fotoc%");
+    if (error || !data) return [];
+    return (data as SpecRowLite[])
+      .filter((row) => declaresCxn(specRowsForProduct(row)))
+      .map((row) => row.id);
+  },
+);
+
+const CAMERA_MODEL_RE = /(DS-2[A-Z][0-9A-Za-z\-/.]*|IPC-[0-9A-Za-z\-/.]+)/g;const RECORDER_MODEL_RE = /((?:DS|iDS)-7[0-9A-Za-z\-/]+)/g;
 const TIER_RE =
   /(?:de\s+)?(?:(\d+)\s*(?:u|a)\s*)?(\d+)\s*c[aá]maras?\s+con el\s+(?:NVR\s+)?(DS-[0-9A-Za-z\-/]+)\s+de\s+(\d+)\s+canales PoE/gi;
 const ANALOG_CAMERA_RE = /(DS-2CE[0-9A-Za-z./-]+|DS-2AE[0-9A-Za-z./-]+)/g;
@@ -328,6 +768,65 @@ function pickSwitch(
     return brandDiff !== 0 ? brandDiff : a.price - b.price;
   });
   return ok[0] ?? null;
+}
+
+/** Watts que un inyector debe entregar para un equipo PoE, según su ficha. */
+const POE_STD_DRAW: Record<string, number> = { af: 12.95, at: 25.5, bt: 51 };
+
+function injectorNeedW(req: PowerRequirement, isPtz: boolean): number | null {
+  if (req.poeWatts != null) return req.poeWatts;
+  if (req.watts != null && (req.poeStd || req.poeGeneric)) return req.watts;
+  if (req.poeStd) return POE_STD_DRAW[req.poeStd];
+  if (req.poeGeneric && !isPtz) return 25.5;
+  return null;
+}
+
+/**
+ * Guardia PSE: un producto con presupuesto PoE en su ficha, con puertos
+ * PoE verificados o que califica como switch PoE es una FUENTE PoE, no
+ * una carga: jamás se le sugiere un inyector.
+ */
+function isPoeSource(
+  product: StorefrontProductDetail,
+  rows: ReturnType<typeof specRowsForProduct>,
+): boolean {
+  const text = `${rows.map((r) => `${r.label} = ${r.value}`).join(" ")} ${plainText(product.description)} ${plainText(product.description_en)}`;
+  if (/poe.{0,25}budget|budget.{0,25}poe|presupuesto.{0,15}poe/i.test(text)) return true;
+  if (switchPoeInfo(product.name, rows) != null) return true;
+  if (recorderPoePorts(rows, product.sku) != null) return true;
+  return false;
+}
+
+/** Corriente máxima que la base declara para la cerradura, si la declara. */
+function lockMaxAmps(rows: ReturnType<typeof specRowsForProduct>): number | null {
+  const text = rows.map((r) => `${r.label} = ${r.value}`).join(" ");
+  const m =
+    /door lock[^)]{0,60}?(\d+(?:[.,]\d+)?)\s*A\b/i.exec(text) ??
+    /lock[^.;]{0,40}?max[^.;]{0,20}?(\d+(?:[.,]\d+)?)\s*A\b/i.exec(text);
+  return m ? Number.parseFloat(m[1].replace(",", ".")) : null;
+}
+
+/** Clasificación por nombre de un producto de intercomunicación (la misma heurística del censo). */
+function classifyIntercomName(
+  name: string,
+): "door" | "monitor" | "accessory" | "kit" | "other" {
+  if (/\bkit\b/i.test(name)) return "kit";
+  if (
+    /caja|marco|soporte|cubierta|protector|campana|bracket|housing|cover|frame|visor|rain|shield|adaptador|adapter|fuente|power supply|transformador|bater|battery|cable|switch|inyector|injector|distribuidor|distributor|concentrador/i.test(name)
+  ) {
+    return "accessory";
+  }
+  if (
+    /monitor|pantalla|estaci[oó]n interior|indoor station|indoor unit|unidad interior/i.test(name)
+  ) {
+    return "monitor";
+  }
+  if (
+    /estaci[oó]n de puerta|door station|panel de entrada|frente de calle|videoportero|doorbell|timbre|unidad exterior|outdoor station|sistema de entrada|entry system|entry panel/i.test(name)
+  ) {
+    return "door";
+  }
+  return "other";
 }
 
 function classifyAccessory(
@@ -550,6 +1049,321 @@ export async function getPurchaseSuggestions(
           consumptionW: kitRecorder.consumptionW,
           upsWatts: fitting[0].watts ?? 0,
         });
+      }
+    }
+  }
+
+  // ==========================================================================
+  // ÁRBOL COMPLETO por familias (2026-12-05): cada nodo lee la ficha viva
+  // del producto; si el cruce no cierra con datos de ambos lados, no hay
+  // sugerencia. Ver el árbol redactado en el informe de la tarea.
+  // ==========================================================================
+  const ownRows = specRowsForProduct(product);
+  const ownDesc = descText;
+
+  // ---------- Alimentación individual: inyector PoE / fuente 12-24 V ----------
+  const POWER_SKIP_TYPES = new Set([
+    "Fuentes de Poder",
+    "Inyectores PoE",
+    "Extensores PoE",
+    "Almacenamiento",
+    "Servicios",
+    "Repuestos",
+    "DVR",
+    "NVR",
+    "Alarmas",
+  ]);
+  if (
+    !isKit &&
+    !POWER_SKIP_TYPES.has(typeName) &&
+    product.brand_name !== "CAME" &&
+    !/solar/i.test(product.name)
+  ) {
+    const req = powerRequirement(ownRows, ownDesc);
+    if (req && !isPoeSource(product, ownRows)) {
+      const netInfra =
+        /^Redes$/i.test(typeName) && /switch|router|conmutador/i.test(product.name);
+      if (!netInfra) {
+        if (req.poeStd || req.poeGeneric) {
+          const need = injectorNeedW(req, /^Cámaras PTZ$/i.test(typeName));
+          if (need != null) {
+            const candidates = (await getInjectorCandidates())
+              .filter((c) => c.outW >= need)
+              .sort((a, b) => {
+                const brandDiff =
+                  (a.brandId === product.brand_id ? 0 : 1) -
+                  (b.brandId === product.brand_id ? 0 : 1);
+                return brandDiff !== 0 ? brandDiff : a.price - b.price;
+              });
+            if (candidates.length > 0) {
+              const [card] = await cardsFor([candidates[0].productId]);
+              if (card) {
+                suggestions.push({
+                  kind: "poe-injector",
+                  product: card,
+                  needW: Math.round(need * 10) / 10,
+                  injectorW: candidates[0].outW,
+                  std: req.poeStd,
+                });
+              }
+            }
+          }
+        } else if (req.dcVolts === 12 || req.dcVolts === 24 || req.acVolts === 24) {
+          const volts = req.dcVolts === 12 || req.dcVolts === 24 ? req.dcVolts : 24;
+          const kind: "DC" | "AC" = req.dcVolts === 12 || req.dcVolts === 24 ? "DC" : "AC";
+          if (!req.adapterIncluded) {
+            const amps =
+              req.amps ?? (req.watts != null ? req.watts / volts : null);
+            if (amps != null) {
+              const candidates: { productId: string; price: number; amps: number }[] = [];
+              for (const cand of await getPsuOutputCandidates()) {
+                for (const o of cand.outputs) {
+                  if (o.volts === volts && o.kind === kind && o.amps >= amps) {
+                    candidates.push({
+                      productId: cand.productId,
+                      price: cand.price,
+                      amps: o.amps,
+                    });
+                  }
+                }
+              }
+              candidates.sort((a, b) => a.price - b.price);
+              if (candidates.length > 0) {
+                const [card] = await cardsFor([candidates[0].productId]);
+                if (card) {
+                  suggestions.push({
+                    kind: "dc-psu",
+                    product: card,
+                    volts,
+                    currentKind: kind,
+                    amps: Math.round(amps * 100) / 100,
+                    psuAmps: candidates[0].amps,
+                  });
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // ---------- Red: UPS para equipo con consumo parseable ----------
+  if (
+    /^(Redes|Transmisores Inalámbricos)$/i.test(typeName) &&
+    !/UPS/i.test(product.name)
+  ) {
+    const cons = deviceConsumptionW(ownRows);
+    if (cons) {
+      const upsList = await getUpsProducts();
+      const fitting = upsList
+        .filter((u) => (u.watts ?? 0) >= cons.value)
+        .sort((a, b) => (a.watts ?? 0) - (b.watts ?? 0));
+      if (fitting.length > 0) {
+        const [card] = await cardsFor([fitting[0].productId]);
+        if (card) {
+          suggestions.push({
+            kind: "ups-device",
+            product: card,
+            consumptionW: cons.value,
+            upsWatts: fitting[0].watts ?? 0,
+          });
+        }
+      }
+    }
+  }
+
+  // ---------- Batería de respaldo requerida (sistema 12 V verificado) ----------
+  if (!isKit && backupBatteryRequired(ownRows)) {
+    const req = powerRequirement(ownRows, ownDesc);
+    const ownOutputs = psuOutputs(ownRows, ownDesc);
+    const is12V =
+      req?.dcVolts === 12 ||
+      ownOutputs.some((o) => o.volts === 12 && o.kind === "DC");
+    if (is12V) {
+      const batteries = (await getBatteryCandidates()).filter((b) => b.volts === 12);
+      if (batteries.length > 0) {
+        const [card] = await cardsFor([batteries[0].productId]);
+        if (card) {
+          suggestions.push({
+            kind: "backup-battery",
+            product: card,
+            volts: batteries[0].volts,
+            ah: batteries[0].ah,
+          });
+        }
+      }
+    }
+  }
+
+  // ---------- Intercomunicadores: pantalla y cerradura documentadas ----------
+  if (/^(Intercomunicadores|Videoporteros)$/i.test(typeName)) {
+    if (classifyIntercomName(product.name) === "door") {
+      for (const accessory of accessoryProducts) {
+        if (classifyIntercomName(accessory.name) === "monitor") {
+          suggestions.push({ kind: "intercom-monitor", product: accessory });
+        }
+      }
+      if (relayOutputDocumented(ownRows)) {
+        for (const accessory of accessoryProducts) {
+          if (classifyAccessory(accessory) === "lock") {
+            suggestions.push({ kind: "intercom-lock", product: accessory });
+          }
+        }
+      }
+    }
+  }
+
+  // ---------- Control de acceso: lector, cerradura, botón, credenciales ----------
+  const isAccessFamily = /control de acceso/i.test(typeName);
+  if (isAccessFamily) {
+    // Lector: la base es controladora o declara interfaz de lector.
+    const baseProtocols = readerProtocols(ownRows);
+    if (
+      (/controlador|controller/i.test(product.name) ||
+        readerInterfaceDocumented(ownRows)) &&
+      baseProtocols.length > 0
+    ) {
+      const candidates = (await getReaderCandidates())
+        .filter(
+          (r) =>
+            r.productId !== product.id &&
+            r.protocols.some((p) => baseProtocols.includes(p)),
+        )
+        .sort((a, b) => {
+          const brandDiff =
+            (a.brandId === product.brand_id ? 0 : 1) -
+            (b.brandId === product.brand_id ? 0 : 1);
+          return brandDiff !== 0 ? brandDiff : a.price - b.price;
+        });
+      if (candidates.length > 0) {
+        const shared = candidates[0].protocols.find((p) =>
+          baseProtocols.includes(p),
+        );
+        const [card] = await cardsFor([candidates[0].productId]);
+        if (card && shared) {
+          suggestions.push({
+            kind: "access-reader",
+            product: card,
+            protocol: shared,
+          });
+        }
+      }
+    }
+    // Cerradura: la base declara control de cerradura; la cerradura
+    // declara 12 V DC y, si la base declara corriente máxima, la respeta.
+    if (lockControlDocumented(ownRows)) {
+      const maxAmps = lockMaxAmps(ownRows);
+      const candidates = (await getLockCandidates())
+        .filter(
+          (l) =>
+            l.productId !== product.id &&
+            l.volts.includes(12) &&
+            (maxAmps == null || l.amps12 == null || l.amps12 <= maxAmps),
+        )
+        .sort((a, b) => {
+          const brandDiff =
+            (a.brandId === product.brand_id ? 0 : 1) -
+            (b.brandId === product.brand_id ? 0 : 1);
+          return brandDiff !== 0 ? brandDiff : a.price - b.price;
+        });
+      if (candidates.length > 0) {
+        const [card] = await cardsFor([candidates[0].productId]);
+        if (card) suggestions.push({ kind: "access-lock", product: card });
+      }
+    }
+    // Botón de salida: la base declara la entrada en su interfaz.
+    if (exitButtonInputDocumented(ownRows)) {
+      const btnId = await getExitButtonProductId();
+      if (btnId && btnId !== product.id) {
+        const [card] = await cardsFor([btnId]);
+        if (card) suggestions.push({ kind: "access-exit", product: card });
+      }
+    }
+    // Credenciales: frecuencia de lectura idéntica en ambos lados.
+    const ownFreqs = cardFrequencies(ownRows, ownDesc);
+    const isReaderBase =
+      /\blector\b|\breader\b|terminal/i.test(product.name) ||
+      ownRows.some((r) => /card reading|lectura de tarjeta|card reader/i.test(r.label));
+    if (ownFreqs.length > 0 && isReaderBase) {
+      const candidates = (await getCredentialCandidates())
+        .filter(
+          (c) =>
+            c.productId !== product.id &&
+            c.frequencies.some((f) => ownFreqs.includes(f)),
+        )
+        .sort((a, b) => {
+          const brandDiff =
+            (a.brandId === product.brand_id ? 0 : 1) -
+            (b.brandId === product.brand_id ? 0 : 1);
+          return brandDiff !== 0 ? brandDiff : a.price - b.price;
+        });
+      if (candidates.length > 0) {
+        const shared = candidates[0].frequencies.find((f) => ownFreqs.includes(f));
+        const [card] = await cardsFor([candidates[0].productId]);
+        if (card && shared) {
+          suggestions.push({
+            kind: "access-credential",
+            product: card,
+            frequency: shared,
+          });
+        }
+      }
+    }
+  }
+
+  // ---------- Alarmas: del dispositivo a su hub ----------
+  if (/^Alarmas$/i.test(typeName) && !/\bhub\b|panel|kit/i.test(product.name)) {
+    const protocol = alarmProtocol(ownRows, ownDesc);
+    if (protocol) {
+      const colorOf = (n: string) =>
+        /black|negro/i.test(n) ? "black" : /white|blanco/i.test(n) ? "white" : null;
+      const ownColor = colorOf(product.name);
+      const candidates = (await getAlarmHubs())
+        .filter((h) => h.brandId === product.brand_id && h.protocol === protocol)
+        .sort((a, b) => {
+          const colorDiff =
+            (ownColor && colorOf(a.name) === ownColor ? 0 : 1) -
+            (ownColor && colorOf(b.name) === ownColor ? 0 : 1);
+          return colorDiff !== 0 ? colorDiff : a.price - b.price;
+        });
+      if (candidates.length > 0) {
+        const [card] = await cardsFor([candidates[0].productId]);
+        if (card) {
+          suggestions.push({ kind: "alarm-hub", product: card, protocol });
+        }
+      }
+    }
+  }
+
+  // ---------- CAME: receptor → transmisor; tablero CXN → fotocelda CXN ----------
+  if (product.brand_name === "CAME") {
+    if (/receptor|receiver/i.test(product.name)) {
+      const ownFreqs = radioFrequencies(ownRows);
+      if (ownFreqs.length > 0) {
+        const candidates = (await getCameTransmitters()).filter((t) =>
+          t.frequencies.some((f) => ownFreqs.includes(f)),
+        );
+        if (candidates.length > 0) {
+          const shared = candidates[0].frequencies.filter((f) =>
+            ownFreqs.includes(f),
+          );
+          const [card] = await cardsFor([candidates[0].productId]);
+          if (card) {
+            suggestions.push({
+              kind: "came-remote",
+              product: card,
+              frequencies: shared.map((f) => (f === 868 ? "868" : "433.92")).join(" / "),
+            });
+          }
+        }
+      }
+    }
+    if (/panel de control|tablero/i.test(product.name) && declaresCxn(ownRows)) {
+      const photocellIds = await getCameCxnPhotocells();
+      if (photocellIds.length > 0) {
+        const [card] = await cardsFor([photocellIds[0]]);
+        if (card) suggestions.push({ kind: "came-photocell", product: card });
       }
     }
   }

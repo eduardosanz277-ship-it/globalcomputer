@@ -330,3 +330,315 @@ export const OFFICIAL_CAMERA_POE_OVERRIDES: Record<
       "hikvision.com, página oficial del modelo DS-2CD3387G2-LSU: PoE IEEE 802.3af, max. 6.6 W",
   },
 };
+
+// ============================================================================
+// ÁRBOL COMPLETO DE LÓGICA (2026-12-05): extractores por etiquetas con
+// manejo de ruido. Las fichas mezclan etiquetas («Power», «Alimentación»,
+// «Power Supply», «Supply Voltage»…) y valores desplazados; por eso la
+// alimentación se lee SOLO de filas cuya etiqueta es de alimentación,
+// excluyendo salidas («Power Output»), memoria («Power-off Memory»),
+// presupuestos (son salida, no entrada) y radiación (ERP/mW).
+// ============================================================================
+
+const POWER_LABEL_RE = /power|alimenta|supply|consum|voltage|voltaje|input|entrada/i;
+const POWER_EXCLUDE_LABEL_RE =
+  /power-off|power output|power factor|radiated|\berp\b|factor de potencia/i;
+
+function powerTexts(rows: SpecRow[]): string[] {
+  return rows
+    .filter(
+      (r) => POWER_LABEL_RE.test(r.label) && !POWER_EXCLUDE_LABEL_RE.test(r.label),
+    )
+    .map((r) => `${r.label} = ${r.value}`);
+}
+
+export type PowerRequirement = {
+  poeStd: "af" | "at" | "bt" | null;
+  poeGeneric: boolean;
+  dcVolts: number | null;
+  acVolts: number | null;
+  watts: number | null;
+  poeWatts: number | null;
+  amps: number | null;
+  adapterIncluded: boolean;
+  source: string;
+};
+
+/**
+ * Requerimiento de alimentación de UN dispositivo, leído de su ficha.
+ * Devuelve null si la ficha no trae ninguna fila de alimentación usable
+ * (el dato no se inventa: el producto queda fuera de los nodos de energía).
+ */
+export function powerRequirement(
+  rows: SpecRow[],
+  descriptionText: string,
+): PowerRequirement | null {
+  const texts = powerTexts(rows);
+  if (texts.length === 0) return null;
+  const joined = texts.join(" | ");
+  const req: PowerRequirement = {
+    poeStd: null,
+    poeGeneric: false,
+    dcVolts: null,
+    acVolts: null,
+    watts: null,
+    poeWatts: null,
+    amps: null,
+    adapterIncluded: false,
+    source: texts[0].slice(0, 110),
+  };
+  for (const std of ["bt", "at", "af"] as const) {
+    if (new RegExp(`802\\.3\\s*${std}`, "i").test(joined)) {
+      req.poeStd = std;
+      break;
+    }
+  }
+  if (req.poeStd == null && /hi-?poe/i.test(joined)) req.poeStd = "bt";
+  if (/\bPoE\b/.test(joined)) req.poeGeneric = true;
+  const poeIdx = joined.toLowerCase().lastIndexOf("poe");
+  if (poeIdx >= 0) req.poeWatts = wattsIn(joined.slice(poeIdx));
+  const dcMatch =
+    /(\d+(?:[.,]\d+)?)\s*V\s*(?:DC|VDC|⎓)/.exec(joined) ??
+    /(?:DC|VDC)\s*(\d+(?:[.,]\d+)?)\s*V/.exec(joined) ??
+    /(\d+(?:[.,]\d+)?)\s*V\s*,\s*(\d+(?:[.,]\d+)?)\s*A\b/.exec(joined);
+  if (dcMatch) {
+    req.dcVolts = num(dcMatch[1]);
+    if (dcMatch[2]) req.amps = num(dcMatch[2]);
+  }
+  const acMatch = /(\d+(?:[.,]\d+)?)\s*V\s*AC|AC\s*(\d+(?:[.,]\d+)?)\s*V/.exec(joined);
+  if (acMatch) req.acVolts = num(acMatch[1] ?? acMatch[2]);
+  const wattsMatch =
+    /max\.?\s*(\d+(?:[.,]\d+)?)\s*W/i.exec(joined) ??
+    /[≤<]\s*(\d+(?:[.,]\d+)?)\s*W/.exec(joined) ??
+    /(\d+(?:[.,]\d+)?)\s*W\b/.exec(joined);
+  if (wattsMatch) req.watts = num(wattsMatch[1]);
+  if (req.amps == null) {
+    const a = /(\d+(?:[.,]\d+)?)\s*A\b/.exec(joined);
+    if (a) req.amps = num(a[1]);
+  }
+  const full = `${joined} ${descriptionText}`;
+  req.adapterIncluded =
+    /(adaptador|adapter).{0,40}(inclu|includ)|(incluye|includes).{0,25}(adaptador|adapter|fuente de poder|power supply)/i.test(
+      full,
+    );
+  return req;
+}
+
+/** Consumo (W) de un equipo genérico, de sus filas de consumo. */
+export function deviceConsumptionW(rows: SpecRow[]): SpecDatum | null {
+  for (const row of rows) {
+    if (/consumption|consumo/i.test(row.label)) {
+      const w = wattsIn(row.value);
+      if (w != null) return { value: w, source: `${row.label} = ${row.value}` };
+    }
+  }
+  return null;
+}
+
+/**
+ * Salida verificada de un inyector PoE: watts de salida declarados en su
+ * ficha o descripción (fila «PoE Power Output», «PoE Power Budget» o el
+ * estándar 802.3 con su wattaje). Un inyector pasivo de 24 V sin estándar
+ * 802.3 queda FUERA (alimentaría mal un equipo estándar).
+ */
+export function injectorInfo(
+  rows: SpecRow[],
+  descriptionText: string,
+): { outW: number; source: string } | null {
+  const text = `${rows.map((r) => `${r.label} = ${r.value}`).join(" ")} ${descriptionText}`;
+  if (!/802\.3/.test(text) && /24\s*V\s*PoE|PoE[^.]{0,20}24\s*V/i.test(text)) {
+    return null;
+  }
+  let m = /PoE Power Output[^=]*=\s*[^;|]*?(\d+(?:[.,]\d+)?)\s*watts/i.exec(text);
+  if (m) return { outW: num(m[1]), source: m[0] };
+  m = /PoE Power Budget\s*=\s*(\d+(?:[.,]\d+)?)\s*W/i.exec(text);
+  if (m) return { outW: num(m[1]), source: m[0] };
+  m = /802\.3\s*(af|at|bt)[^.;]{0,50}?(\d+(?:[.,]\d+)?)\s*W/i.exec(text);
+  if (m) return { outW: num(m[2]), source: m[0] };
+  if (/802\.3\s*at/i.test(text)) return { outW: 30, source: "802.3at declarado" };
+  if (/802\.3\s*af/i.test(text)) return { outW: 15.4, source: "802.3af declarado" };
+  return null;
+}
+
+export type PsuOutput = {
+  volts: number;
+  kind: "DC" | "AC";
+  amps: number;
+  channels: number | null;
+};
+
+/**
+ * Salidas verificadas de una fuente de poder (voltaje + tipo + amperaje),
+ * desde su ficha y descripción: pares de etiquetas Output Voltage/Current
+ * (HKKD, PowerLine) y patrones V+A en el texto. Sin par V+A cerrable, la
+ * fuente queda fuera del pool (no se presume su amperaje).
+ */
+export function psuOutputs(rows: SpecRow[], descriptionText: string): PsuOutput[] {
+  const text = `${rows.map((r) => `${r.label} = ${r.value}`).join(" ")} ${descriptionText}`;
+  const outs: { volts: number; kind: "DC" | "AC"; amps: number }[] = [];
+  let volt: number | null = null;
+  let kind: "DC" | "AC" | null = null;
+  let ampsLbl: number | null = null;
+  for (const r of rows) {
+    if (/output voltage/i.test(r.label)) {
+      const mv = /AC\s*(\d+(?:[.,]\d+)?)\s*V/.exec(r.value);
+      if (mv) {
+        volt = num(mv[1]);
+        kind = "AC";
+      } else {
+        const md = /(\d+(?:[.,]\d+)?)\s*V\s*(DC)?/.exec(r.value);
+        if (md && kind == null) {
+          volt = num(md[1]);
+          kind = "DC";
+        }
+      }
+    }
+    if (/output current/i.test(r.label)) {
+      const ma = /(\d+(?:[.,]\d+)?)\s*A\b/.exec(r.value);
+      if (ma) ampsLbl = num(ma[1]);
+    }
+  }
+  if (volt != null && ampsLbl != null) {
+    outs.push({ volts: volt, kind: kind ?? "DC", amps: ampsLbl });
+  }
+  for (const m of text.matchAll(/(\d+(?:[.,]\d+)?)\s*V\s*DC[^.;|]{0,30}?(\d+(?:[.,]\d+)?)\s*A\b/gi)) {
+    outs.push({ volts: num(m[1]), kind: "DC", amps: num(m[2]) });
+  }
+  for (const m of text.matchAll(/DC\s*(\d+(?:[.,]\d+)?)\s*V[,]?\s*(\d+(?:[.,]\d+)?)\s*A\b/gi)) {
+    outs.push({ volts: num(m[1]), kind: "DC", amps: num(m[2]) });
+  }
+  for (const m of text.matchAll(/(\d+)\s*V[^.;|]{0,25}?(\d{3,5})\s*mA/g)) {
+    outs.push({ volts: num(m[1]), kind: "DC", amps: num(m[2]) / 1000 });
+  }
+  for (const m of text.matchAll(/(\d+)\s*DC\s*(\d+(?:[.,]\d+)?)\s*Amp/gi)) {
+    outs.push({ volts: num(m[1]), kind: "DC", amps: num(m[2]) });
+  }
+  if (!outs.some((o) => o.volts === 12 && o.kind === "DC")) {
+    if (/12\s*V\s*DC|DC\s*12\s*V|12VDC/i.test(text)) {
+      for (const r of rows) {
+        if (/output|current|corriente|salida/i.test(r.label)) {
+          const m2 = /(\d+(?:[.,]\d+)?)\s*A(?:mp)?\b/.exec(r.value);
+          if (m2) {
+            outs.push({ volts: 12, kind: "DC", amps: num(m2[1]) });
+            break;
+          }
+        }
+      }
+    }
+  }
+  const chMatch =
+    /(\d+)\s*(?:channels|canales)/i.exec(text) ?? /(\d+)-[Cc]hannel/.exec(text);
+  const channels = chMatch ? Number.parseInt(chMatch[1], 10) : null;
+  const best = new Map<string, PsuOutput>();
+  for (const o of outs) {
+    const key = `${o.volts}|${o.kind}`;
+    const prev = best.get(key);
+    if (!prev || o.amps > prev.amps) best.set(key, { ...o, channels });
+  }
+  return [...best.values()];
+}
+
+/** Protocolos de lector que una ficha declara (Wiegand / RS-485 / OSDP). */
+export function readerProtocols(rows: SpecRow[]): string[] {
+  const text = rows.map((r) => `${r.label} = ${r.value}`).join(" ");
+  const out: string[] = [];
+  if (/wiegand/i.test(text)) out.push("Wiegand");
+  if (/rs-?485/i.test(text)) out.push("RS-485");
+  if (/osdp/i.test(text)) out.push("OSDP");
+  return out;
+}
+
+/** Frecuencias de credencial declaradas (ficha o descripción). */
+export function cardFrequencies(rows: SpecRow[], descriptionText: string): string[] {
+  const text = `${rows.map((r) => `${r.label} = ${r.value}`).join(" ")} ${descriptionText}`;
+  const out: string[] = [];
+  if (/125\s*kHz/i.test(text)) out.push("125 kHz");
+  if (/13[.,]56\s*MHz/i.test(text)) out.push("13.56 MHz");
+  if (/\bUHF\b/.test(text)) out.push("UHF");
+  return out;
+}
+
+/** Voltajes de operación de una cerradura y su consumo a 12 V, de su ficha/descripción. */
+export function lockPower(
+  rows: SpecRow[],
+  descriptionText: string,
+): { volts: number[]; amps12: number | null } {
+  const text = `${rows.map((r) => `${r.label} = ${r.value}`).join(" ")} ${descriptionText}`;
+  const volts: number[] = [];
+  if (/12\s*V\s*DC|12VDC|DC\s*12\s*V/i.test(text)) volts.push(12);
+  if (/24\s*V\s*DC|24VDC/i.test(text)) volts.push(24);
+  let amps12: number | null = null;
+  const mMa = /12\s*V\s*\/\s*(\d+)\s*mA/i.exec(text);
+  if (mMa) amps12 = num(mMa[1]) / 1000;
+  if (amps12 == null) {
+    const mA = /12\s*V[^.;]{0,25}?(\d+(?:[.,]\d+)?)\s*A\b/i.exec(text);
+    if (mA) amps12 = num(mA[1]);
+  }
+  return { volts, amps12 };
+}
+
+/** Protocolo inalámbrico CON NOMBRE de una línea de alarma (la frecuencia sola no cruza). */
+export function alarmProtocol(
+  rows: SpecRow[],
+  descriptionText: string,
+): "Jeweller" | "Tri-X" | null {
+  const text = `${rows.map((r) => `${r.label} = ${r.value}`).join(" ")} ${descriptionText}`;
+  if (/jeweller/i.test(text)) return "Jeweller";
+  if (/tri-x/i.test(text)) return "Tri-X";
+  return null;
+}
+
+/** Frecuencias de radio CAME declaradas en la fila «Radio signal frequency». */
+export function radioFrequencies(rows: SpecRow[]): number[] {
+  const out = new Set<number>();
+  for (const r of rows) {
+    if (!/radio signal frequency/i.test(r.label)) continue;
+    for (const m of r.value.replace(",", ".").matchAll(/(\d+(?:\.\d+)?)/g)) {
+      const v = Number.parseFloat(m[1]);
+      if (v >= 400 && v <= 450) out.add(433.92);
+      if (v >= 860 && v <= 875) out.add(868);
+    }
+  }
+  return [...out];
+}
+
+function anyRow(rows: SpecRow[], re: RegExp): boolean {
+  return rows.some((r) => re.test(`${r.label} ${r.value}`));
+}
+
+/** La ficha declara que la batería de respaldo se compra aparte (no «Support» a secas ni interna). */
+export function backupBatteryRequired(rows: SpecRow[]): boolean {
+  return rows.some(
+    (r) =>
+      /backup battery|bater[ií]a de respaldo/i.test(r.label) &&
+      /required|capacity/i.test(r.value),
+  );
+}
+
+/** La base de acceso declara control de cerradura (conteo, interfaz o relé de cerradura). */
+export function lockControlDocumented(rows: SpecRow[]): boolean {
+  return anyRow(
+    rows,
+    /lock control|door lock|lock relay|lock output|door relay|salida.{0,10}cerradura|1\s*CH lock/i,
+  );
+}
+
+/** La base declara entrada de botón de salida en su interfaz. */
+export function exitButtonInputDocumented(rows: SpecRow[]): boolean {
+  return anyRow(rows, /exit button|bot[oó]n de salida/i);
+}
+
+/** La base declara interfaz para lectores externos (no un lector integrado). */
+export function readerInterfaceDocumented(rows: SpecRow[]): boolean {
+  return anyRow(rows, /accessible card reader|wiegand interface|wiegand input/i);
+}
+
+/** La estación de puerta documenta salida de relé para cerradura. */
+export function relayOutputDocumented(rows: SpecRow[]): boolean {
+  return anyRow(rows, /relays?\s*out|relé|relay|lock output|salida.{0,15}cerradura/i);
+}
+
+/** La ficha declara el bus CXN de CAME. */
+export function declaresCxn(rows: SpecRow[]): boolean {
+  return anyRow(rows, /CXN/);
+}

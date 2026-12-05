@@ -647,6 +647,32 @@ export const es = {
         "El grabador {recorder} consume {watts} W según su ficha oficial. Este UPS de {upsWatts} W lo mantiene grabando durante un corte de luz, para que no pierdas video.",
       suggestMount:
         "Montaje recomendado: el fabricante documenta este accesorio como compatible con este modelo.",
+      suggestPoeInjector:
+        "Este equipo se alimenta por PoE y no incluye inyector. Según su ficha oficial necesita hasta {need} W por PoE: este inyector entrega {injectorW} W y lo alimenta por el mismo cable de red.",
+      suggestDcPsu:
+        "Este equipo funciona a {volts} V {kind} y consume {amps} A según su ficha oficial, y no incluye fuente. Esta entrega {volts} V {kind} y {psuAmps} A: lo alimenta con margen.",
+      suggestUpsDevice:
+        "Este equipo consume {watts} W según su ficha oficial. Este UPS de {upsWatts} W lo mantiene funcionando durante un corte de luz.",
+      suggestBackupBattery:
+        "La ficha de este equipo indica que la batería de respaldo se compra por separado. Esta batería de {volts} V y {ah} Ah es la que corresponde a su sistema.",
+      suggestIntercomMonitor:
+        "Pantalla interior documentada por el fabricante para esta estación de puerta: es donde se contesta la llamada y se abre la puerta.",
+      suggestIntercomLock:
+        "Cerradura documentada por el fabricante para esta estación de puerta, que según su ficha trae la salida de relé para accionarla.",
+      suggestAccessReader:
+        "Lector compatible por protocolo: la ficha de este controlador declara {protocol} y la de este lector también.",
+      suggestAccessLock:
+        "Este equipo trae control de cerradura según su ficha oficial, y esta cerradura trabaja a 12 V DC según la suya.",
+      suggestAccessExit:
+        "La ficha de este equipo declara entrada para botón de salida: este es el botón que lo acciona desde adentro.",
+      suggestAccessCredential:
+        "Credenciales para este equipo: su ficha declara lectura a {frequency} y estas tarjetas trabajan a {frequency}.",
+      suggestAlarmHub:
+        "Este dispositivo se comunica por el protocolo {protocol} de su línea y necesita su hub para funcionar: este es el hub de la misma marca y el mismo protocolo.",
+      suggestCameRemote:
+        "Este receptor trabaja en {frequencies} MHz según su ficha, y este mando transmite en la misma frecuencia declarada en la suya.",
+      suggestCamePhotocell:
+        "Este tablero declara el bus CXN de CAME y esta fotocelda se alimenta por CXN BUS según su ficha: es la pareja de seguridad del portón.",
       suggestAccess: {
         reader:
           "Lector documentado por el fabricante para operar con este control de acceso.",

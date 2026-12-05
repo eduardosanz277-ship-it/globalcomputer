@@ -134,6 +134,106 @@ export function PurchaseSuggestions({
         product: s.product,
         reason: t("storefront.productDetail.suggestMount"),
       });
+    } else if (s.kind === "poe-injector") {
+      rendered.push({
+        key: `injector-${s.product.id}`,
+        product: s.product,
+        reason: fill(t("storefront.productDetail.suggestPoeInjector"), {
+          need: fmt(s.needW),
+          injectorW: fmt(s.injectorW),
+        }),
+      });
+    } else if (s.kind === "dc-psu") {
+      rendered.push({
+        key: `dcpsu-${s.product.id}`,
+        product: s.product,
+        reason: fill(t("storefront.productDetail.suggestDcPsu"), {
+          volts: fmt(s.volts),
+          kind: s.currentKind,
+          amps: fmt(s.amps),
+          psuAmps: fmt(s.psuAmps),
+        }),
+      });
+    } else if (s.kind === "ups-device") {
+      rendered.push({
+        key: `upsdev-${s.product.id}`,
+        product: s.product,
+        reason: fill(t("storefront.productDetail.suggestUpsDevice"), {
+          watts: fmt(s.consumptionW),
+          upsWatts: fmt(s.upsWatts),
+        }),
+      });
+    } else if (s.kind === "backup-battery") {
+      rendered.push({
+        key: `bat-${s.product.id}`,
+        product: s.product,
+        reason: fill(t("storefront.productDetail.suggestBackupBattery"), {
+          volts: fmt(s.volts),
+          ah: fmt(s.ah),
+        }),
+      });
+    } else if (s.kind === "intercom-monitor") {
+      rendered.push({
+        key: `imonitor-${s.product.id}`,
+        product: s.product,
+        reason: t("storefront.productDetail.suggestIntercomMonitor"),
+      });
+    } else if (s.kind === "intercom-lock") {
+      rendered.push({
+        key: `ilock-${s.product.id}`,
+        product: s.product,
+        reason: t("storefront.productDetail.suggestIntercomLock"),
+      });
+    } else if (s.kind === "access-reader") {
+      rendered.push({
+        key: `reader-${s.product.id}`,
+        product: s.product,
+        reason: fill(t("storefront.productDetail.suggestAccessReader"), {
+          protocol: s.protocol,
+        }),
+      });
+    } else if (s.kind === "access-lock") {
+      rendered.push({
+        key: `alock-${s.product.id}`,
+        product: s.product,
+        reason: t("storefront.productDetail.suggestAccessLock"),
+      });
+    } else if (s.kind === "access-exit") {
+      rendered.push({
+        key: `exit-${s.product.id}`,
+        product: s.product,
+        reason: t("storefront.productDetail.suggestAccessExit"),
+      });
+    } else if (s.kind === "access-credential") {
+      rendered.push({
+        key: `cred-${s.product.id}`,
+        product: s.product,
+        reason: fill(t("storefront.productDetail.suggestAccessCredential"), {
+          frequency: s.frequency,
+        }),
+      });
+    } else if (s.kind === "alarm-hub") {
+      rendered.push({
+        key: `hub-${s.product.id}`,
+        product: s.product,
+        reason: fill(t("storefront.productDetail.suggestAlarmHub"), {
+          protocol: s.protocol,
+        }),
+      });
+    } else if (s.kind === "came-remote") {
+      rendered.push({
+        key: `remote-${s.product.id}`,
+        product: s.product,
+        reason: fill(t("storefront.productDetail.suggestCameRemote"), {
+          frequencies: s.frequencies,
+        }),
+      });
+    } else if (s.kind === "came-photocell") {
+      rendered.push({
+        key: `photocell-${s.product.id}`,
+        product: s.product,
+        reason: t("storefront.productDetail.suggestCamePhotocell"),
+      });
     } else if (s.kind === "access-part") {
       rendered.push({
         key: `access-${s.product.id}`,

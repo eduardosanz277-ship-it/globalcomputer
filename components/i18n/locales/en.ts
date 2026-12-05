@@ -641,6 +641,32 @@ export const en = {
         "The {recorder} recorder draws {watts} W per its official datasheet. This {upsWatts} W UPS keeps it recording through a power outage, so you do not lose video.",
       suggestMount:
         "Recommended mount: the manufacturer documents this accessory as compatible with this model.",
+      suggestPoeInjector:
+        "This device is powered over PoE and does not include an injector. Per its official datasheet it needs up to {need} W over PoE: this injector delivers {injectorW} W and powers it through the same network cable.",
+      suggestDcPsu:
+        "This device runs on {volts} V {kind} and draws {amps} A per its official datasheet, and it does not include a power supply. This one delivers {volts} V {kind} and {psuAmps} A: it powers it with headroom.",
+      suggestUpsDevice:
+        "This device draws {watts} W per its official datasheet. This {upsWatts} W UPS keeps it running through a power outage.",
+      suggestBackupBattery:
+        "This device's datasheet states that the backup battery is sold separately. This {volts} V, {ah} Ah battery is the one its system takes.",
+      suggestIntercomMonitor:
+        "Indoor monitor documented by the manufacturer for this door station: it is where the call is answered and the door is released.",
+      suggestIntercomLock:
+        "Lock documented by the manufacturer for this door station, whose datasheet includes the relay output that drives it.",
+      suggestAccessReader:
+        "Protocol-matched reader: this controller's datasheet declares {protocol} and this reader's datasheet declares it too.",
+      suggestAccessLock:
+        "This device includes lock control per its official datasheet, and this lock runs on 12 V DC per its own.",
+      suggestAccessExit:
+        "This device's datasheet declares an exit button input: this is the button that triggers it from inside.",
+      suggestAccessCredential:
+        "Credentials for this device: its datasheet declares {frequency} reading and these cards operate at {frequency}.",
+      suggestAlarmHub:
+        "This device talks over its line's {protocol} protocol and needs its hub to work: this is the hub of the same brand and the same protocol.",
+      suggestCameRemote:
+        "This receiver works at {frequencies} MHz per its datasheet, and this remote transmits on the same frequency declared in its own.",
+      suggestCamePhotocell:
+        "This control board declares CAME's CXN bus and this photocell is powered over CXN BUS per its datasheet: it is the gate's safety pair.",
       suggestAccess: {
         reader:
           "Reader documented by the manufacturer to operate with this access control.",
