@@ -6,7 +6,7 @@
 import type { Locale } from "@/components/i18n/translations";
 import type { StorefrontProduct } from "@/modules/catalog/storefront-product.shared";
 
-export const STOREFRONT_CATALOG_PAGE_SIZE_OPTIONS = [5, 10, 20, 50] as const;
+export const STOREFRONT_CATALOG_PAGE_SIZE_OPTIONS = [5, 10, 20, 50, 100] as const;
 export const STOREFRONT_CATALOG_DEFAULT_PAGE_SIZE = 20;
 
 export type StorefrontCatalogStockFilter = "in_stock" | "low" | "out";
