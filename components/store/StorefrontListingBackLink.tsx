@@ -5,7 +5,7 @@ import { recordBackStepArrival } from "@/lib/history-trail";
 import {
   canGoBackInternally,
   scrollStorefrontToPageTop,
-  storefrontHistoryBackHref,
+  resolveHistoryBackTarget,
 } from "@/lib/storefront-product-nav";
 import { cn } from "@/utils/cn";
 import { ArrowLeft } from "lucide-react";
@@ -54,9 +54,9 @@ export function StorefrontListingBackLink({ fallbackHref, className }: Props) {
     event.preventDefault();
 
     if (canGoBackInternally()) {
-      const backHref = storefrontHistoryBackHref();
       const currentHref = `${window.location.pathname}${window.location.search}`;
-      if (backHref && backHref !== currentHref) {
+      const backHref = resolveHistoryBackTarget(currentHref);
+      if (backHref) {
         /**
          * La llegada a ese destino queda registrada por el propio botón
          * (no solo por el `popstate`): la restauración del menú

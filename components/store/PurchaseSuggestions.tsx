@@ -25,6 +25,21 @@ function fmt(n: number): string {
 }
 
 /**
+ * Sustituye TODAS las apariciones de cada marcador {clave} de la
+ * plantilla. String.replace con patrón de texto solo reemplaza la
+ * primera aparición y dejaba marcadores literales a la vista del
+ * cliente (el segundo {deficit} de la sugerencia PoE y el segundo
+ * {cameras} de la fuente análoga); con split/join se reemplazan todas.
+ */
+function fill(template: string, values: Record<string, string>): string {
+  let out = template;
+  for (const [key, value] of Object.entries(values)) {
+    out = out.split(`{${key}}`).join(value);
+  }
+  return out;
+}
+
+/**
  * Bloque «Compra completa recomendada»: sugerencias calculadas por el
  * motor de cruce de fichas (ver modules/catalog/storefront-suggestions.
  * service.ts). Cada tarjeta explica el porqué con los números del cruce
@@ -53,16 +68,17 @@ export function PurchaseSuggestions({
       rendered.push({
         key: `poe-${option.product.id}`,
         product: option.product,
-        reason: t("storefront.productDetail.suggestPoeSwitch")
-          .replace("{recorder}", tier.recorderModel)
-          .replace("{ports}", String(tier.recorderPorts))
-          .replace("{cameras}", String(selectedCameras))
-          .replace("{deficit}", String(option.deficit))
-          .replace("{switchPorts}", String(option.switchPorts))
-          .replace("{budget}", fmt(option.switchBudgetW))
-          .replace("{need}", fmt(option.needW))
-          .replace("{watts}", fmt(s.cameraWatts))
-          .replace("{camera}", s.cameraModel),
+        reason: fill(t("storefront.productDetail.suggestPoeSwitch"), {
+          recorder: tier.recorderModel,
+          ports: String(tier.recorderPorts),
+          cameras: String(selectedCameras),
+          deficit: String(option.deficit),
+          switchPorts: String(option.switchPorts),
+          budget: fmt(option.switchBudgetW),
+          need: fmt(option.needW),
+          watts: fmt(s.cameraWatts),
+          camera: s.cameraModel,
+        }),
       });
     } else if (s.kind === "analog-psu") {
       if (selectedCameras == null) continue;
@@ -71,22 +87,24 @@ export function PurchaseSuggestions({
       rendered.push({
         key: `psu-${s.product.id}`,
         product: s.product,
-        reason: t("storefront.productDetail.suggestAnalogPsu")
-          .replace("{cameras}", String(selectedCameras))
-          .replace("{camera}", s.cameraModel)
-          .replace("{watts}", fmt(s.cameraWatts))
-          .replace("{amps}", totalAmps.toFixed(2))
-          .replace("{channels}", String(s.psuChannels))
-          .replace("{psuAmps}", fmt(s.psuAmps)),
+        reason: fill(t("storefront.productDetail.suggestAnalogPsu"), {
+          cameras: String(selectedCameras),
+          camera: s.cameraModel,
+          watts: fmt(s.cameraWatts),
+          amps: totalAmps.toFixed(2),
+          channels: String(s.psuChannels),
+          psuAmps: fmt(s.psuAmps),
+        }),
       });
     } else if (s.kind === "recorder-disk") {
       rendered.push({
         key: `disk-${s.product.id}`,
         product: s.product,
-        reason: t("storefront.productDetail.suggestRecorderDisk")
-          .replace("{bays}", String(s.bays))
-          .replace("{max}", fmt(s.maxPerBayTB))
-          .replace("{cap}", fmt(s.diskCapacityTB)),
+        reason: fill(t("storefront.productDetail.suggestRecorderDisk"), {
+          bays: String(s.bays),
+          max: fmt(s.maxPerBayTB),
+          cap: fmt(s.diskCapacityTB),
+        }),
       });
     } else if (s.kind === "analog-balun") {
       rendered.push({
@@ -104,10 +122,11 @@ export function PurchaseSuggestions({
       rendered.push({
         key: `ups-${s.product.id}`,
         product: s.product,
-        reason: t("storefront.productDetail.suggestUps")
-          .replace("{recorder}", s.recorderModel)
-          .replace("{watts}", fmt(s.consumptionW))
-          .replace("{upsWatts}", fmt(s.upsWatts)),
+        reason: fill(t("storefront.productDetail.suggestUps"), {
+          recorder: s.recorderModel,
+          watts: fmt(s.consumptionW),
+          upsWatts: fmt(s.upsWatts),
+        }),
       });
     } else if (s.kind === "mount") {
       rendered.push({

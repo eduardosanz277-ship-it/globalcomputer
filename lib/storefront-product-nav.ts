@@ -3,6 +3,7 @@
  */
 
 import {
+  historyBackTarget,
   historyTrailBackHref,
   historyTrailCanGoBack,
 } from "@/lib/history-trail";
@@ -207,6 +208,17 @@ export function canGoBackInternally(): boolean {
 /** URL de la entrada anterior del historial interno, si existe. */
 export function storefrontHistoryBackHref(): string | null {
   return historyTrailBackHref();
+}
+
+/**
+ * Destino de un paso atrás real desde `currentHref`: como
+ * `storefrontHistoryBackHref`, pero reparando el rastro si su entrada
+ * anterior es la propia URL actual (duplicado que convertía el toque en
+ * un `push` de respaldo y luego en un salto a inicio). Ver
+ * `historyBackTarget` en `lib/history-trail`.
+ */
+export function resolveHistoryBackTarget(currentHref: string): string | null {
+  return historyBackTarget(currentHref);
 }
 
 /**

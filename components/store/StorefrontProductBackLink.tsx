@@ -11,7 +11,7 @@ import {
   recordStorefrontProductVisit,
   resetStorefrontProductNavStack,
   scrollStorefrontToPageTop,
-  storefrontHistoryBackHref,
+  resolveHistoryBackTarget,
   STOREFRONT_CATALOG_PATH,
 } from "@/lib/storefront-product-nav";
 import { cn } from "@/utils/cn";
@@ -84,11 +84,11 @@ export function StorefrontProductBackLink({
      * misma ficha (p. ej. tras una recarga con el rastro desfasado).
      */
     if (canGoBackInternally()) {
-      const backHref = storefrontHistoryBackHref();
       const currentHref = `${window.location.pathname}${window.location.search}`;
-      if (backHref !== currentHref) {
+      const backHref = resolveHistoryBackTarget(currentHref);
+      if (backHref) {
         noteStorefrontProductHistoryBack();
-        if (backHref) recordBackStepArrival(backHref);
+        recordBackStepArrival(backHref);
         router.back();
         return;
       }

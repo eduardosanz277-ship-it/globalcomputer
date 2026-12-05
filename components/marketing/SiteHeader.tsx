@@ -797,16 +797,32 @@ export function SiteHeader({ user }: Props) {
         backArrival.at > snapshot.savedAt) ||
       peekLastPopHref() === href;
     if (!arrivedByBackStep) return;
-    const stack: MobileNavPanel[] = snapshot.mobilePanelKinds.includes(
-      "categories",
-    )
-      ? [{ kind: "root" }, { kind: "categories" }]
-      : [{ kind: "root" }];
-    setMobileNavStack(stack);
+    /**
+     * La pila de paneles se reconstruye desde la foto tal como quedó,
+     * sea el panel de Categorías o el de Marcas («Ver por marcas»):
+     * antes solo se restauraba el panel de Categorías y una foto del
+     * panel de Marcas (que ni siquiera se guardaba al salir hacia una
+     * marca) aterrizaba en el panel raíz con el menú cerrado, así que
+     * el paso atrás marca → inicio no devolvía la vista de marcas que
+     * Jose tenía abierta (2026-12-05).
+     */
+    const panelByKind: Record<string, MobileNavPanel> = {
+      root: { kind: "root" },
+      brands: { kind: "brands" },
+      categories: { kind: "categories" },
+      services: { kind: "services" },
+      contact: { kind: "contact" },
+    };
+    const stack = snapshot.mobilePanelKinds
+      .map((kind) => panelByKind[kind])
+      .filter((panel): panel is MobileNavPanel => Boolean(panel));
+    setMobileNavStack(stack.length > 0 ? stack : [{ kind: "root" }]);
     setMobileCategoriesOpenFamilyIds(snapshot.mobileFamilyIds);
     setMobileNavOpen(true);
     setHoveredCategoryId(snapshot.familyId);
-    setCategoriesForcedOpen(true);
+    if (snapshot.mobilePanelKinds.includes("categories")) {
+      setCategoriesForcedOpen(true);
+    }
   }, [pathname]);
 
   useEffect(() => {
@@ -2173,15 +2189,33 @@ export function SiteHeader({ user }: Props) {
                                       collapseLabel={t(
                                         "header.collapseSubitems",
                                       ).replace("{name}", brandLabel)}
-                                      onNavigate={() =>
-                                        setMobileNavOpen(false)
-                                      }
+                                      onNavigate={() => {
+                                        saveCategoriesMenuSnapshot({
+                                          returnTo: currentHistoryHref(),
+                                          mobilePanelKinds: [
+                                            "root",
+                                            "brands",
+                                          ],
+                                          mobileFamilyIds: [],
+                                          familyId: null,
+                                        });
+                                        setMobileNavOpen(false);
+                                      }}
                                     >
                                       <Link
                                         href={catalogBrandUrl(brand)}
-                                        onClick={() =>
-                                          setMobileNavOpen(false)
-                                        }
+                                        onClick={() => {
+                                        saveCategoriesMenuSnapshot({
+                                          returnTo: currentHistoryHref(),
+                                          mobilePanelKinds: [
+                                            "root",
+                                            "brands",
+                                          ],
+                                          mobileFamilyIds: [],
+                                          familyId: null,
+                                        });
+                                        setMobileNavOpen(false);
+                                      }}
                                         className={mobileNavLeafCardClass}
                                       >
                                         <span className="min-w-0">
@@ -2202,9 +2236,18 @@ export function SiteHeader({ user }: Props) {
                                             brand,
                                             type,
                                           )}
-                                          onClick={() =>
-                                            setMobileNavOpen(false)
-                                          }
+                                          onClick={() => {
+                                        saveCategoriesMenuSnapshot({
+                                          returnTo: currentHistoryHref(),
+                                          mobilePanelKinds: [
+                                            "root",
+                                            "brands",
+                                          ],
+                                          mobileFamilyIds: [],
+                                          familyId: null,
+                                        });
+                                        setMobileNavOpen(false);
+                                      }}
                                           className={mobileNavLeafCardClass}
                                         >
                                           <span className="min-w-0">
@@ -2221,7 +2264,18 @@ export function SiteHeader({ user }: Props) {
                                     <Link
                                       key={brand.id}
                                       href={catalogBrandUrl(brand)}
-                                      onClick={() => setMobileNavOpen(false)}
+                                      onClick={() => {
+                                        saveCategoriesMenuSnapshot({
+                                          returnTo: currentHistoryHref(),
+                                          mobilePanelKinds: [
+                                            "root",
+                                            "brands",
+                                          ],
+                                          mobileFamilyIds: [],
+                                          familyId: null,
+                                        });
+                                        setMobileNavOpen(false);
+                                      }}
                                       className={cn(
                                         "flex min-w-0 max-w-full items-center justify-between gap-2 rounded-xl border border-border bg-white px-4 py-3 shadow-sm transition hover:border-primary/40",
                                         mobileNavCatalogHeadingClass,

@@ -212,6 +212,47 @@ export function historyTrailBackHref(): string | null {
   return trail.stack[trail.index - 1] ?? null;
 }
 
+/**
+ * Objetivo de un paso atrás REAL desde `currentHref`, reparando el rastro
+ * si quedó desincronizado del historial de la pestaña.
+ *
+ * Defecto reportado por Jose (2026-12-05) en el recorrido inicio → menú
+ * «Ver por marcas» → marca Ajax → producto: el botón «Volver» no
+ * respondía al primer toque (dos o tres toques) y al moverse aterrizaba
+ * en inicio. La causa: si la entrada anterior del rastro es la MISMA URL
+ * actual (un duplicado que la sincronización puede dejar cuando una
+ * navegación se registra de más o una travesía sin cambio de ruta
+ * desfasó el espejo), los botones «Volver» interpretaban «no hay paso
+ * distinto» y caían a su rama de respaldo, que hace `push` del destino
+ * en vez de un paso atrás: el push apila otra entrada, el siguiente
+ * toque vuelve a la misma página (toque «muerto») y, al agotarse el
+ * índice del rastro, el respaldo del listado de marca («/») convierte
+ * el fallo en un salto a inicio.
+ *
+ * Esta función colapsa en el propio rastro las entradas anteriores
+ * idénticas a la URL actual (retroceder a la misma URL no es un paso
+ * real) y devuelve el destino distinto al que debe apuntar un único
+ * `history.back()`; `null` si no queda ningún paso interno distinto.
+ * Cada toque de «Volver» ejecuta así exactamente un paso real.
+ */
+export function historyBackTarget(currentHref: string): string | null {
+  const trail = readHistoryTrail();
+  const { stack } = trail;
+  let index = trail.index;
+  if (index <= 0 || index >= stack.length) return null;
+  let repaired = false;
+  while (index > 0 && stack[index - 1] === currentHref) {
+    index -= 1;
+    repaired = true;
+  }
+  if (repaired) {
+    writeHistoryTrail({ ...trail, stack, index });
+  }
+  if (index <= 0) return null;
+  const target = stack[index - 1];
+  return target && target !== currentHref ? target : null;
+}
+
 /* ------------------------------------------------------------------ */
 /* Detección de navegaciones «pop» (atrás/adelante del navegador).     */
 /* El listener guarda el DESTINO EXACTO de la travesía (ruta + query   */

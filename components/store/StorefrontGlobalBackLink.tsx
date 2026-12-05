@@ -5,7 +5,7 @@ import { recordBackStepArrival } from "@/lib/history-trail";
 import {
   canGoBackInternally,
   scrollStorefrontToPageTop,
-  storefrontHistoryBackHref,
+  resolveHistoryBackTarget,
   storefrontLogicalParentHref,
 } from "@/lib/storefront-product-nav";
 import { cn } from "@/utils/cn";
@@ -86,9 +86,9 @@ export function StorefrontGlobalBackLink() {
     event.preventDefault();
 
     if (canGoBackInternally()) {
-      const backHref = storefrontHistoryBackHref();
       const currentHref = `${window.location.pathname}${window.location.search}`;
-      if (backHref && backHref !== currentHref) {
+      const backHref = resolveHistoryBackTarget(currentHref);
+      if (backHref) {
         recordBackStepArrival(backHref);
         router.back();
         return;

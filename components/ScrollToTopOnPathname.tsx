@@ -107,11 +107,30 @@ function ScrollToTopOnPathnameInner() {
 
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
 
-    if (wasPopNavigation && listingDestination) {
+    if (shouldSmoothHomeSection && sectionId) {
+      let cancelled = false;
+      const raf = window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          if (!cancelled) smoothScrollToHomeSection(sectionId);
+        });
+      });
+      return () => {
+        cancelled = true;
+        window.cancelAnimationFrame(raf);
+      };
+    }
+
+    if (pathnameChanged || (wasPopNavigation && listingDestination)) {
       /**
-       * Next puede reaplicar la posición restaurada DESPUÉS de este
-       * efecto de layout; se reafirma el inicio en el siguiente frame
-       * para que el listado abra arriba sí o sí.
+       * Reafirmación del inicio en el siguiente par de frames para TODO
+       * cambio de ruta que fuerza el inicio, no solo el «pop» a listado:
+       * Next o el navegador pueden reaplicar la posición de scroll de la
+       * página anterior DESPUÉS de este efecto de layout (con contenido
+       * en streaming la reaplicación llega tras el primer pintado), y con
+       * un solo `scrollTo` la ficha de producto abría heredando el scroll
+       * del listado, a menudo por el pie de página (reporte de Jose,
+       * 2026-12-05). Las travesías «pop» a destinos que no son listado ya
+       * salieron arriba: su restauración no se toca.
        */
       let cancelled = false;
       const raf = window.requestAnimationFrame(() => {
@@ -127,19 +146,7 @@ function ScrollToTopOnPathnameInner() {
       };
     }
 
-    if (!shouldSmoothHomeSection || !sectionId) return;
-
-    let cancelled = false;
-    const raf = window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => {
-        if (!cancelled) smoothScrollToHomeSection(sectionId);
-      });
-    });
-
-    return () => {
-      cancelled = true;
-      window.cancelAnimationFrame(raf);
-    };
+    return undefined;
   }, [pathname, searchParams]);
 
   return null;
