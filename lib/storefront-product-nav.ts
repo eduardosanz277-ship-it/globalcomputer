@@ -15,6 +15,38 @@ const PRODUCT_NAV_STACK_KEY = "gc:storefront-product-nav";
 /** Listado general de catálogo (fallback de “Volver” sin historial interno). */
 export const STOREFRONT_CATALOG_PATH = "/products";
 
+/**
+ * Padre lógico de una ruta del storefront: el respaldo del botón «Volver»
+ * cuando NO hay historial interno (aterrizaje directo o enlace compartido).
+ * Regla de Jose (2026-12-05): sin historial, el regreso es al padre lógico
+ * (la sección o el índice al que la vista pertenece), nunca a la página
+ * principal a secas salvo que la vista ya sea de primer nivel y home sea
+ * de verdad su padre.
+ */
+export function storefrontLogicalParentHref(
+  pathname: string | null | undefined,
+): string {
+  const path = normalizeStorefrontFromPath(pathname ?? null);
+  if (!path || path === "/") return "/";
+  /** El carrito se recorre desde el catálogo; el checkout, desde el carrito. */
+  if (path === "/cart") return STOREFRONT_CATALOG_PATH;
+  if (path.startsWith("/cart/")) return "/cart";
+  if (path === "/checkout") return "/cart";
+  /** Un servicio cuelga del índice de servicios. */
+  if (path.startsWith("/services/")) return "/services";
+  /** Una hoja del árbol de categorías cuelga de su familia; la familia, del índice. */
+  if (path.startsWith("/catalog/")) {
+    const parent = path.slice(0, path.lastIndexOf("/"));
+    return parent === "/catalog" ? "/categories" : parent;
+  }
+  if (path === "/categories") return "/";
+  /** La cuenta cuelga de su raíz. */
+  if (path.startsWith("/profile/")) return "/profile";
+  /** Regla general: la vista padre es la ruta sin su último segmento. */
+  const parent = path.slice(0, path.lastIndexOf("/"));
+  return parent || "/";
+}
+
 export function normalizeStorefrontFromPath(
   raw: string | null | undefined,
 ): string | null {

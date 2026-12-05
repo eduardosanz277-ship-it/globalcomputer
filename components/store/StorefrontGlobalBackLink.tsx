@@ -6,6 +6,7 @@ import {
   canGoBackInternally,
   scrollStorefrontToPageTop,
   storefrontHistoryBackHref,
+  storefrontLogicalParentHref,
 } from "@/lib/storefront-product-nav";
 import { cn } from "@/utils/cn";
 import { ArrowLeft } from "lucide-react";
@@ -63,7 +64,13 @@ export function StorefrontGlobalBackLink() {
 
   if (!shouldShowGlobalBackLink(pathname)) return null;
 
-  const fallbackHref = "/";
+  /**
+   * Sin historial interno, el respaldo es el padre lógico de la vista
+   * (regla de Jose, 2026-12-05), no la página principal a secas: antes
+   * este respaldo era «/» para todas las vistas y cualquier fallo del
+   * rastro se convertía en un salto a home.
+   */
+  const fallbackHref = storefrontLogicalParentHref(pathname);
 
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
     if (

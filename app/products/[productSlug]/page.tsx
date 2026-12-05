@@ -20,6 +20,7 @@ import {
   storefrontProductDisplayName,
 } from "@/modules/catalog/storefront-product.shared";
 import { listAccessoryStorefrontProducts } from "@/modules/catalog/storefront-product-accessories.service";
+import { getPurchaseSuggestions } from "@/modules/catalog/storefront-suggestions.service";
 import { listSimilarStorefrontProducts } from "@/modules/catalog/storefront-similar-products.service";
 import { listProductReviewsByProductId } from "@/modules/site/leave-review-data.service";
 import type { Metadata } from "next";
@@ -136,6 +137,14 @@ export default async function ProductoDetallePage({
     resolveProductTaxonomyListingPath(product),
   ]);
 
+  // Motor de compra completa: cruza las fichas oficiales del producto y
+  // de los candidatos del catálogo (lib/spec-crossing.ts). Si el cruce no
+  // cierra con datos verificados, el producto simplemente no sugiere nada.
+  const purchaseSuggestions = await getPurchaseSuggestions(
+    product,
+    accessoryProducts,
+  ).catch(() => []);
+
   const priceTier = resolveStorefrontPriceTier(user?.role);
 
   return (
@@ -183,6 +192,7 @@ export default async function ProductoDetallePage({
           initialProductReviews={productReviews}
           similarProducts={similarProducts}
           accessoryProducts={accessoryProducts}
+          purchaseSuggestions={purchaseSuggestions}
           colorVariants={PRODUCT_COLOR_VARIANTS[product.slug] ?? null}
         />
       </div>

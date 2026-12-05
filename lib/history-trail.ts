@@ -167,10 +167,30 @@ export function syncHistoryTrail(href: string, kind: HistorySyncKind): void {
     trail.stack.push(href);
     trail.index += 1;
   } else if (trail.stack.includes(href)) {
-    /** Sin crecimiento y con la URL ya en la pila: una travesía que no dejó
-     *  `popstate` consumible (p. ej. retorno con recarga completa). Se mueve
-     *  el índice a la ocurrencia más cercana, como en un `pop`. */
-    trail.index = nearestStackIndex(trail.stack, href, trail.index);
+    if (kind === "init" && !isFreshPopArrivalTo(href)) {
+      /**
+       * Carga completa que aterriza en una URL ya presente en la pila SIN
+       * ser un paso atrás/adelante: una redirección canónica o un
+       * `replace` del navegador sustituyó la entrada actual por esta URL
+       * (p. ej. la redirección de `/dashboard`, la normalización de una
+       * ruta o un enlace compartido abierto en la misma pestaña). La
+       * entrada actual del rastro se sustituye igual que la del
+       * historial y la posición se conserva. Mover el índice a la
+       * ocurrencia antigua truncaba el rastro: el botón «Volver» se
+       * quedaba sin historial interno y caía a su respaldo (en las
+       * vistas con el «Volver» global, la página principal), que es el
+       * salto a home que reportó Jose (2026-12-05). Un atrás/adelante
+       * con recarga completa sí dejó su llegada «pop» persistida al
+       * dispararse el `popstate`, y ese caso conserva el movimiento
+       * del índice de abajo.
+       */
+      trail.stack[trail.index] = href;
+    } else {
+      /** Sin crecimiento y con la URL ya en la pila: una travesía que no dejó
+       *  `popstate` consumible (p. ej. retorno con recarga completa). Se mueve
+       *  el índice a la ocurrencia más cercana, como en un `pop`. */
+      trail.index = nearestStackIndex(trail.stack, href, trail.index);
+    }
   } else {
     /** `replace`: la entrada actual cambia de URL (query de filtros u
      *  orden del catálogo) sin crear un paso nuevo en el historial. */
@@ -249,6 +269,19 @@ function persistLastPopArrival(href: string): void {
   } catch {
     /* storage lleno o bloqueado */
   }
+}
+
+/**
+ * ¿La última llegada «pop» persistida es a `href` y reciente? Distingue un
+ * atrás/adelante con recarga completa (el `popstate` la persistió justo
+ * antes de la descarga) de una carga nueva que coincide con una URL ya
+ * visitada. La ventana es corta a propósito: la llegada se escribe en el
+ * momento del gesto, y la recarga que lo sigue llega en segundos.
+ */
+export function isFreshPopArrivalTo(href: string, maxAgeMs = 60_000): boolean {
+  const arrival = readLastPopArrival();
+  if (!arrival || arrival.href !== href) return false;
+  return Date.now() - arrival.at <= maxAgeMs;
 }
 
 /** Última llegada por paso atrás/adelante registrada, o `null` si no hay ninguna en la sesión. */

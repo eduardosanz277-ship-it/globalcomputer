@@ -624,6 +624,31 @@ export const en = {
       similarSubtitle: "Discover other options you might like.",
       accessoriesTitle: "Complete your purchase",
       accessoriesSubtitle: "Compatible accessories for this product.",
+      suggestionsTitle: "Recommended complete purchase",
+      suggestionsSubtitle:
+        "Calculated by crossing this product's official spec sheets: what it still needs to work as a complete system.",
+      suggestPoeSwitch:
+        "Your recorder {recorder} has {ports} PoE ports and you chose {cameras} cameras: you are {deficit} short. This switch adds {switchPorts} PoE ports with a {budget} W PoE budget (you need {need} W: {deficit} cameras × {watts} W, the maximum PoE consumption of the {camera} per its official datasheet).",
+      suggestRecorderDisk:
+        "This recorder is sold without a hard drive. Its official datasheet supports {bays} bays of up to {max} TB per bay: this {cap} TB surveillance drive fits its bay and is the recommended size to start recording.",
+      suggestAnalogPsu:
+        "You chose {cameras} analog {camera} cameras at {watts} W on 12 V ({amps} A in total per its datasheet). This power supply has {channels} channels and {psuAmps} A: it covers all {cameras} cameras with headroom.",
+      suggestAnalogBalun:
+        "This analog kit does not include baluns in its documented contents: you need one per camera to run video over UTP cable instead of coax.",
+      suggestAnalogCable:
+        "This analog kit does not include cable in its documented contents: this RG59 siamese roll carries both video and power for the kit's cameras.",
+      suggestUps:
+        "The {recorder} recorder draws {watts} W per its official datasheet. This {upsWatts} W UPS keeps it recording through a power outage, so you do not lose video.",
+      suggestMount:
+        "Recommended mount: the manufacturer documents this accessory as compatible with this model.",
+      suggestAccess: {
+        reader:
+          "Reader documented by the manufacturer to operate with this access control.",
+        lock: "Lock documented by the manufacturer to operate with this access control.",
+        "exit-button":
+          "Exit button documented by the manufacturer to operate with this access control.",
+        psu: "Power supply documented by the manufacturer to operate with this access control.",
+      },
       similarPrevAria: "Previous products",
       similarNextAria: "Next products",
       featuredAria: "Featured products",

@@ -630,6 +630,31 @@ export const es = {
       similarSubtitle: "Descubre otras opciones que podrían interesarte.",
       accessoriesTitle: "Completa tu compra",
       accessoriesSubtitle: "Accesorios compatibles con este producto.",
+      suggestionsTitle: "Compra completa recomendada",
+      suggestionsSubtitle:
+        "Calculado cruzando las fichas técnicas oficiales de este producto: lo que le falta para funcionar completo.",
+      suggestPoeSwitch:
+        "Tu grabador {recorder} trae {ports} puertos PoE y elegiste {cameras} cámaras: te faltan {deficit}. Este switch aporta {switchPorts} puertos PoE con {budget} W de presupuesto PoE (necesitas {need} W: {deficit} cámaras × {watts} W, el consumo PoE máximo de la {camera} según su ficha oficial).",
+      suggestRecorderDisk:
+        "Este grabador se vende sin disco duro. Su ficha oficial admite {bays} bahías de hasta {max} TB por bahía: este disco de vigilancia de {cap} TB encaja en su bahía y es el tamaño recomendado para empezar a grabar.",
+      suggestAnalogPsu:
+        "Elegiste {cameras} cámaras análogas {camera} de {watts} W a 12 V ({amps} A en total según su ficha). Esta fuente trae {channels} canales y {psuAmps} A: cubre las {cameras} cámaras con margen.",
+      suggestAnalogBalun:
+        "Este kit análogo no incluye baluns en su contenido documentado: necesitas uno por cámara para llevar el video por cable UTP en vez de coaxial.",
+      suggestAnalogCable:
+        "Este kit análogo no incluye cable en su contenido documentado: este rollo RG59 siamés trae video y alimentación para las cámaras del kit.",
+      suggestUps:
+        "El grabador {recorder} consume {watts} W según su ficha oficial. Este UPS de {upsWatts} W lo mantiene grabando durante un corte de luz, para que no pierdas video.",
+      suggestMount:
+        "Montaje recomendado: el fabricante documenta este accesorio como compatible con este modelo.",
+      suggestAccess: {
+        reader:
+          "Lector documentado por el fabricante para operar con este control de acceso.",
+        lock: "Cerradura documentada por el fabricante para operar con este control de acceso.",
+        "exit-button":
+          "Botón de salida documentado por el fabricante para operar con este control de acceso.",
+        psu: "Fuente de poder documentada por el fabricante para operar con este control de acceso.",
+      },
       similarPrevAria: "Productos anteriores",
       similarNextAria: "Productos siguientes",
       featuredAria: "Productos destacados",

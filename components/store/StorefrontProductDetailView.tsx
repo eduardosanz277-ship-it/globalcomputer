@@ -65,10 +65,13 @@ import { useI18n } from "@/components/i18n/I18nProvider";
 import { formatClientError } from "@/lib/errors/format-client-error";
 import {
   isNewFromCreatedAt,
+  storefrontDefaultVariant,
   storefrontLocalizedText,
   storefrontProductDisplayName,
 } from "@/modules/catalog/storefront-product.shared";
 import { SimilarProducts } from "@/components/SimilarProducts";
+import { PurchaseSuggestions } from "@/components/store/PurchaseSuggestions";
+import type { PurchaseSuggestion } from "@/modules/catalog/storefront-suggestions.service";
 import type { StorefrontProductDetail } from "@/modules/catalog/storefront-product-detail.service";
 import type { StorefrontProduct } from "@/modules/catalog/storefront-product.shared";
 import type { ProductReviewDetailListItem } from "@/modules/site/leave-review-data.service";
@@ -91,6 +94,7 @@ type Props = {
   initialProductReviews: ProductReviewDetailListItem[];
   similarProducts: StorefrontProduct[];
   accessoryProducts: StorefrontProduct[];
+  purchaseSuggestions?: PurchaseSuggestion[];
   colorVariants?: ProductColorVariantInfo | null;
 };
 
@@ -681,6 +685,7 @@ export function StorefrontProductDetailView({
   initialProductReviews,
   similarProducts,
   accessoryProducts,
+  purchaseSuggestions = [],
   colorVariants,
 }: Props) {
   const { t, locale } = useI18n();
@@ -701,9 +706,19 @@ export function StorefrontProductDetailView({
   // manda en precio visible, SKU visible y stock comprable. Sin variantes,
   // todo sigue como producto simple.
   const productVariants = product.variants ?? [];
+  // Configuración de apertura = la de la foto principal (regla de Jose,
+  // 2026-12-05): el precio base del producto refleja esa configuración y
+  // `storefrontDefaultVariant` la localiza entre las variantes. Solo
+  // cambia la preselección; ningún precio de variante se toca.
+  const defaultVariant = storefrontDefaultVariant(
+    product,
+    productVariants,
+    images[0]?.url ?? null,
+  );
   const selectedVariant =
     productVariants.length > 0
       ? (productVariants.find((v) => v.sku === selectedVariantSku) ??
+        defaultVariant ??
         productVariants[0])
       : null;
   const priceSource = selectedVariant
@@ -1460,7 +1475,23 @@ export function StorefrontProductDetailView({
           */}
         </div>
       </div>
-      {accessoryProducts.length > 0 ? (
+      {purchaseSuggestions.length > 0 ? (
+        <PurchaseSuggestions
+          suggestions={purchaseSuggestions}
+          priceTier={priceTier}
+          selectedCameras={
+            selectedCameras ? Number.parseInt(selectedCameras, 10) : null
+          }
+        />
+      ) : null}
+      {accessoryProducts.filter(
+        (a) =>
+          !purchaseSuggestions.some(
+            (s) =>
+              (s.kind === "mount" || s.kind === "access-part") &&
+              s.product.id === a.id,
+          ),
+      ).length > 0 ? (
         <div
           className={cn(
             "mt-12 bg-[rgb(229,231,235)] shadow-none ring-0 sm:mt-14",
@@ -1468,7 +1499,14 @@ export function StorefrontProductDetailView({
           )}
         >
           <SimilarProducts
-            products={accessoryProducts}
+            products={accessoryProducts.filter(
+              (a) =>
+                !purchaseSuggestions.some(
+                  (s) =>
+                    (s.kind === "mount" || s.kind === "access-part") &&
+                    s.product.id === a.id,
+                ),
+            )}
             priceTier={priceTier}
             title={t("storefront.productDetail.accessoriesTitle")}
             subtitle={t("storefront.productDetail.accessoriesSubtitle")}

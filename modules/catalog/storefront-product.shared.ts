@@ -139,6 +139,65 @@ export type StorefrontProduct = {
   variants?: StorefrontProductVariant[];
 };
 
+/**
+ * Cantidad de cámaras que representa la foto de un kit, leída del nombre
+ * del archivo del montaje («…-camaras-8.png» o «…-real-8-camaras.png»).
+ * Es la convención de nombres de los montajes por cantidad del catálogo.
+ */
+export function storefrontPhotoConfigCameras(
+  url: string | null | undefined,
+): number | null {
+  if (!url) return null;
+  const file = url.split("/").pop() ?? url;
+  const a = /camaras-(\d+)/i.exec(file);
+  if (a) return Number.parseInt(a[1], 10);
+  const b = /-(\d+)-camaras/i.exec(file);
+  if (b) return Number.parseInt(b[1], 10);
+  return null;
+}
+
+/**
+ * Variante preseleccionada al abrir la ficha (regla de Jose, 2026-12-05:
+ * foto principal, precio de tarjeta y configuración de apertura deben ser
+ * LA MISMA configuración). El precio base del producto refleja la
+ * configuración de su foto principal, así que la variante por defecto es
+ * la que coincide con ese precio; si la foto es un montaje por cantidad,
+ * se exige además que coincida la cantidad de cámaras de la foto. Sin
+ * coincidencia se cae a la primera variante (comportamiento histórico).
+ * NO cambia ningún precio: solo elige cuál configuración abre.
+ */
+export function storefrontDefaultVariant(
+  product: { price_client: number; price_business: number },
+  variants: StorefrontProductVariant[],
+  primaryImageUrl: string | null,
+): StorefrontProductVariant | null {
+  if (variants.length === 0) return null;
+  const eps = 0.005;
+  const samePrice = (v: StorefrontProductVariant) =>
+    Math.abs(v.price_client - product.price_client) < eps &&
+    Math.abs(v.price_business - product.price_business) < eps;
+  const photoCameras = storefrontPhotoConfigCameras(primaryImageUrl);
+  const byPrice = variants.filter(samePrice);
+  if (photoCameras != null) {
+    const match = byPrice.find(
+      (v) => v.option_values?.cameras === String(photoCameras),
+    );
+    if (match) return match;
+  }
+  if (byPrice.length > 0) return byPrice[0];
+  if (photoCameras != null) {
+    const match =
+      variants.find(
+        (v) =>
+          v.option_values?.cameras === String(photoCameras) &&
+          v.option_values?.hardDrive === "No Hard Drive",
+      ) ??
+      variants.find((v) => v.option_values?.cameras === String(photoCameras));
+    if (match) return match;
+  }
+  return variants[0];
+}
+
 export function storefrontPrimaryImageUrl(
   product: StorefrontProduct,
 ): string | null {
