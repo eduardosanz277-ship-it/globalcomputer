@@ -38,6 +38,40 @@ const FAMILIES: FamilyDef[] = [
   },
   { id: "redes", name: "Redes", nameEn: "Networking", order: 6 },
   { id: "accesorios", name: "Accesorios", nameEn: "Accessories", order: 7 },
+  // Automatización (líneas CAME, orden de Jose, 2026-12-05): el menú no
+  // tenía familia para estas líneas y sus productos solo se alcanzaban
+  // desde la página de la marca. Van tras las familias existentes, en el
+  // orden propio de las líneas; cada una solo aparece si su tipo tiene al
+  // menos un producto activo (misma regla de siempre).
+  { id: "portones", name: "Portones", nameEn: "Gates", order: 8 },
+  { id: "barreras", name: "Barreras", nameEn: "Barriers", order: 9 },
+  { id: "torniquetes", name: "Torniquetes", nameEn: "Turnstiles", order: 10 },
+  {
+    id: "puertas-automaticas",
+    name: "Puertas Automáticas",
+    nameEn: "Automatic Doors",
+    order: 11,
+  },
+  {
+    id: "estacionamiento",
+    name: "Estacionamiento",
+    nameEn: "Parking",
+    order: 12,
+  },
+  { id: "bolardos", name: "Bolardos", nameEn: "Bollards", order: 13 },
+  {
+    id: "persianas",
+    name: "Persianas",
+    nameEn: "Shutters and Blinds",
+    order: 14,
+  },
+  {
+    id: "dispositivos-electronicos",
+    name: "Dispositivos Electrónicos",
+    nameEn: "Electronic Devices",
+    order: 15,
+  },
+  { id: "repuestos", name: "Repuestos", nameEn: "Spare Parts", order: 16 },
 ];
 
 /** Orden de marcas dentro de cada familia (la secuencia de Jose). */
@@ -110,6 +144,23 @@ const ACCESS_TYPE_ORDER: Record<string, number> = {
   videoporteros: 1,
   intercomunicadores: 2,
 };
+
+/**
+ * Líneas de automatización (hoy solo CAME las tiene como `brand_types`):
+ * cada tipo es su propia familia en el menú, con la hoja «<Tipo> <Marca>».
+ * El id de familia coincide con el slug del tipo.
+ */
+const AUTOMATION_FAMILY_SLUGS = new Set([
+  "portones",
+  "barreras",
+  "torniquetes",
+  "puertas-automaticas",
+  "estacionamiento",
+  "bolardos",
+  "persianas",
+  "dispositivos-electronicos",
+  "repuestos",
+]);
 
 function classifyLeaf(
   brand: NavigationBrand,
@@ -204,6 +255,28 @@ function classifyLeaf(
     return {
       familyId: "accesorios",
       sort: [rank, 0, 0],
+      name: `${type.name} ${brandEs}`,
+      nameEn: `${brandEn} ${typeEn}`,
+    };
+  }
+
+  // Automatización: cada línea es su propia familia («Portones CAME»).
+  if (AUTOMATION_FAMILY_SLUGS.has(slug)) {
+    return {
+      familyId: slug,
+      sort: [rank, 0, 0],
+      name: `${type.name} ${brandEs}`,
+      nameEn: `${brandEn} ${typeEn}`,
+    };
+  }
+
+  // TVCC (línea de video de CAME): va en Cámaras de Seguridad, tras los
+  // formatos de cámara, porque es la línea de cámaras de la marca aunque
+  // no se divida por formato.
+  if (slug === "tvcc") {
+    return {
+      familyId: "camaras",
+      sort: [rank, 7, 0],
       name: `${type.name} ${brandEs}`,
       nameEn: `${brandEn} ${typeEn}`,
     };
