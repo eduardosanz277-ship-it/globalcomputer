@@ -335,8 +335,20 @@ export async function handleChatMessage(
   // las tarjetas correctas.
   const interpretedResult =
     catalog.interpretedFamily === true && catalog.cards.length > 0;
+  // Resultado de familia/dispositivo verificado: el pool salió
+  // FILTRADO por la familia o el dispositivo que la capa
+  // determinista identificó (el DoorProtect ante «sensor de
+  // puerta», el hub ante «el cerebro de la alarma»), así que las
+  // tarjetas SON de la familia pedida por construcción y la
+  // negación de la familia en el texto («no tengo un sensor de
+  // puerta específico, pero estas alternativas…») es falsa por
+  // construcción. Comparte el portón, pero su sustitución es
+  // NEUTRA: no afirma que cumplan cada atributo, solo presenta lo
+  // que el catálogo tiene para el pedido.
+  const familyResult =
+    catalog.familyVerified === true && catalog.cards.length > 0;
   const verifiedResult =
-    (catalog.verified === true || interpretedResult) &&
+    (catalog.verified === true || interpretedResult || familyResult) &&
     catalog.cards.length > 0;
   const effectiveCards =
     catalog.contextText && (!deniedResults || verifiedResult)
@@ -345,7 +357,7 @@ export async function handleChatMessage(
   const verifiedTextConflict =
     reply !== null && verifiedResult
       ? replyContradictsVerifiedResult(reply) ||
-        (interpretedResult &&
+        ((interpretedResult || familyResult) &&
           AVAILABILITY_DENIAL_RE.test(normalizeText(reply).slice(0, 160)))
       : false;
   if (reply && verifiedResult && (deniedResults || verifiedTextConflict)) {
@@ -357,10 +369,16 @@ export async function handleChatMessage(
           `- ${c.name} (SKU ${c.sku}, ${c.brand}) — ${priceLabel} $${c.price.toFixed(2)}`,
       )
       .join("\n");
+    const claimsMatch =
+      catalog.verified === true || interpretedResult;
     reply = [
-      locale === "en"
-        ? "Here are the catalog options that match what you asked for:"
-        : "Aquí tienes las opciones del catálogo que cumplen lo que pediste:",
+      claimsMatch
+        ? locale === "en"
+          ? "Here are the catalog options that match what you asked for:"
+          : "Aquí tienes las opciones del catálogo que cumplen lo que pediste:"
+        : locale === "en"
+          ? "Here is what the catalog has for what you asked:"
+          : "Esto es lo que el catálogo tiene para lo que pediste:",
       lines,
     ].join("\n");
   }
@@ -390,10 +408,18 @@ export async function handleChatMessage(
   // información» o el tema deriva a un asesor por política. Con
   // tarjetas útiles no se fuerza el botón (la cabecera del chat ya
   // lleva el enlace permanente).
+  // Si el propio texto OFRECE pasar a WhatsApp con un asesor («puedo
+  // ofrecerte pasar a WhatsApp…»), el botón tiene que existir:
+  // prometerlo sin renderizarlo deja al cliente sin el canal que la
+  // respuesta le acaba de ofrecer (caso «¿reparan computadoras?»,
+  // un servicio que la tienda no presta y cuya única salida útil es
+  // el asesor).
+  const replyOffersHandoff =
+    reply !== null && /whatsapp|asesor|advisor/.test(normalizeText(reply));
   const finalHandoff =
     handoff ||
     (effectiveCards.length === 0 &&
-      (deniedResults || catalog.productSearch === true));
+      (deniedResults || catalog.productSearch === true || replyOffersHandoff));
 
   return {
     reply,

@@ -80,6 +80,16 @@ export type ChatCatalogContext = {
    * nombre coloquial sobre las tarjetas correctas.
    */
   interpretedFamily?: boolean;
+  /**
+   * La familia (o el dispositivo de alarma) del resultado quedó
+   * fijada por la capa determinista y el pool salió FILTRADO por
+   * ella: las tarjetas pertenecen a la familia pedida por
+   * construcción, así que una negación de la familia en el texto
+   * («no tengo un sensor de puerta específico…» sobre el
+   * DoorProtect) es falsa por construcción y el servicio la
+   * sustituye por una presentación neutra de las tarjetas.
+   */
+  familyVerified?: boolean;
 };
 
 const MAX_CARDS = 6;
@@ -314,7 +324,8 @@ type AlarmDevice =
   | "siren"
   | "glass"
   | "panic"
-  | "extender";
+  | "extender"
+  | "hub";
 
 type DetectedAttributes = {
   brandIds: string[];
@@ -352,6 +363,24 @@ type DetectedAttributes = {
   solar: boolean;
   powerBackup: boolean;
   bulkCable: boolean;
+  /**
+   * Clases de producto que el cliente nombra con su sustantivo y que
+   * no tienen familia propia en ProductKind: el DISCO duro (sin
+   * clase, la pregunta caía a grabadores porque «grabador» era la
+   * única familia legible del mensaje), la FUENTE de poder /
+   * transformador (caía a cámaras por «pa las camaras») y el
+   * dispositivo BIOMÉTRICO de acceso (la huella quedaba como
+   * concepto blando y el modelo negaba las terminales que sí
+   * existen). Como solar/UPS/rollo: se detectan en el texto, traen
+   * su evidencia al pool y validan DURO contra el nombre del
+   * registro; si ningún producto valida la clase, la respuesta es
+   * el cero honesto, nunca la familia vecina.
+   */
+  storageDevice: boolean;
+  powerDevice: boolean;
+  biometric: boolean;
+  /** El cliente pidió una BARRERA (no un motor): subclase de portones. */
+  barrier: boolean;
   format: ProductFormat | null;
   kind: ProductKind | null;
   alarmDevice: AlarmDevice | null;
@@ -384,6 +413,10 @@ function emptyPartial(): PartialAttributes {
     solar: false,
     powerBackup: false,
     bulkCable: false,
+    storageDevice: false,
+    powerDevice: false,
+    biometric: false,
+    barrier: false,
     format: null,
     kind: null,
     alarmDevice: null,
@@ -403,7 +436,7 @@ function emptyPartial(): PartialAttributes {
  * familia entera quedaba invisible para el chat.
  */
 const GATE_KIND_RE =
-  /\bmotor(?:es)?\b|motorreductor|operador|automatismo|porton|corredera|corrediz|batiente|abatible|deslizante|\bgate\b|\bopener\b/;
+  /\bmotor(?:es)?\b|motorreductor|operador|automatismo|porton|corredera|corrediz|batiente|abatible|deslizante|\bgate\b|\bopener\b|barrera|barrier/;
 
 /**
  * Familia de videoporteros: el cliente dice «video portero», «frente de
@@ -448,6 +481,7 @@ const ALARM_DEVICE_INTENT_RES: Record<AlarmDevice, RegExp> = {
   panic: /boton de panico|panic button|boton de emergencia|botones de emergencia/,
   extender:
     /repetidor|extensor de (senal|señal|rango)|\brex\b|range extender|signal (repeater|extender)|repetidor de (senal|señal)/,
+  hub: /\bhub\b|panel de alarma|panel principal|panel de control|central de alarma|centralita|cerebro de la alarma|cerebro del sistema/,
 };
 
 const ALARM_DEVICE_PRODUCT_RES: Record<AlarmDevice, RegExp> = {
@@ -464,6 +498,7 @@ const ALARM_DEVICE_PRODUCT_RES: Record<AlarmDevice, RegExp> = {
     /glass ?protect|glass ?break|glassbreak|rotura de cristal|detector de cristal|sensor de cristal|sensores de apertura y cristal/,
   panic: /boton de panico|panic button|boton de emergencia|botones de emergencia|\bbutton\b|doublebutton/,
   extender: /\brex\b|repetidor|range extender|extensor/,
+  hub: /\bhub\b|panel de alarma|panel de control|central de alarma/,
 };
 
 /** Cualquier dispositivo de alarma reconocible en el nombre del producto. */
@@ -531,6 +566,7 @@ const ALARM_EVIDENCE_TERMS: Record<AlarmDevice, string[]> = {
     "doublebutton",
   ],
   extender: ["rex", "repetidor", "range extender", "extensor"],
+  hub: ["hub", "panel de alarma", "panel de control"],
 };
 
 const ALARM_DEVICE_LABELS: Record<AlarmDevice, string> = {
@@ -543,6 +579,7 @@ const ALARM_DEVICE_LABELS: Record<AlarmDevice, string> = {
   glass: "detector de rotura de cristal (glass break)",
   panic: "botón de pánico / emergencia (panic button)",
   extender: "repetidor / extensor de señal de alarma (range extender)",
+  hub: "panel central / hub de la alarma (alarm hub)",
 };
 
 /**
@@ -737,6 +774,31 @@ function parseAttributesFromText(text: string): PartialAttributes {
     /\bcables?\b/.test(t) &&
     /rollo|bobina|carrete|granel|por pedazos|bulk/.test(t);
 
+  // Disco duro como SUSTANTIVO del pedido: «disco duro de 4tb»,
+  // «un disco pa el grabador». Sin clase propia, la única familia
+  // legible del mensaje era «grabador» y la búsqueda devolvía
+  // grabadores por un disco (fallo en vivo 2026-12-06). El «disco
+  // de freno» de CAME no entra: exige «duro», «hard drive», la
+  // capacidad en TB junto a «disco» o la marca de la línea
+  // (Purple/SkyHawk).
+  attrs.storageDevice =
+    /disco duro|hard drive|\bhdd\b|purple|skyhawk/.test(t) ||
+    (/\bdisco\b/.test(t) && /\d+\s?tb\b|terabyte/.test(t));
+  // Fuente de poder / transformador como sustantivo: «fuente de
+  // 12v pa las camaras» devolvía una cámara porque «camaras» era
+  // la única familia legible.
+  attrs.powerDevice =
+    /fuente de poder|fuente de alimentacion|power supply|transformador|transformer/.test(
+      t,
+    );
+  // Acceso biométrico: la huella/facial como requisito del
+  // dispositivo («cerradura con huella»): las terminales existen
+  // en el catálogo y su nombre lo declara.
+  attrs.biometric = /huella|fingerprint|biometrico|facial/.test(t);
+  // Barrera: subclase de portones con registro propio (no es un
+  // motor: isGateProduct la excluye a propósito de los motores).
+  attrs.barrier = /\bbarrera|barrier/.test(t);
+
   // Tecnología: «la quiero IP» frente a análoga/Turbo HD, CON la
   // negación leída («no análoga» = IP, «no IP» = análoga). El token
   // suelto «ip» no choca con «ip67» (es otro token) ni con «equipo».
@@ -783,8 +845,17 @@ function parseAttributesFromText(text: string): PartialAttributes {
     attrs.kind = "alarm";
   }
 
+  // La clase-sustantivo manda sobre la mención de propósito: en
+  // «fuente de poder pa las camaras» la familia cámara salió de la
+  // mención de propósito, no del producto pedido; si se queda, el
+  // filtro de familia expulsa del pool a todas las fuentes. El
+  // disco y la fuente se buscan por su clase, sin familia.
+  if ((attrs.storageDevice || attrs.powerDevice) && attrs.kind === "camera") {
+    attrs.kind = null;
+  }
+
   const channelsMatch = t.match(
-    /(\d{1,2})\s*-?\s*(?:camaras|canales|channels?|ch)\b/,
+    /(\d{1,3})\s*-?\s*(?:camaras|canales|channels?|ch)\b/,
   );
   if (
     channelsMatch &&
@@ -969,6 +1040,10 @@ async function detectAttributes(
         solar: current.solar || fromHistory.solar,
         powerBackup: current.powerBackup || fromHistory.powerBackup,
         bulkCable: current.bulkCable || fromHistory.bulkCable,
+        storageDevice: current.storageDevice || fromHistory.storageDevice,
+        powerDevice: current.powerDevice || fromHistory.powerDevice,
+        biometric: current.biometric || fromHistory.biometric,
+        barrier: current.barrier || fromHistory.barrier,
         format: current.format ?? fromHistory.format,
         kind: current.kind ?? fromHistory.kind,
         alarmDevice: current.alarmDevice ?? fromHistory.alarmDevice,
@@ -1047,6 +1122,10 @@ async function detectAttributes(
     merged.solar ||
     merged.powerBackup ||
     merged.bulkCable ||
+    merged.storageDevice ||
+    merged.powerDevice ||
+    merged.biometric ||
+    merged.barrier ||
     merged.format !== null ||
     merged.kind !== null ||
     merged.alarmDevice !== null ||
@@ -1149,7 +1228,16 @@ async function mergeIntentIntoAttrs(
     ...(attrs ?? emptyDetectedAttributes()),
   };
   const current = parseAttributesFromText(message);
-  const strongCurrent = currentKindIsStrong(current);
+  // Las clases-sustantivo del mensaje actual (disco, fuente,
+  // biométrico) bloquean la familia interpretada igual que la
+  // familia técnica fuerte: el sustantivo del pedido manda sobre
+  // el contexto («disco duro pa el grabador» es un disco, no un
+  // grabador, aunque la interpretación nombre la familia vecina).
+  const strongCurrent =
+    currentKindIsStrong(current) ||
+    current.storageDevice ||
+    current.powerDevice ||
+    current.biometric;
   const intentKind = q.family
     ? (STRUCTURED_FAMILY_TO_KIND[q.family] ?? null)
     : null;
@@ -1239,6 +1327,22 @@ async function mergeIntentIntoAttrs(
   if (q.bulkCable && /rollo|bobina|carrete|granel|pedazos|bulk/.test(allText)) {
     out.bulkCable = true;
   }
+  // Clases sin familia propia que la interpretación sí nombra: el
+  // disco del seguimiento («y el disco pa ese servidor?») no trae
+  // «duro» ni la capacidad, pero trae la palabra «disco» y la
+  // familia interpretada es almacenamiento: basta ese rastro.
+  if (
+    q.family === "storage" &&
+    /disco|hard drive|\bhdd\b/.test(scoringText(message))
+  ) {
+    out.storageDevice = true;
+  }
+  if (
+    q.family === "power" &&
+    /fuente|transformador|transformer|power supply/.test(scoringText(message))
+  ) {
+    out.powerDevice = true;
+  }
 
   // CANALES: si la familia final es grabador o kit y el número está
   // en el mensaje con su unidad, se lee literal («servidor para 4
@@ -1255,7 +1359,7 @@ async function mergeIntentIntoAttrs(
       out.kind === "recorder")
   ) {
     const m = scoringText(message).match(
-      /(\d{1,2})\s*-?\s*(?:camaras|canales|channels?|ch)\b/,
+      /(\d{1,3})\s*-?\s*(?:camaras|canales|channels?|ch)\b/,
     );
     if (m) out.channels = parseInt(m[1], 10);
   }
@@ -1312,6 +1416,10 @@ async function mergeIntentIntoAttrs(
     out.solar ||
     out.powerBackup ||
     out.bulkCable ||
+    out.storageDevice ||
+    out.powerDevice ||
+    out.biometric ||
+    out.barrier ||
     out.format !== null ||
     out.kind !== null ||
     out.alarmDevice !== null ||
@@ -1608,6 +1716,29 @@ async function fetchEvidenceIds(
   }
   if (attrs.powerBackup) {
     groups.push(orIlike(["ups", "battery backup", "respaldo"]));
+  }
+  if (attrs.storageDevice) {
+    groups.push(
+      orIlike(["disco duro", "hard drive", "purple", "skyhawk"]),
+    );
+  }
+  if (attrs.powerDevice) {
+    groups.push(
+      orIlike([
+        "fuente de poder",
+        "fuente de alimentación",
+        "fuente de alimentacion",
+        "power supply",
+        "transformador",
+        "transformer",
+      ]),
+    );
+  }
+  if (attrs.biometric) {
+    groups.push(orIlike(["huella", "fingerprint", "biometrico", "biométrico"]));
+  }
+  if (attrs.barrier) {
+    groups.push(orIlike(["barrera", "barrier"]));
   }
   if (attrs.bulkCable) {
     // El formato a granel se documenta por su medida o su
@@ -2237,7 +2368,13 @@ function scoreRow(
           // Una estación de puerta «con cámara de 2 MP» es un video
           // portero, no una cámara: la familia intercomunicador manda.
           !INTERCOM_PRODUCT_RE.test(nameText) &&
-          !INTERCOM_PRODUCT_RE.test(typeText)
+          !INTERCOM_PRODUCT_RE.test(typeText) &&
+          // Un grabador cuyo nombre menciona cámaras («16 Channel
+          // DVR + 4 CH 4MP IP Camera») NO es una cámara: su
+          // sustantivo es el grabador, y colarse en una búsqueda de
+          // cámaras análogas fue un fallo en vivo (2026-12-06).
+          !isNvrRow &&
+          !isDvrRow
         : attrs.kind === "kit"
           ? /\bkit\b/.test(nameText) || /\bkit\b/.test(typeText)
           : attrs.kind === "nvr"
@@ -2245,7 +2382,9 @@ function scoreRow(
             : attrs.kind === "recorder"
               ? isNvrRow || isDvrRow
               : attrs.kind === "gate"
-                ? isGateProduct(nameText, typeText)
+                ? attrs.barrier
+                  ? /barrera|barrier/.test(nameText)
+                  : isGateProduct(nameText, typeText)
                 : attrs.kind === "intercom"
                   ? INTERCOM_PRODUCT_RE.test(nameText) ||
                     INTERCOM_PRODUCT_RE.test(typeText)
@@ -2312,6 +2451,11 @@ function scoreRow(
       locale === "en" ? "battery backup (UPS)" : "respaldo de energía (UPS)",
     bulkCable:
       locale === "en" ? "bulk cable (roll/spool)" : "cable por rollo/bobina",
+    storageDevice: locale === "en" ? "hard drive" : "disco duro",
+    powerDevice:
+      locale === "en" ? "power supply / transformer" : "fuente de poder / transformador",
+    biometric:
+      locale === "en" ? "fingerprint / biometric" : "huella / biométrico",
     poe: "PoE",
     technology:
       attrs.technology === "ip"
@@ -2360,8 +2504,9 @@ function scoreRow(
   let primaryChannelExact = false;
   if (attrs.channels !== null) {
     const orderedChannelNumbers: number[] = [];
-    for (const match of nameText.matchAll(/(\d{1,2})\s*-?\s*(?:camaras|canales|channels?|ch)\b/g)) {
-      orderedChannelNumbers.push(parseInt(match[1], 10));
+    for (const match of nameText.matchAll(/(\d{1,3})\s*-?\s*(?:camaras|canales|channels?|ch)\b/g)) {
+      const v = parseInt(match[1], 10);
+      if (v >= 1 && v <= 128) orderedChannelNumbers.push(v);
     }
     channelsOk = orderedChannelNumbers.includes(attrs.channels);
     primaryChannelExact = orderedChannelNumbers[0] === attrs.channels;
@@ -2384,6 +2529,28 @@ function scoreRow(
     // en su nombre), no un equipo que menciona un rollo de pasada.
     bulkCableOk = BULK_CABLE_RE.test(fullText) && /cable/.test(nameText);
     track(bulkCableOk, L.bulkCable, BULK_CABLE_RE.test(nameText), true);
+  }
+  // Clases-sustantivo: el producto ES la clase pedida solo si su
+  // NOMBRE la declara y no es un equipo de otra familia que la
+  // menciona («NVR … (Hard Drive Optional)» no es un disco; la
+  // caja de almacenamiento empresarial tampoco se nombra «disco
+  // duro» y queda fuera: para un disco suelto no es la respuesta).
+  let storageOk = false;
+  if (attrs.storageDevice) {
+    storageOk =
+      /disco duro|hard drive|purple|skyhawk/.test(nameText) &&
+      !/\bnvr\b|\bdvr\b|\bxvr\b|\bkit\b/.test(nameText);
+    track(storageOk, L.storageDevice, storageOk, true);
+  }
+  let powerOk = false;
+  if (attrs.powerDevice) {
+    powerOk = /fuente|power supply|transformador|transformer/.test(nameText);
+    track(powerOk, L.powerDevice, powerOk, true);
+  }
+  let biometricOk = false;
+  if (attrs.biometric) {
+    biometricOk = /huella|fingerprint|biometrico|biometric/.test(nameText);
+    track(biometricOk, L.biometric, biometricOk, true);
   }
   if (attrs.poe) {
     const poeOk = /\bpoe\b/.test(fullText) && !/no poe|sin poe|non poe/.test(nameText);
@@ -2473,6 +2640,9 @@ function scoreRow(
     (!attrs.solar || solarOk) &&
     (!attrs.powerBackup || powerBackupOk) &&
     (!attrs.bulkCable || bulkCableOk) &&
+    (!attrs.storageDevice || storageOk) &&
+    (!attrs.powerDevice || powerOk) &&
+    (!attrs.biometric || biometricOk) &&
     (attrs.resolutionMp === null || resolutionOk) &&
     (attrs.technology === null || technologyOk);
 
@@ -2517,6 +2687,9 @@ async function attributeSearch(
     (attrs.solar ? 1 : 0) +
     (attrs.powerBackup ? 1 : 0) +
     (attrs.bulkCable ? 1 : 0) +
+    (attrs.storageDevice ? 1 : 0) +
+    (attrs.powerDevice ? 1 : 0) +
+    (attrs.biometric ? 1 : 0) +
     (attrs.format ? 1 : 0) +
     (attrs.channels !== null ? 1 : 0) +
     (attrs.poe ? 1 : 0) +
@@ -2630,6 +2803,16 @@ async function attributeSearch(
     requested.push(locale === "en" ? "battery backup (UPS)" : "respaldo de energía (UPS)");
   if (attrs.bulkCable)
     requested.push(locale === "en" ? "bulk cable (roll)" : "cable por rollo/bobina");
+  if (attrs.storageDevice)
+    requested.push(locale === "en" ? "hard drive" : "disco duro");
+  if (attrs.powerDevice)
+    requested.push(
+      locale === "en" ? "power supply / transformer" : "fuente de poder / transformador",
+    );
+  if (attrs.biometric)
+    requested.push(locale === "en" ? "fingerprint / biometric" : "huella / biométrico");
+  if (attrs.barrier)
+    requested.push(locale === "en" ? "barrier" : "barrera");
   if (attrs.format) requested.push(attrs.format);
   if (attrs.channels !== null)
     requested.push(
@@ -2733,6 +2916,14 @@ async function attributeSearch(
     topRescue,
     topHardOk,
     interpretedFamily: attrs.interpretedFamily,
+    familyVerified:
+      attrs.alarmDevice !== null ||
+      attrs.kind === "gate" ||
+      attrs.kind === "intercom" ||
+      attrs.kind === "kit" ||
+      attrs.kind === "nvr" ||
+      attrs.kind === "dvr" ||
+      attrs.kind === "recorder",
   };
 }
 
@@ -3189,6 +3380,7 @@ async function conceptSearch(
     cards,
     contextText,
     interpretedFamily: effectiveAttrs.interpretedFamily,
+    familyVerified: effectiveAttrs.alarmDevice !== null,
     topNameHits: Math.max(0, ...top.map((s) => s.nameHits)),
   };
 }
@@ -3205,6 +3397,10 @@ function isBrandOnly(attrs: DetectedAttributes): boolean {
     !attrs.solar &&
     !attrs.powerBackup &&
     !attrs.bulkCable &&
+    !attrs.storageDevice &&
+    !attrs.powerDevice &&
+    !attrs.biometric &&
+    !attrs.barrier &&
     attrs.format === null &&
     attrs.kind === null &&
     attrs.alarmDevice === null &&
@@ -3248,6 +3444,10 @@ function emptyDetectedAttributes(): DetectedAttributes {
     solar: false,
     powerBackup: false,
     bulkCable: false,
+    storageDevice: false,
+    powerDevice: false,
+    biometric: false,
+    barrier: false,
     format: null,
     kind: null,
     alarmDevice: null,
@@ -3399,6 +3599,21 @@ export async function buildChatCatalogContext(
       console.error("[chat] fallo fusionando la interpretación:", error);
     }
   }
+  // VALORES FUERA DEL MUNDO DEL CATÁLOGO: ningún grabador de esta
+  // tienda pasa de 128 canales ni ninguna cámara de 32 MP (los
+  // topes físicos de las líneas que se venden, y los mismos topes
+  // que el validador de la consulta estructurada aplica). Pedir
+  // «un NVR de 500 canales» o «una cámara de 100 MP» no tiene
+  // respuesta cercana honesta: enseñar el grabador de 4 canales
+  // como si fuera la alternativa es inventar una respuesta. Cero
+  // honesto con derivación, como cualquier producto inexistente.
+  if (
+    attrs &&
+    ((attrs.channels !== null && attrs.channels > 128) ||
+      (attrs.resolutionMp !== null && attrs.resolutionMp > 32))
+  ) {
+    return { cards: [], contextText: "", productSearch: true };
+  }
   // ANÁFORA: el mensaje no trae un pedido nuevo («cuanto sale ese?»,
   // «y en negro?», «y ese?»): reacciona a los productos que la
   // respuesta anterior presentó, y el contexto correcto son ESOS
@@ -3511,10 +3726,26 @@ export async function buildChatCatalogContext(
       attrs.solar ||
       attrs.powerBackup ||
       attrs.bulkCable ||
+      attrs.storageDevice ||
+      attrs.powerDevice ||
+      attrs.biometric ||
       attrs.resolutionMp !== null ||
       attrs.technology !== null;
     if (attrStrong && byAttributes && hardRequested && byAttributes.topHardOk) {
       return { ...byAttributes, verified: true };
+    }
+    // CLASE-SUSTANTIVO SIN VALIDACIÓN: el cliente nombró la clase
+    // (disco, fuente, biométrico) y ningún producto del catálogo la
+    // valida contra su nombre. La respuesta honesta es el cero con
+    // derivación: las vías de conceptos y semántica solo traerían
+    // la familia vecina («grabadores» por un disco que no se
+    // vende suelto), que es peor que no traer nada.
+    if (
+      (attrs.storageDevice || attrs.powerDevice || attrs.biometric) &&
+      (attrs.kind === null || attrs.kind === "camera") &&
+      !(byAttributes && byAttributes.topHardOk)
+    ) {
+      return { cards: [], contextText: "", productSearch: true };
     }
     if (attrStrong && byAttributes) {
       const crossOk =
