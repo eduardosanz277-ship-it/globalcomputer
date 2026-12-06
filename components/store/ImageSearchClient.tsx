@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -46,6 +46,31 @@ export function ImageSearchClient() {
   const [expanded, setExpanded] = useState(false);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
+
+  // Al empezar la búsqueda, la foto con su indicador de «buscando» debe
+  // quedar a la vista sin que el cliente tenga que bajar la página: en el
+  // teléfono la caja de subida ocupa casi toda la pantalla y cualquier
+  // aviso debajo de ella nace fuera de pantalla.
+  useEffect(() => {
+    if (searching) {
+      previewRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    }
+  }, [searching]);
+
+  // Al llegar los resultados, bajar hasta el inicio de la lista.
+  useEffect(() => {
+    if (results && !searching) {
+      resultsRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }
+  }, [results, searching]);
 
   const runSearch = async (file: File) => {
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
@@ -103,12 +128,23 @@ export function ImageSearchClient() {
     <div>
       <div className="rounded-2xl border border-dashed border-border bg-muted/40 px-4 py-6 text-center sm:py-8">
         {preview ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={preview}
-            alt=""
-            className="mx-auto mb-4 max-h-48 w-auto rounded-xl object-cover shadow"
-          />
+          <div ref={previewRef} className="relative mx-auto mb-4 w-fit">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={preview}
+              alt=""
+              className="max-h-48 w-auto rounded-xl object-cover shadow"
+            />
+            {searching ? (
+              <div
+                role="status"
+                className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 rounded-b-xl bg-background/90 px-3 py-2 text-sm font-medium text-foreground"
+              >
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                {t("storefront.imageSearch.searching")}
+              </div>
+            ) : null}
+          </div>
         ) : (
           <UploadCloud
             className="mx-auto mb-3 h-10 w-10 text-muted-foreground"
@@ -118,8 +154,9 @@ export function ImageSearchClient() {
         <div className="flex flex-col items-center justify-center gap-2 sm:flex-row">
           <button
             type="button"
+            disabled={searching}
             onClick={() => cameraInputRef.current?.click()}
-            className="flex w-full items-center justify-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 sm:w-auto"
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
           >
             <Camera className="h-5 w-5" aria-hidden />
             {t("storefront.imageSearch.takePhoto")}
@@ -129,8 +166,9 @@ export function ImageSearchClient() {
           </span>
           <button
             type="button"
+            disabled={searching}
             onClick={() => galleryInputRef.current?.click()}
-            className="flex w-full items-center justify-center gap-2 rounded-full border border-border bg-background px-5 py-2.5 text-sm font-semibold text-foreground transition hover:border-primary/40 hover:text-primary sm:w-auto"
+            className="flex w-full items-center justify-center gap-2 rounded-full border border-border bg-background px-5 py-2.5 text-sm font-semibold text-foreground transition hover:border-primary/40 hover:text-primary disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
           >
             <ImagePlus className="h-5 w-5" aria-hidden />
             {t("storefront.imageSearch.fromGallery")}
@@ -145,6 +183,7 @@ export function ImageSearchClient() {
           accept="image/*"
           capture="environment"
           className="hidden"
+          disabled={searching}
           onChange={handleFile}
         />
         <input
@@ -152,16 +191,10 @@ export function ImageSearchClient() {
           type="file"
           accept="image/jpeg,image/png,image/webp"
           className="hidden"
+          disabled={searching}
           onChange={handleFile}
         />
       </div>
-
-      {searching ? (
-        <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
-          <Loader2 className="h-5 w-5 animate-spin" aria-hidden />
-          {t("storefront.imageSearch.searching")}
-        </div>
-      ) : null}
 
       {error ? (
         <div
@@ -173,7 +206,7 @@ export function ImageSearchClient() {
       ) : null}
 
       {results && !searching ? (
-        <div className="mt-8">
+        <div ref={resultsRef} className="mt-8 scroll-mt-24">
           <h2 className="text-lg font-bold text-foreground">
             {t("storefront.imageSearch.resultsTitle")}
           </h2>
