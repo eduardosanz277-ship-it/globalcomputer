@@ -150,6 +150,10 @@ function alarmFamilyFromName(name: string): CatalogFamily {
   ) {
     return "alarm_module";
   }
+  // Un «Detector» de alarma que no es de humo, inundación, cristal ni
+  // apertura es un detector de movimiento (p. ej. los «Detector de
+  // Doble Tecnología» Hikvision AX PRO: PIR + microondas).
+  if (nameHas(name, "detector")) return "motion";
   return "alarm_other";
 }
 
@@ -165,12 +169,25 @@ export function catalogFamilyOf(
   const slug = (typeSlug ?? "").toLowerCase();
   const name = rawName.toLowerCase();
 
+  if (slug.includes("kit")) return "kit";
+  // La designación del nombre manda sobre el tipo cuando el tipo es un
+  // cajón genérico: un «Videoportero IP» clasificado en control de
+  // acceso (caso real: Epcom ACVP2W-GEN3) ES una estación de puerta.
+  if (
+    nameHas(name, "monitor interior", "indoor monitor", "estación interior", "estacion interior", "indoor station")
+  ) {
+    return "indoor_monitor";
+  }
+  if (
+    nameHas(name, "videoportero", "estación de puerta", "estacion de puerta", "door station", "video door", "frente de calle")
+  ) {
+    return "door_station";
+  }
   if (slug.includes("ptz")) return "ptz";
   if (slug.includes("turret")) return "turret";
   if (slug.includes("bullet")) return "bullet";
   if (slug.includes("fisheye") || slug.includes("panoram")) return "fisheye";
   if (slug.includes("domo")) return "dome";
-  if (slug.includes("kit")) return "kit";
   if (slug.includes("nvr") || slug.includes("dvr")) return "recorder";
   if (slug === "intercomunicadores" || slug === "videoporteros") {
     return nameHas(name, "monitor interior", "indoor monitor", "pantalla interior")
@@ -231,6 +248,9 @@ export function catalogFamilyOf(
       nameHas(name, "soporte", "montura", "bracket", "mount", "montaje de pared", "wall mount")
     ) {
       return "mount";
+    }
+    if (nameHas(name, "transmisor", "control remoto", "llavero")) {
+      return "remote";
     }
     if (nameHas(name, "cámara", "camara", "camera")) {
       return cameraFamilyFromName(name);

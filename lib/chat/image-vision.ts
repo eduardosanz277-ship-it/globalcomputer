@@ -134,13 +134,16 @@ async function downscaleForVision(input: {
   }
 }
 
-const VISION_SYSTEM_PROMPT = `You identify the main product in a photo for a security-equipment store catalog search. The photo may be a product itself, its retail box, a product installed, a product held in a hand, or a screenshot of a webpage/app that shows a product photo (in that case identify the product shown inside the screenshot and ignore the page UI).
+const VISION_SYSTEM_PROMPT = `You identify the main product in a photo for a security-equipment store catalog search. The photo may be a product itself, its retail box, a product installed, a product held in a hand, or a screenshot of a webpage/app.
 
 Rules:
 - Identify the MAIN product only (the one the photo is about).
-- Read any text printed on the product or its box exactly as written: brand, product name, model/SKU code, series/line.
-- "UNV" on a camera or box means brand Uniview. An embossed or printed logo counts as visible brand.
+- SCREENSHOTS: if the image is a screenshot of a photo-search page, the product to identify is the one shown inside the upload/preview area near the top (the dashed-border box above the camera buttons), including any nested screenshot or product page shown inside that preview: if the preview shows a product page, the product is the one that page is about (use its title and SKU text). Anything displayed BELOW a results heading (for example "Productos parecidos a tu foto" or "similar products") is a search RESULT, not the query: never identify those products.
+- Read any text printed on the product, its box, or (in a screenshot) the product title/SKU of the identified product, exactly as written: brand, product name, model/SKU code, series/line.
+- "UNV" on a camera or box means brand Uniview. An embossed or relief logo molded into a plastic housing counts as visible brand; also use a distinctive industrial design you recognize (for example a CAME sliding-gate operator) for the brand, but only when you truly recognize it.
 - Classify the product's family by what the product IS, not by what it works with: a wall bracket for a PTZ camera is a camera_mount, not a ptz_camera. A kit box showing several cameras and a recorder is a camera_kit.
+- turret_camera vs dome_camera: a turret (eyeball) camera has an exposed ball lens that swivels in an open socket, with NO glass cover over it. A dome camera hides the lens behind a hemispherical transparent dome/bubble or a fixed vandal dome housing. Most white eyeball cameras printed on Hikvision/Uniview boxes are turret cameras.
+- keypad vs indoor_monitor: a wall-mounted alarm control panel with a touchscreen and/or physical keys (for example Ajax KeyPad TouchScreen) is a keypad. indoor_monitor is only the indoor screen of a video intercom/doorbell system.
 - If the photo shows no identifiable product (a pet, a person, a landscape, an empty room), set is_product_photo to false and family to "unknown".
 - Do not guess a model code that is not legible. Only report text you can actually read.
 

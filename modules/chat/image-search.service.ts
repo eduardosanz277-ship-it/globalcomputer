@@ -388,7 +388,16 @@ async function hydrateCandidateMeta(
 /* Vía de texto: lo impreso en la caja contra el catálogo              */
 /* ------------------------------------------------------------------ */
 
-type TextMatch = { id: string; kind: "model" | "name" | "series" };
+type TextMatch = {
+  id: string;
+  kind: "model" | "name" | "series";
+  /** El SKU del producto coincide exactamente con el modelo leído. */
+  exactSku: boolean;
+};
+
+function normalizeModelKey(raw: string): string {
+  return raw.replace(/[^a-z0-9]/gi, "").toUpperCase();
+}
 
 function ilikePattern(raw: string): string | null {
   const cleaned = raw.replace(/[%_,()]/g, " ").replace(/\s+/g, " ").trim();
@@ -456,27 +465,53 @@ async function findTextMatches(
         const bBrand = brandKey && b.brandKey === brandKey ? 0 : 1;
         return aBrand - bBrand;
       });
+    } else if (familyKnown) {
+      // Con familia identificada, la familia es la PUERTA y la marca
+      // solo ordena: relajar a «solo marca» colaba grabadores en la
+      // búsqueda de una caja de cámara (medido: «TURBO HD» traía DVR
+      // como coincidencia de nombre). La serie, que es una línea
+      // amplia, exige además la marca.
+      const passes: Array<(c: CandidateMeta) => boolean> =
+        job.kind === "series"
+          ? [
+              (c) =>
+                (!brandKey || c.brandKey === brandKey) &&
+                (compat as CatalogFamily[]).includes(c.family),
+            ]
+          : [
+              (c) =>
+                (!brandKey || c.brandKey === brandKey) &&
+                (compat as CatalogFamily[]).includes(c.family),
+              (c) => (compat as CatalogFamily[]).includes(c.family),
+            ];
+      for (const pass of passes) {
+        kept = candidates.filter(pass);
+        if (kept.length > 0) break;
+      }
     } else {
       const passes: Array<(c: CandidateMeta) => boolean> = [
-        (c) =>
-          (!brandKey || c.brandKey === brandKey) &&
-          (!familyKnown || (compat as CatalogFamily[]).includes(c.family)),
         (c) => !brandKey || c.brandKey === brandKey,
-        (c) => !familyKnown || (compat as CatalogFamily[]).includes(c.family),
         () => true,
       ];
-      // La serie es amplia (una línea abarca varios formatos): sin
-      // familia identificada no se relaja hasta «cualquiera».
-      const applicable = job.kind === "series" && !familyKnown ? passes.slice(0, 2) : passes;
+      // Sin familia identificada, la serie exige la marca leída.
+      const applicable = job.kind === "series" ? passes.slice(0, 1) : passes;
       for (const pass of applicable) {
         kept = candidates.filter(pass);
         if (kept.length > 0) break;
       }
     }
     const cap = job.kind === "model" ? 5 : 8;
+    const modelKey = read.modelText ? normalizeModelKey(read.modelText) : "";
     for (const candidate of kept.slice(0, cap)) {
       if (!found.has(candidate.id)) {
-        found.set(candidate.id, { id: candidate.id, kind: job.kind });
+        found.set(candidate.id, {
+          id: candidate.id,
+          kind: job.kind,
+          exactSku:
+            job.kind === "model" &&
+            modelKey.length >= 4 &&
+            normalizeModelKey(candidate.sku) === modelKey,
+        });
       }
     }
   }
@@ -537,24 +572,106 @@ async function textMatchSimilarities(
 ): Promise<Map<string, number | null>> {
   const out = new Map<string, number | null>();
   if (ids.length === 0 || viewEmbeddings.length === 0) return out;
-  const { data, error } = await admin
-    .from("product_image_embeddings")
-    .select("product_id, embedding")
-    .in("product_id", ids);
-  if (error) {
-    console.error("[image-search] embeddings de la vía de texto fallaron:", error.message);
-    return out;
-  }
-  for (const row of (data ?? []) as Array<Record<string, unknown>>) {
-    const stored = parseStoredEmbedding(row.embedding);
-    if (!stored) continue;
-    let best = 0;
-    for (const view of viewEmbeddings) {
-      best = Math.max(best, cosine(view, stored));
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = ids.slice(i, i + 100);
+    const { data, error } = await admin
+      .from("product_image_embeddings")
+      .select("product_id, embedding")
+      .in("product_id", chunk);
+    if (error) {
+      console.error("[image-search] embeddings exactos fallaron:", error.message);
+      continue;
     }
-    out.set(String(row.product_id), best);
+    for (const row of (data ?? []) as Array<Record<string, unknown>>) {
+      const stored = parseStoredEmbedding(row.embedding);
+      if (!stored) continue;
+      let best = 0;
+      for (const view of viewEmbeddings) {
+        best = Math.max(best, cosine(view, stored));
+      }
+      out.set(String(row.product_id), best);
+    }
   }
   return out;
+}
+
+/**
+ * Metadatos de TODOS los productos activos de una marca (o de todo el
+ * catálogo si brandId es null), paginados. Sostiene la re-puntuación
+ * exacta por familia: hay que poder enumerar los productos de la
+ * familia identificada aunque el RPC no los haya devuelto.
+ */
+async function fetchCatalogMeta(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  brandId: string | null,
+): Promise<Map<string, CandidateMeta>> {
+  const rows: Array<Record<string, unknown>> = [];
+  const pageSize = 1000;
+  for (let from = 0; ; from += pageSize) {
+    let query = admin
+      .from("products")
+      .select("id, sku, name, name_en, brand_id, brand_type_id, active")
+      .eq("active", true)
+      .range(from, from + pageSize - 1);
+    if (brandId) query = query.eq("brand_id", brandId);
+    const { data, error } = await query;
+    if (error) {
+      console.error("[image-search] censo de catálogo falló:", error.message);
+      break;
+    }
+    const batch = (data ?? []) as Array<Record<string, unknown>>;
+    rows.push(...batch);
+    if (batch.length < pageSize) break;
+  }
+  if (rows.length === 0) return new Map();
+  const brandIds = [...new Set(rows.map((r) => String(r.brand_id ?? "")).filter(Boolean))];
+  const typeIds = [...new Set(rows.map((r) => String(r.brand_type_id ?? "")).filter(Boolean))];
+  const brandNameById = new Map<string, string>();
+  for (let i = 0; i < brandIds.length; i += 150) {
+    const { data } = await admin.from("brands").select("id, name").in("id", brandIds.slice(i, i + 150));
+    for (const row of (data ?? []) as Array<Record<string, unknown>>) {
+      brandNameById.set(String(row.id), String(row.name ?? ""));
+    }
+  }
+  const typeSlugById = new Map<string, string>();
+  for (let i = 0; i < typeIds.length; i += 150) {
+    const { data } = await admin.from("brand_types").select("id, slug").in("id", typeIds.slice(i, i + 150));
+    for (const row of (data ?? []) as Array<Record<string, unknown>>) {
+      typeSlugById.set(String(row.id), String(row.slug ?? ""));
+    }
+  }
+  const meta = new Map<string, CandidateMeta>();
+  for (const row of rows) {
+    const id = String(row.id);
+    const brandName = brandNameById.get(String(row.brand_id ?? "")) ?? null;
+    const typeSlug = typeSlugById.get(String(row.brand_type_id ?? "")) ?? null;
+    meta.set(id, {
+      id,
+      sku: String(row.sku ?? ""),
+      name: String(row.name ?? ""),
+      active: true,
+      brandName,
+      brandKey: normalizeBrandKey(brandName),
+      typeSlug,
+      family: catalogFamilyOf(typeSlug, `${String(row.name ?? "")} ${String(row.name_en ?? "")}`),
+    });
+  }
+  return meta;
+}
+
+async function findBrandId(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  brandKey: string | null,
+): Promise<string | null> {
+  if (!brandKey) return null;
+  const { data, error } = await admin.from("brands").select("id, name");
+  if (error) return null;
+  for (const row of (data ?? []) as Array<Record<string, unknown>>) {
+    if (normalizeBrandKey(String(row.name ?? "")) === brandKey) {
+      return String(row.id);
+    }
+  }
+  return null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -692,12 +809,24 @@ async function selectDisplayRows(
     textMatches.map((match) => match.id),
     fusion.viewEmbeddings,
   );
-  const textRows: SelectedRow[] = textMatches.map((match) => ({
-    product_id: match.id,
-    similarity:
-      textSimilarities.get(match.id) ??
-      (fusion.fused.has(match.id) ? fusion.fused.get(match.id)! : null),
-  }));
+  const kindOrder = { model: 0, name: 1, series: 2 } as const;
+  const textRows: SelectedRow[] = textMatches
+    .map((match) => ({
+      product_id: match.id,
+      similarity:
+        textSimilarities.get(match.id) ??
+        (fusion.fused.has(match.id) ? fusion.fused.get(match.id)! : null),
+      kind: match.kind,
+      exactSku: match.exactSku,
+    }))
+    .sort((a, b) => {
+      if (kindOrder[a.kind] !== kindOrder[b.kind]) {
+        return kindOrder[a.kind] - kindOrder[b.kind];
+      }
+      if (a.exactSku !== b.exactSku) return a.exactSku ? -1 : 1;
+      return (b.similarity ?? -1) - (a.similarity ?? -1);
+    })
+    .map(({ product_id, similarity }) => ({ product_id, similarity }));
   const textIds = new Set(textRows.map((row) => row.product_id));
 
   const compat = FAMILY_COMPAT[read.family];
@@ -710,10 +839,60 @@ async function selectDisplayRows(
 
   const compatSet = new Set(compat as CatalogFamily[]);
   const brandKey = normalizeBrandKey(read.brand);
-  const inFamily = visualSorted.filter((row) => {
+
+  // RE-PUNTUACIÓN EXACTA DE LA FAMILIA (medido el 2026-12-06): el RPC
+  // match_product_images es una búsqueda aproximada y PIERDE vecinos
+  // verdaderos enteros por familia: con la turret Uniview instalada de
+  // Jose no devolvió NI UNA turret en ninguna vista, mientras el
+  // coseno exacto de las turret Uniview contra esas mismas vistas es
+  // 0.74–0.78 (y el del par OCB que sí devolvió coincide al cuarto
+  // decimal con su coseno exacto: lo que devuelve es exacto, lo que
+  // omite es el problema). Con la familia identificada por la lectura,
+  // se puntúa la familia ENTERA con coseno exacto contra las vistas
+  // (primero la marca leída; si no basta, todo el catálogo) y se
+  // fusiona con lo que el RPC haya traído.
+  const familyScores = new Map<string, number>();
+  const noteScore = (id: string, score: number) => {
+    if (score > (familyScores.get(id) ?? 0)) familyScores.set(id, score);
+  };
+  for (const row of visualSorted) {
     const candidate = meta.get(row.product_id);
-    return candidate?.active && compatSet.has(candidate.family);
-  });
+    if (candidate?.active && compatSet.has(candidate.family)) {
+      noteScore(row.product_id, row.similarity);
+    }
+  }
+  const exactlyScored = new Set<string>();
+  const rescore = async (census: Map<string, CandidateMeta>) => {
+    for (const [id, candidate] of census) {
+      if (!meta.has(id)) meta.set(id, candidate);
+    }
+    const pending = [...census.values()]
+      .filter(
+        (candidate) =>
+          compatSet.has(candidate.family) && !exactlyScored.has(candidate.id),
+      )
+      .map((candidate) => candidate.id);
+    if (pending.length === 0) return;
+    const exact = await textMatchSimilarities(admin, pending, fusion.viewEmbeddings);
+    for (const id of pending) {
+      exactlyScored.add(id);
+      const value = exact.get(id);
+      if (value != null) noteScore(id, value);
+    }
+  };
+  const strongFamilyCount = () =>
+    [...familyScores.values()].filter((s) => s >= RELAXED_FAMILY_FLOOR).length;
+  const brandId = await findBrandId(admin, brandKey);
+  if (brandId) {
+    await rescore(await fetchCatalogMeta(admin, brandId));
+  }
+  if (strongFamilyCount() < 3) {
+    await rescore(await fetchCatalogMeta(admin, null));
+  }
+
+  const inFamily = [...familyScores.entries()]
+    .map(([product_id, similarity]) => ({ product_id, similarity }))
+    .sort((a, b) => b.similarity - a.similarity);
   const brandFirst = (a: SelectedRow & { similarity: number }, b: SelectedRow & { similarity: number }) => {
     const aBrand = brandKey && meta.get(a.product_id)?.brandKey === brandKey ? 0 : 1;
     const bBrand = brandKey && meta.get(b.product_id)?.brandKey === brandKey ? 0 : 1;
