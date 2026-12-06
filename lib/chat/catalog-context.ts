@@ -1929,6 +1929,19 @@ async function attributeSearch(
       : []),
   ].join("\n");
 
+  console.info(
+    "[chat-diag3] attr",
+    JSON.stringify({
+      kind: attrs.kind,
+      brand: attrs.brandLabels,
+      device: attrs.alarmDevice,
+      fmt: attrs.format,
+      tech: attrs.technology,
+      topScore: bestScore,
+      topRescue,
+      top: top.map((s) => s.card.sku),
+    }),
+  );
   return { cards, contextText, topScore: bestScore, topRescue };
 }
 
@@ -2197,6 +2210,20 @@ async function conceptSearch(
       nameHits: nameTypeHits,
     });
   });
+  console.info(
+    "[chat-diag3] concept-scored",
+    JSON.stringify({
+      kind: effectiveAttrs.kind,
+      brand: effectiveAttrs.brandLabels,
+      n: scored.length,
+      sample: scored.slice(0, 8).map((s) => ({
+        sku: s.base.card.sku,
+        nh: s.nameHits,
+        cs: s.conceptScore,
+        pv: s.phraseValid,
+      })),
+    }),
+  );
   if (scored.length === 0) return null;
   const finalScored = scored;
 
@@ -2259,6 +2286,15 @@ async function conceptSearch(
       : []),
   ].join("\n");
 
+  console.info(
+    "[chat-diag3] concept",
+    JSON.stringify({
+      concepts,
+      weak: [...conceptWeak],
+      topNameHits: Math.max(0, ...top.map((s) => s.nameHits)),
+      top: top.map((s) => s.base.card.sku),
+    }),
+  );
   return {
     cards,
     contextText,
