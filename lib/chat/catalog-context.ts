@@ -386,6 +386,13 @@ type DetectedAttributes = {
    */
   storageDevice: boolean;
   powerDevice: boolean;
+  /**
+   * Equipo de red como sustantivo (switch/router/access point):
+   * «un swich poe pa conectar camaras» detectaba familia cámara
+   * por la mención de propósito y la cámara con PoE salía como el
+   * producto verificado, dejando los switches fuera.
+   */
+  networkDevice: boolean;
   biometric: boolean;
   /** El cliente pidió una BARRERA (no un motor): subclase de portones. */
   barrier: boolean;
@@ -430,6 +437,7 @@ function emptyPartial(): PartialAttributes {
     bulkCable: false,
     storageDevice: false,
     powerDevice: false,
+    networkDevice: false,
     biometric: false,
     barrier: false,
     photocell: false,
@@ -814,6 +822,11 @@ function parseAttributesFromText(text: string): PartialAttributes {
     /fuente de poder|fuente de alimentacion|power supply|transformador|transformer/.test(
       t,
     );
+  // Equipo de red como sustantivo, con la falta de ortografía
+  // habitual del cliente («swich»): sin clase, la mención de
+  // propósito («pa conectar camaras») secuestraba la familia.
+  attrs.networkDevice =
+    /swich|switch|router|access point|punto de acceso|patch panel/.test(t);
   // Acceso biométrico: la huella/facial como requisito del
   // dispositivo («cerradura con huella»): las terminales existen
   // en el catálogo y su nombre lo declara.
@@ -880,7 +893,10 @@ function parseAttributesFromText(text: string): PartialAttributes {
   // familia cámara solo expulsaba al UPS real del pool dejando
   // kits de alarma como «respaldo verificado».
   if (
-    (attrs.storageDevice || attrs.powerDevice || attrs.powerBackup) &&
+    (attrs.storageDevice ||
+      attrs.powerDevice ||
+      attrs.networkDevice ||
+      attrs.powerBackup) &&
     (attrs.kind === "camera" ||
       // «Sistema de camaras» también cae en la rama kit sin la
       // palabra «kit»: ese «kit» es el sistema protegido, no el
@@ -1080,6 +1096,7 @@ async function detectAttributes(
         bulkCable: current.bulkCable || fromHistory.bulkCable,
         storageDevice: current.storageDevice || fromHistory.storageDevice,
         powerDevice: current.powerDevice || fromHistory.powerDevice,
+        networkDevice: current.networkDevice || fromHistory.networkDevice,
         biometric: current.biometric || fromHistory.biometric,
         barrier: current.barrier || fromHistory.barrier,
         photocell: current.photocell || fromHistory.photocell,
@@ -1163,6 +1180,7 @@ async function detectAttributes(
     merged.bulkCable ||
     merged.storageDevice ||
     merged.powerDevice ||
+    merged.networkDevice ||
     merged.biometric ||
     merged.barrier ||
     merged.photocell ||
@@ -1277,6 +1295,7 @@ async function mergeIntentIntoAttrs(
     currentKindIsStrong(current) ||
     current.storageDevice ||
     current.powerDevice ||
+    current.networkDevice ||
     current.powerBackup ||
     current.biometric;
   const intentKind = q.family
@@ -1459,6 +1478,7 @@ async function mergeIntentIntoAttrs(
     out.bulkCable ||
     out.storageDevice ||
     out.powerDevice ||
+    out.networkDevice ||
     out.biometric ||
     out.barrier ||
     out.photocell ||
@@ -1778,6 +1798,9 @@ async function fetchEvidenceIds(
   }
   if (attrs.biometric) {
     groups.push(orIlike(["huella", "fingerprint", "biometrico", "biométrico"]));
+  }
+  if (attrs.networkDevice) {
+    groups.push(orIlike(["switch", "router", "access point"]));
   }
   if (attrs.barrier) {
     groups.push(orIlike(["barrera", "barrier"]));
@@ -2501,6 +2524,8 @@ function scoreRow(
     storageDevice: locale === "en" ? "hard drive" : "disco duro",
     powerDevice:
       locale === "en" ? "power supply / transformer" : "fuente de poder / transformador",
+    networkDevice:
+      locale === "en" ? "network device (switch/router)" : "equipo de red (switch/router)",
     biometric:
       locale === "en" ? "fingerprint / biometric" : "huella / biométrico",
     photocell: locale === "en" ? "photocell" : "fotocelda",
@@ -2612,6 +2637,11 @@ function scoreRow(
     powerOk = /fuente|power supply|transformador|transformer/.test(nameText);
     track(powerOk, L.powerDevice, powerOk, true);
   }
+  let networkOk = false;
+  if (attrs.networkDevice) {
+    networkOk = /switch|router|access point|patch panel/.test(nameText);
+    track(networkOk, L.networkDevice, networkOk, true);
+  }
   let biometricOk = false;
   if (attrs.biometric) {
     biometricOk = /huella|fingerprint|biometrico|biometric/.test(nameText);
@@ -2712,6 +2742,7 @@ function scoreRow(
     (!attrs.bulkCable || bulkCableOk) &&
     (!attrs.storageDevice || storageOk) &&
     (!attrs.powerDevice || powerOk) &&
+    (!attrs.networkDevice || networkOk) &&
     (!attrs.biometric || biometricOk) &&
     (!attrs.photocell || photocellOk) &&
     (attrs.resolutionMp === null || resolutionOk) &&
@@ -2760,6 +2791,7 @@ async function attributeSearch(
     (attrs.bulkCable ? 1 : 0) +
     (attrs.storageDevice ? 1 : 0) +
     (attrs.powerDevice ? 1 : 0) +
+    (attrs.networkDevice ? 1 : 0) +
     (attrs.biometric ? 1 : 0) +
     (attrs.photocell ? 1 : 0) +
     (attrs.format ? 1 : 0) +
@@ -2883,6 +2915,10 @@ async function attributeSearch(
     );
   if (attrs.biometric)
     requested.push(locale === "en" ? "fingerprint / biometric" : "huella / biométrico");
+  if (attrs.networkDevice)
+    requested.push(
+      locale === "en" ? "network device (switch/router)" : "equipo de red (switch/router)",
+    );
   if (attrs.barrier)
     requested.push(locale === "en" ? "barrier" : "barrera");
   if (attrs.photocell)
@@ -3499,6 +3535,7 @@ function isBrandOnly(attrs: DetectedAttributes): boolean {
     !attrs.bulkCable &&
     !attrs.storageDevice &&
     !attrs.powerDevice &&
+    !attrs.networkDevice &&
     !attrs.biometric &&
     !attrs.barrier &&
     !attrs.photocell &&
@@ -3547,6 +3584,7 @@ function emptyDetectedAttributes(): DetectedAttributes {
     bulkCable: false,
     storageDevice: false,
     powerDevice: false,
+    networkDevice: false,
     biometric: false,
     barrier: false,
     photocell: false,
@@ -3830,6 +3868,7 @@ export async function buildChatCatalogContext(
       attrs.bulkCable ||
       attrs.storageDevice ||
       attrs.powerDevice ||
+      attrs.networkDevice ||
       attrs.biometric ||
       attrs.photocell ||
       attrs.resolutionMp !== null ||
@@ -3853,7 +3892,10 @@ export async function buildChatCatalogContext(
     // la familia vecina («grabadores» por un disco que no se
     // vende suelto), que es peor que no traer nada.
     if (
-      (attrs.storageDevice || attrs.powerDevice || attrs.biometric) &&
+      (attrs.storageDevice ||
+        attrs.powerDevice ||
+        attrs.networkDevice ||
+        attrs.biometric) &&
       (attrs.kind === null || attrs.kind === "camera") &&
       !(byAttributes && byAttributes.topHardOk)
     ) {
