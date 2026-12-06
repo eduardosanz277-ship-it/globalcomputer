@@ -396,6 +396,8 @@ type TextMatch = {
   kind: "model" | "name" | "series";
   /** El SKU del producto coincide exactamente con el modelo leído. */
   exactSku: boolean;
+  /** El producto pertenece a la familia identificada en la foto. */
+  familyMatch: boolean;
 };
 
 function normalizeModelKey(raw: string): string {
@@ -587,6 +589,9 @@ async function findTextMatches(
             job.kind === "model" &&
             modelKey.length >= 4 &&
             normalizeModelKey(candidate.sku) === modelKey,
+          familyMatch:
+            familyKnown &&
+            (compat as CatalogFamily[]).includes(candidate.family),
         });
       }
     }
@@ -894,11 +899,18 @@ async function selectDisplayRows(
         (fusion.fused.has(match.id) ? fusion.fused.get(match.id)! : null),
       kind: match.kind,
       exactSku: match.exactSku,
+      familyMatch: match.familyMatch,
     }))
     .sort((a, b) => {
       if (kindOrder[a.kind] !== kindOrder[b.kind]) {
         return kindOrder[a.kind] - kindOrder[b.kind];
       }
+      // El texto del modelo suele nombrar la raíz compartida por el
+      // producto y sus variantes (la cámara y su kit): la familia
+      // fotografiada desempata antes que la igualdad de SKU (medido:
+      // el pantallazo de la ficha del kit IPC-D dejaba la cámara
+      // suelta por encima del kit fotografiado).
+      if (a.familyMatch !== b.familyMatch) return a.familyMatch ? -1 : 1;
       if (a.exactSku !== b.exactSku) return a.exactSku ? -1 : 1;
       return (b.similarity ?? -1) - (a.similarity ?? -1);
     })
