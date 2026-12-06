@@ -263,9 +263,25 @@ async function buildContextFromCards(
 /* ------------------------------------------------------------------ */
 
 type ProductFormat = "bullet" | "turret" | "dome" | "ptz";
-type ProductKind = "camera" | "kit" | "nvr" | "dvr" | "gate" | "intercom";
+type ProductKind =
+  | "camera"
+  | "kit"
+  | "nvr"
+  | "dvr"
+  | "gate"
+  | "intercom"
+  | "alarm";
 type Technology = "ip" | "analog";
 type GateType = "sliding" | "swing";
+/** Dispositivo de alarma pedido: contacto de puerta/ventana, PIR, etc. */
+type AlarmDevice =
+  | "door_contact"
+  | "motion"
+  | "smoke"
+  | "flood"
+  | "siren"
+  | "glass"
+  | "panic";
 
 type DetectedAttributes = {
   brandIds: string[];
@@ -279,6 +295,7 @@ type DetectedAttributes = {
   autoTracking: boolean;
   format: ProductFormat | null;
   kind: ProductKind | null;
+  alarmDevice: AlarmDevice | null;
   channels: number | null;
   poe: boolean;
   technology: Technology | null;
@@ -302,6 +319,7 @@ function emptyPartial(): PartialAttributes {
     autoTracking: false,
     format: null,
     kind: null,
+    alarmDevice: null,
     channels: null,
     poe: false,
     technology: null,
@@ -334,6 +352,142 @@ const INTERCOM_KIND_RE =
 /** ¿El producto pertenece a la familia de videoporteros/intercomunicación? */
 const INTERCOM_PRODUCT_RE =
   /intercom|video ?portero|videoportero|frente de calle|door ?station|door ?phone|doorbell|estacion de puerta|estacion interior|indoor station|kit de intercom/;
+
+/**
+ * Familia de ALARMAS y sus dispositivos: el cliente habla el lenguaje
+ * del oficio («un contacto de alarma», «un sensor de movimiento», «un
+ * detector de humo») pero el catálogo nombra los mismos productos por
+ * su línea comercial (DoorProtect, MotionProtect, FireProtect,
+ * LeaksProtect…) bajo el tipo único «Alarmas», sin la palabra del
+ * cliente en el nombre. Sin esta interpretación, «contacto de alarma
+ * Ajax» no detectaba familia alguna, caía al respaldo por palabras
+ * clave y el chat negaba productos que sí existen (fallo en vivo del
+ * 2026-12-06). Los regex de INTENCIÓN leen el mensaje del cliente; los
+ * de PRODUCTO leen el nombre/tipo del registro, donde manda la línea
+ * comercial o la designación funcional («Contacto Magnético…»).
+ */
+const ALARM_DEVICE_INTENT_RES: Record<AlarmDevice, RegExp> = {
+  door_contact:
+    /door ?protect|contacto magnetico|contacto de (puerta|ventana|alarma)|contacto para (puerta|ventana)|sensor de apertura|sensores de apertura|sensor magnetico|sensor de (puerta|ventana)|door ?contact|magnetic contact/,
+  motion:
+    /motion ?protect|sensor de movimiento|detector de movimiento|sensores de movimiento|motion (sensor|detector)|sensor pir|detector pir/,
+  smoke:
+    /fire ?protect|sensor de humo|detector de humo|sensores de humo|sensor de incendio|detector de incendio|smoke (sensor|detector|alarm)|detector de calor|sensor de calor|monoxido|carbon monoxide/,
+  flood:
+    /leaks ?protect|sensor de inundacion|detector de inundacion|sensores de inundacion|inundacion|fuga de agua|water leak|leak (sensor|detector)|sensor de agua|detector de agua/,
+  siren: /sirenas?|\bsiren\b|home ?siren|street ?siren/,
+  glass:
+    /glass ?protect|glass ?break|glassbreak|rotura de cristal|detector de cristal|sensor de cristal|detector de vidrio|sensor de vidrio/,
+  panic: /boton de panico|panic button|boton de emergencia|botones de emergencia/,
+};
+
+const ALARM_DEVICE_PRODUCT_RES: Record<AlarmDevice, RegExp> = {
+  door_contact:
+    /door ?protect|contacto magnetico|sensor de apertura|sensores de apertura|magnetic contact|door ?contact|sensor magnetico|contacto de puerta|contacto de ventana/,
+  motion:
+    /motion ?protect|sensor de movimiento|detector de movimiento|sensores de movimiento|motion (sensor|detector)/,
+  smoke:
+    /fire ?protect|detector de humo|sensor de humo|detectores de humo|detector de incendio|sensor de incendio|detectores de incendio|smoke|detector de calor|monoxido/,
+  flood:
+    /leaks ?protect|inundacion|fuga de agua|water leak|detector de agua|sensor de agua/,
+  siren: /siren|sirena|sirenas/,
+  glass:
+    /glass ?protect|glass ?break|glassbreak|rotura de cristal|detector de cristal|sensor de cristal|sensores de apertura y cristal/,
+  panic: /boton de panico|panic button|boton de emergencia|botones de emergencia/,
+};
+
+/** Cualquier dispositivo de alarma reconocible en el nombre del producto. */
+const ALARM_ANY_DEVICE_RE = new RegExp(
+  Object.values(ALARM_DEVICE_PRODUCT_RES)
+    .map((re) => re.source)
+    .join("|"),
+);
+
+/** Términos de evidencia (ilike sobre el registro completo) por dispositivo. */
+const ALARM_EVIDENCE_TERMS: Record<AlarmDevice, string[]> = {
+  door_contact: [
+    "doorprotect",
+    "door protect",
+    "contacto magnético",
+    "contacto magnetico",
+    "sensor de apertura",
+    "magnetic contact",
+    "door contact",
+  ],
+  motion: [
+    "motionprotect",
+    "motion protect",
+    "sensor de movimiento",
+    "detector de movimiento",
+    "motion sensor",
+    "motion detector",
+  ],
+  smoke: [
+    "fireprotect",
+    "fire protect",
+    "detector de humo",
+    "sensor de humo",
+    "smoke detector",
+    "detector de incendio",
+    "monóxido",
+    "monoxido",
+  ],
+  flood: [
+    "leaksprotect",
+    "leaks protect",
+    "inundación",
+    "inundacion",
+    "fuga de agua",
+    "water leak",
+  ],
+  siren: ["siren", "sirena"],
+  glass: [
+    "glassprotect",
+    "glass protect",
+    "glass break",
+    "glassbreak",
+    "rotura de cristal",
+    "detector de cristal",
+  ],
+  panic: [
+    "botón de pánico",
+    "boton de panico",
+    "panic button",
+    "botón de emergencia",
+    "boton de emergencia",
+  ],
+};
+
+const ALARM_DEVICE_LABELS: Record<AlarmDevice, string> = {
+  door_contact:
+    "contacto de alarma / sensor de apertura de puerta o ventana (door contact)",
+  motion: "sensor de movimiento de alarma (PIR / motion sensor)",
+  smoke: "detector de humo / incendio de alarma (smoke detector)",
+  flood: "sensor de inundación / fuga de agua (water leak sensor)",
+  siren: "sirena de alarma (siren)",
+  glass: "detector de rotura de cristal (glass break)",
+  panic: "botón de pánico / emergencia (panic button)",
+};
+
+/**
+ * Dispositivo de alarma que pide el cliente, si lo nombra. Además de los
+ * nombres del oficio y las líneas comerciales, «contacto» a secas con
+ * contexto de alarma («un contacto de alarma», «contactos para la
+ * alarma») es el sensor de puerta/ventana: así lo llama todo el sector.
+ * «Contacto» sin contexto de alarma NO se interpreta (puede ser «¿cómo
+ * los contacto?»), y esa ambigüedad se respeta.
+ */
+function parseAlarmDevice(t: string): AlarmDevice | null {
+  for (const device of Object.keys(
+    ALARM_DEVICE_INTENT_RES,
+  ) as AlarmDevice[]) {
+    if (ALARM_DEVICE_INTENT_RES[device].test(t)) return device;
+  }
+  if (/\bcontactos?\b/.test(t) && /\balarmas?\b|\balarm\b/.test(t)) {
+    return "door_contact";
+  }
+  return null;
+}
 const GATE_TYPE_RES: Record<GateType, RegExp> = {
   sliding: /corredera|corrediz|deslizante|sliding/,
   swing: /batiente|abatible|swing/,
@@ -400,6 +554,8 @@ function parseAttributesFromText(text: string): PartialAttributes {
   else if (/\bturret\b/.test(t) || /\btorreta\b/.test(t)) attrs.format = "turret";
   else if (/\bdomo\b/.test(t) || /\bdome\b/.test(t)) attrs.format = "dome";
 
+  attrs.alarmDevice = parseAlarmDevice(t);
+
   if (INTERCOM_KIND_RE.test(t)) {
     // Videoporteros antes que portones: «video portero» no es un motor de
     // portón aunque comparta la raíz «port-».
@@ -411,6 +567,11 @@ function parseAttributesFromText(text: string): PartialAttributes {
     if (GATE_TYPE_RES.sliding.test(t)) attrs.gateType = "sliding";
     else if (GATE_TYPE_RES.swing.test(t)) attrs.gateType = "swing";
     attrs.capacityKg = parseCapacityKg(t);
+  } else if (attrs.alarmDevice) {
+    // Un dispositivo de alarma nombrado (contacto, PIR, humo…) manda la
+    // familia: no es una cámara ni un kit aunque el historial venga de
+    // otro tema.
+    attrs.kind = "alarm";
   } else if (/\bkit\b/.test(t) || /sistema de camaras/.test(t) || /paquete de camaras/.test(t)) {
     attrs.kind = "kit";
   } else if (/\bnvr\b/.test(t)) {
@@ -419,6 +580,14 @@ function parseAttributesFromText(text: string): PartialAttributes {
     attrs.kind = "dvr";
   } else if (/\bcamara/.test(t) || /\bcamera/.test(t)) {
     attrs.kind = "camera";
+  }
+
+  // «Quiero una alarma Ajax» sin dispositivo nombrado: la familia es
+  // alarmas (hubs, sensores, teclados de esa marca), no el respaldo por
+  // palabras clave. Va tras la rama de cámara para que «cámara con
+  // alarma» siga siendo una cámara.
+  if (!attrs.kind && /\balarmas?\b|\balarm system|sistema de alarma/.test(t)) {
+    attrs.kind = "alarm";
   }
 
   const channelsMatch = t.match(/(\d{1,2})\s*(?:camaras|canales|channels?|ch)\b/);
@@ -598,6 +767,7 @@ async function detectAttributes(
         autoTracking: current.autoTracking || fromHistory.autoTracking,
         format: current.format ?? fromHistory.format,
         kind: current.kind ?? fromHistory.kind,
+        alarmDevice: current.alarmDevice ?? fromHistory.alarmDevice,
         channels: current.channels ?? fromHistory.channels,
         poe: current.poe || fromHistory.poe,
         technology: current.technology ?? fromHistory.technology,
@@ -655,6 +825,7 @@ async function detectAttributes(
     merged.autoTracking ||
     merged.format !== null ||
     merged.kind !== null ||
+    merged.alarmDevice !== null ||
     merged.channels !== null ||
     merged.poe ||
     merged.technology !== null ||
@@ -801,6 +972,11 @@ async function fetchTypeGroupIds(
   const patterns: RegExp[] = [];
   if (attrs.format === "ptz") patterns.push(/ptz/);
   if (attrs.kind === "intercom") patterns.push(/intercom|video ?portero/);
+  // Familia alarmas: por regla de la tienda TODOS los dispositivos de
+  // alarma de una marca viven bajo el tipo único «Alarmas», así que el
+  // tipo trae la familia entera y el dispositivo pedido filtra después
+  // por el nombre (DoorProtect, MotionProtect…).
+  if (attrs.kind === "alarm") patterns.push(/alarma|alarm/);
   if (patterns.length === 0) return [];
   try {
     const types = await listStoreTypes();
@@ -908,6 +1084,14 @@ async function fetchEvidenceIds(
         "estacion interior",
       ]),
     );
+  }
+  if (attrs.alarmDevice) {
+    // Evidencia del dispositivo de alarma: la línea comercial
+    // (DoorProtect…) o la designación funcional (contacto magnético…)
+    // en cualquier campo del registro, en ES o EN.
+    groups.push(orIlike(ALARM_EVIDENCE_TERMS[attrs.alarmDevice]));
+  } else if (attrs.kind === "alarm") {
+    groups.push(orIlike(["alarma", "alarm", "hub", "sirena", "sensor"]));
   }
   if (attrs.poe) {
     groups.push(orIlike(["poe"]));
@@ -1101,6 +1285,31 @@ function isGateProduct(nameText: string, typeText: string): boolean {
 }
 
 /**
+ * ¿El producto ES el dispositivo de alarma pedido (o, sin dispositivo
+ * nombrado, pertenece a la familia de alarmas)? El nombre manda: la
+ * línea comercial (DoorProtect, MotionProtect, FireProtect…) o la
+ * designación funcional («Contacto Magnético Inalámbrico…») viven en
+ * el nombre, y el tipo de catálogo de la familia es el genérico
+ * «Alarmas» para todos los dispositivos. La ficha completa NO se usa
+ * como evidencia del dispositivo: la descripción de un hub enumera los
+ * sensores compatibles y colaría el hub como si fuera cada sensor.
+ */
+function isAlarmProduct(
+  nameText: string,
+  typeText: string,
+  device: AlarmDevice | null,
+): boolean {
+  if (device) {
+    return ALARM_DEVICE_PRODUCT_RES[device].test(`${nameText} ${typeText}`);
+  }
+  return (
+    /alarma|alarm/.test(typeText) ||
+    ALARM_ANY_DEVICE_RE.test(nameText) ||
+    /\bhub\b|keypad|teclado|panel de control/.test(nameText)
+  );
+}
+
+/**
  * ¿El nombre marca el producto como ACCESORIO de cámara (soporte, caja
  * de conexiones, montaje) y no como cámara? Esos productos traen
  * «para cámaras …» en el título y colaban en la familia cámara por esa
@@ -1180,9 +1389,11 @@ function scoreRow(
               : attrs.kind === "intercom"
                 ? INTERCOM_PRODUCT_RE.test(nameText) ||
                   INTERCOM_PRODUCT_RE.test(typeText)
-                : (/\bdvr\b|\bxvr\b/.test(nameText) &&
-                    !/\bkits?\b/.test(nameText) &&
-                    !/\bkits?\b/.test(typeText));
+                : attrs.kind === "alarm"
+                  ? isAlarmProduct(nameText, typeText, attrs.alarmDevice)
+                  : (/\bdvr\b|\bxvr\b/.test(nameText) &&
+                      !/\bkits?\b/.test(nameText) &&
+                      !/\bkits?\b/.test(typeText));
     if (!kindOk) return null;
   }
 
@@ -1448,6 +1659,14 @@ async function attributeSearch(
         ? "video door phone / intercom"
         : "video portero / intercomunicador",
     );
+  if (attrs.kind === "alarm")
+    requested.push(
+      attrs.alarmDevice
+        ? ALARM_DEVICE_LABELS[attrs.alarmDevice]
+        : locale === "en"
+          ? "alarm system / alarm sensors"
+          : "alarma / sensores de alarma",
+    );
   if (attrs.gateType === "sliding")
     requested.push(locale === "en" ? "sliding" : "corredera");
   if (attrs.gateType === "swing")
@@ -1507,6 +1726,7 @@ function isBrandOnly(attrs: DetectedAttributes): boolean {
     !attrs.autoTracking &&
     attrs.format === null &&
     attrs.kind === null &&
+    attrs.alarmDevice === null &&
     attrs.channels === null &&
     !attrs.poe &&
     attrs.technology === null &&
