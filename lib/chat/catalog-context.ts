@@ -292,6 +292,7 @@ type ProductKind =
   | "kit"
   | "nvr"
   | "dvr"
+  | "recorder"
   | "gate"
   | "intercom"
   | "alarm";
@@ -766,10 +767,15 @@ function parseAttributesFromText(text: string): PartialAttributes {
     attrs.kind = "alarm";
   }
 
-  const channelsMatch = t.match(/(\d{1,2})\s*(?:camaras|canales|channels?|ch)\b/);
+  const channelsMatch = t.match(
+    /(\d{1,2})\s*-?\s*(?:camaras|canales|channels?|ch)\b/,
+  );
   if (
     channelsMatch &&
-    (attrs.kind === "kit" || attrs.kind === "nvr" || attrs.kind === "dvr")
+    (attrs.kind === "kit" ||
+      attrs.kind === "nvr" ||
+      attrs.kind === "dvr" ||
+      attrs.kind === "recorder")
   ) {
     attrs.channels = parseInt(channelsMatch[1], 10);
   }
@@ -1047,6 +1053,255 @@ async function detectAttributes(
 }
 
 /* ------------------------------------------------------------------ */
+/* Fusión interpretación → atributos (reestructura 2026-12-06)         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * ¿La familia determinista del mensaje ACTUAL es FUERTE? Lo es cuando
+ * el cliente usó el nombre técnico o inequívoco del producto (un
+ * dispositivo de alarma nombrado, videoportero, portón, kit, NVR,
+ * DVR): esa detección es literal y manda. Es DÉBIL cuando salió de
+ * una palabra genérica («camaras» a secas, que puede ser el
+ * propósito y no el producto — «un servidor para 4 camaras» — o
+ * «alarma» sin dispositivo): ahí el significado interpretado manda.
+ */
+function currentKindIsStrong(current: PartialAttributes): boolean {
+  if (!current.kind) return false;
+  if (current.kind === "camera") return false;
+  if (current.kind === "alarm" && !current.alarmDevice) return false;
+  return true;
+}
+
+const STRUCTURED_FAMILY_TO_KIND: Record<string, ProductKind | null> = {
+  camera: "camera",
+  recorder_dvr: "dvr",
+  recorder_nvr: "nvr",
+  recorder: "recorder",
+  kit: "kit",
+  alarm: "alarm",
+  gate: "gate",
+  intercom: "intercom",
+  access: null,
+  network: null,
+  power: null,
+  storage: null,
+  cable: null,
+  other: null,
+};
+
+/** ¿El número aparece como token en los textos? (ancla anti-invención). */
+function numberAppearsIn(value: number, texts: string[]): boolean {
+  const joined = scoringText(texts.join(" "));
+  const tokens = joined.replace(/[^a-z0-9\s]/g, " ").split(/\s+/);
+  if (tokens.includes(String(value))) return true;
+  // «4K» es como el cliente dice 8 MP sin escribir el número.
+  if (value === 8 && /\b4k\b/.test(joined)) return true;
+  return false;
+}
+
+/**
+ * Ejecuta la consulta ESTRUCTURADA de la interpretación sobre los
+ * atributos deterministas. Reglas de precedencia:
+ * - Lo LITERAL del mensaje actual que la capa determinista ya leyó
+ *   (la tecnología con su negación, los números con su unidad, la
+ *   familia técnica fuerte) NO se pisa: es un hecho del texto.
+ * - El SIGNIFICADO interpretado manda sobre la familia débil o
+ *   heredada y rellena los atributos que la lectura literal no
+ *   alcanza (la tecnología dicha como «las de red», el formato
+ *   dicho como «la que se mueve»).
+ * - Los números interpretados solo valen ANCLADOS: el número tiene
+ *   que aparecer en el mensaje o en el historial (la interpretación
+ *   no puede inventar un «16» que el cliente no dijo).
+ * - Las banderas duras (solar, UPS, rollo) interpretadas exigen
+ *   rastro literal en el texto; las blandas (audio, PoE, color de
+ *   noche, tracking) se aceptan del significado.
+ * - Marca y exclusiones interpretadas se resuelven contra las
+ *   marcas vivas de la tienda: un nombre que no es marca de la
+ *   tienda no filtra nada.
+ * La validación sigue siendo la de siempre (scoreRow contra el
+ * registro): esta fusión decide QUÉ se busca, nunca qué existe.
+ */
+async function mergeIntentIntoAttrs(
+  attrs: DetectedAttributes | null,
+  intent: ChatIntent,
+  message: string,
+  historyTexts: string[],
+): Promise<DetectedAttributes | null> {
+  const q = intent.structured;
+  if (!q) return attrs;
+  const out: DetectedAttributes = {
+    ...(attrs ?? emptyDetectedAttributes()),
+  };
+  const current = parseAttributesFromText(message);
+  const strongCurrent = currentKindIsStrong(current);
+  const intentKind = q.family
+    ? (STRUCTURED_FAMILY_TO_KIND[q.family] ?? null)
+    : null;
+  const intentDevice = (q.alarmDevice as AlarmDevice | null) ?? null;
+
+  // FAMILIA Y DISPOSITIVO.
+  if (!strongCurrent && intentDevice) {
+    out.kind = "alarm";
+    out.alarmDevice = intentDevice;
+    out.currentKind = "alarm";
+    out.currentAlarmDevice = intentDevice;
+  } else if (!strongCurrent && intentKind) {
+    out.kind = intentKind;
+    out.currentKind = intentKind;
+    if (intentKind !== "alarm" && !current.alarmDevice) {
+      // El dispositivo heredado de otro tema no contamina la
+      // familia nueva (su evidencia traía sensores al pool de una
+      // búsqueda de grabadores).
+      out.alarmDevice = null;
+    }
+  }
+
+  // TECNOLOGÍA: la del mensaje actual leída literalmente (con su
+  // negación) manda; la interpretada sustituye a la heredada del
+  // historial, que es donde el significado del turno actual se
+  // perdía («las de red» tras hablar de análogas).
+  if (!current.technology && q.technology) {
+    out.technology = q.technology;
+  }
+
+  // NÚMEROS ANCLADOS. En un refinamiento, el número del fragmento
+  // actual sustituye al heredado («mejor la de 5» tras pedir la
+  // de 8): por eso el ancla en el mensaje actual pisa el valor
+  // fusionado cuando el turno es refinamiento.
+  const inMessage = (v: number) => numberAppearsIn(v, [message]);
+  const inConversation = (v: number) =>
+    numberAppearsIn(v, [message, ...historyTexts]);
+  if (
+    q.resolutionMp !== null &&
+    inConversation(q.resolutionMp) &&
+    (out.resolutionMp === null ||
+      (q.refinesPrevious && inMessage(q.resolutionMp)))
+  ) {
+    out.resolutionMp = q.resolutionMp;
+  }
+  if (
+    q.channels !== null &&
+    inConversation(q.channels) &&
+    (out.channels === null || (q.refinesPrevious && inMessage(q.channels)))
+  ) {
+    out.channels = q.channels;
+  }
+  if (
+    q.capacityKg !== null &&
+    inConversation(q.capacityKg) &&
+    out.capacityKg === null
+  ) {
+    out.capacityKg = q.capacityKg;
+  }
+
+  // FORMATO: solo tiene sentido en cámaras (o sin familia); en un
+  // grabador o un kit un formato interpretado es ruido.
+  if (
+    out.format === null &&
+    q.format &&
+    (out.kind === "camera" || out.kind === null)
+  ) {
+    out.format = q.format;
+  }
+
+  // BANDERAS.
+  if (q.colorNight) out.colorNight = true;
+  if (q.audio) out.audio = true;
+  if (q.poe) out.poe = true;
+  if (q.autoTracking) out.autoTracking = true;
+  const allText = scoringText([message, ...historyTexts].join(" "));
+  if (q.solar && /\bsol\b|\bsolar\b/.test(allText)) out.solar = true;
+  if (q.powerBackup && /\bups\b|respaldo|bateria|apag/.test(allText)) {
+    out.powerBackup = true;
+  }
+  if (q.bulkCable && /rollo|bobina|carrete|granel|pedazos|bulk/.test(allText)) {
+    out.bulkCable = true;
+  }
+
+  // CANALES: si la familia final es grabador o kit y el número está
+  // en el mensaje con su unidad, se lee literal («servidor para 4
+  // camaras»: la lectura determinista no lo recogió porque en su
+  // pase la familia aún era «cámara»). Y a la inversa: sin familia
+  // de grabador/kit, un número de canales no es un atributo (el
+  // «grabador de 16 canales» mencionado de paso al pedir un disco
+  // no convierte la búsqueda en una de grabadores).
+  if (
+    out.channels === null &&
+    (out.kind === "kit" ||
+      out.kind === "nvr" ||
+      out.kind === "dvr" ||
+      out.kind === "recorder")
+  ) {
+    const m = scoringText(message).match(
+      /(\d{1,2})\s*-?\s*(?:camaras|canales|channels?|ch)\b/,
+    );
+    if (m) out.channels = parseInt(m[1], 10);
+  }
+  if (
+    out.kind !== "kit" &&
+    out.kind !== "nvr" &&
+    out.kind !== "dvr" &&
+    out.kind !== "recorder" &&
+    !current.channels
+  ) {
+    out.channels = null;
+  }
+
+  // MARCA Y EXCLUSIONES interpretadas, resueltas contra la tienda.
+  try {
+    const brands = await listStoreBrands();
+    if (out.brandIds.length === 0 && q.brand) {
+      const found = detectBrandMentions(q.brand, brands);
+      if (found.positive.ids.length > 0) {
+        out.brandIds = found.positive.ids;
+        out.brandLabels = found.positive.labels;
+      }
+    }
+    for (const name of q.excludedBrands) {
+      const found = detectBrandMentions(name, brands);
+      found.positive.ids.forEach((id, i) => {
+        if (!out.excludedBrandIds.includes(id)) {
+          out.excludedBrandIds = [...out.excludedBrandIds, id];
+          out.excludedBrandLabels = [
+            ...out.excludedBrandLabels,
+            found.positive.labels[i],
+          ];
+        }
+      });
+    }
+    if (out.excludedBrandIds.length > 0) {
+      const keep = out.brandIds
+        .map((id, i) => ({ id, label: out.brandLabels[i] }))
+        .filter(({ id }) => !out.excludedBrandIds.includes(id));
+      out.brandIds = keep.map((k) => k.id);
+      out.brandLabels = keep.map((k) => k.label);
+    }
+  } catch (error) {
+    console.error("[chat] fallo resolviendo marcas interpretadas:", error);
+  }
+
+  const hasAny =
+    out.brandIds.length > 0 ||
+    out.excludedBrandIds.length > 0 ||
+    out.resolutionMp !== null ||
+    out.colorNight ||
+    out.audio ||
+    out.autoTracking ||
+    out.solar ||
+    out.powerBackup ||
+    out.bulkCable ||
+    out.format !== null ||
+    out.kind !== null ||
+    out.alarmDevice !== null ||
+    out.channels !== null ||
+    out.poe ||
+    out.technology !== null ||
+    out.capacityKg !== null ||
+    out.gateType !== null;
+  return hasAny ? out : attrs;
+}
+
+/* ------------------------------------------------------------------ */
 /* Recuperación y puntuación por atributos                             */
 /* ------------------------------------------------------------------ */
 
@@ -1218,6 +1473,13 @@ async function fetchTypeGroupIds(
   const patterns: RegExp[] = [];
   if (attrs.format === "ptz") patterns.push(/ptz/);
   if (attrs.kind === "intercom") patterns.push(/intercom|video ?portero/);
+  // Grabadores: la tienda clasifica cada grabador bajo el tipo
+  // literal «NVR» o «DVR» de su marca; ese tipo trae al pool a los
+  // grabadores cuyo nombre no trae la sigla (los Uniview «Digital
+  // Video Recorder» / «Network Video Recorder»).
+  if (attrs.kind === "nvr") patterns.push(/\bnvr\b/);
+  if (attrs.kind === "dvr") patterns.push(/\bdvr\b/);
+  if (attrs.kind === "recorder") patterns.push(/\bnvr\b|\bdvr\b/);
   // Familia alarmas: por regla de la tienda TODOS los dispositivos de
   // alarma de una marca viven bajo el tipo único «Alarmas», así que el
   // tipo trae la familia entera y el dispositivo pedido filtra después
@@ -1369,14 +1631,36 @@ async function fetchEvidenceIds(
   }
   if (attrs.channels !== null) {
     // Los canales se documentan en el nombre o la ficha («de 32
-    // Canales», «32-channel input»): el grupo trae al pool a los
-    // grabadores que los declaran y scoreRow verifica el número.
+    // Canales», «32-channel input», «16-ch», «(16ch)»): el grupo
+    // trae al pool a los grabadores que los declaran y scoreRow
+    // verifica el número.
     groups.push(
       orIlike([
         `${attrs.channels} canales`,
         `${attrs.channels} channels`,
         `${attrs.channels} channel`,
+        `${attrs.channels}ch`,
+        `${attrs.channels}-ch`,
       ]),
+    );
+  }
+  if (
+    attrs.kind === "nvr" ||
+    attrs.kind === "dvr" ||
+    attrs.kind === "recorder"
+  ) {
+    // La familia grabadores también trae su evidencia por nombre:
+    // sin este grupo, un pedido de grabador sin atributos de detalle
+    // («necesito un servidor para camaras») no reunía pool alguno y
+    // el chat negaba una familia entera que sí existe.
+    groups.push(
+      orIlike(
+        attrs.kind === "nvr"
+          ? ["nvr", "network video recorder"]
+          : attrs.kind === "dvr"
+            ? ["dvr", "xvr", "digital video recorder"]
+            : ["nvr", "dvr", "xvr", "grabador", "video recorder"],
+      ),
     );
   }
   if (attrs.poe) {
@@ -1711,6 +1995,12 @@ function classifyTechnology(
     /turbo ?hd|turbohd|hdtvi|hd tvi|\btvi\b/.test(fullText) ||
     /\b2ce\d|\b2cc\d/.test(skuText);
   if (hasTvi) return "analog";
+  // Un NVR es, por definición del propio nombre (Network Video
+  // Recorder), un grabador de red: tecnología IP aunque su ficha no
+  // repita «ONVIF» en el texto que llegó al pool. Sin esta regla, el
+  // NVR correcto no verificaba el atributo tecnología y el resultado
+  // quedaba a merced de la redacción del modelo.
+  if (/\bnvr\b/.test(nameText)) return "ip";
   const hasNet =
     /\bip\b/.test(nameText) ||
     /onvif|rtsp|ethernet|rj ?45/.test(fullText) ||
@@ -1895,6 +2185,22 @@ function scoreRow(
   );
 
   if (attrs.kind) {
+    // Grabador según su registro: la sigla (NVR/DVR/XVR), la
+    // designación completa («Network Video Recorder», «Digital
+    // Video Recorder» — así nombra Uniview a los suyos, sin la
+    // sigla suelta) o el tipo de catálogo de la tienda. Un kit que
+    // nombra su grabador no es un grabador suelto.
+    const isKitName = /\bkits?\b/.test(nameText) || /\bkits?\b/.test(typeText);
+    const isNvrRow =
+      (/\bnvr\b/.test(nameText) ||
+        /network video recorder/.test(nameText) ||
+        /\bnvr\b/.test(typeText)) &&
+      !isKitName;
+    const isDvrRow =
+      (/\bdvr\b|\bxvr\b/.test(nameText) ||
+        /digital video recorder/.test(nameText) ||
+        /\bdvr\b/.test(typeText)) &&
+      !isKitName;
     const kindOk =
       attrs.kind === "camera"
         ? (/camara|camera/.test(nameText) || /camara|camera/.test(typeText)) &&
@@ -1905,20 +2211,17 @@ function scoreRow(
         : attrs.kind === "kit"
           ? /\bkit\b/.test(nameText) || /\bkit\b/.test(typeText)
           : attrs.kind === "nvr"
-            ? // Un kit que nombra su NVR no es un grabador suelto.
-              /\bnvr\b/.test(nameText) &&
-              !/\bkits?\b/.test(nameText) &&
-              !/\bkits?\b/.test(typeText)
-            : attrs.kind === "gate"
-              ? isGateProduct(nameText, typeText)
-              : attrs.kind === "intercom"
-                ? INTERCOM_PRODUCT_RE.test(nameText) ||
-                  INTERCOM_PRODUCT_RE.test(typeText)
-                : attrs.kind === "alarm"
-                  ? isAlarmProduct(nameText, typeText, attrs.alarmDevice)
-                  : (/\bdvr\b|\bxvr\b/.test(nameText) &&
-                      !/\bkits?\b/.test(nameText) &&
-                      !/\bkits?\b/.test(typeText));
+            ? isNvrRow
+            : attrs.kind === "recorder"
+              ? isNvrRow || isDvrRow
+              : attrs.kind === "gate"
+                ? isGateProduct(nameText, typeText)
+                : attrs.kind === "intercom"
+                  ? INTERCOM_PRODUCT_RE.test(nameText) ||
+                    INTERCOM_PRODUCT_RE.test(typeText)
+                  : attrs.kind === "alarm"
+                    ? isAlarmProduct(nameText, typeText, attrs.alarmDevice)
+                    : isDvrRow;
     if (!kindOk) return null;
   }
 
@@ -2026,7 +2329,7 @@ function scoreRow(
   let channelsOk = false;
   if (attrs.channels !== null) {
     const channelNumbers = new Set<number>();
-    for (const match of nameText.matchAll(/(\d{1,2})\s*(?:camaras|canales|channels?|ch)\b/g)) {
+    for (const match of nameText.matchAll(/(\d{1,2})\s*-?\s*(?:camaras|canales|channels?|ch)\b/g)) {
       channelNumbers.add(parseInt(match[1], 10));
     }
     channelsOk = channelNumbers.has(attrs.channels);
@@ -2111,14 +2414,18 @@ function scoreRow(
       : attrs.kind === "kit"
         ? /\bkit\b/.test(nameText)
         : attrs.kind === "nvr"
-          ? /\bnvr\b/.test(nameText)
+          ? /\bnvr\b/.test(nameText) || /network video recorder/.test(nameText)
           : attrs.kind === "dvr"
-            ? /\bdvr\b|\bxvr\b/.test(nameText)
-            : attrs.kind === "gate"
-              ? isGateProduct(nameText, "")
-              : attrs.kind === "intercom"
-                ? INTERCOM_PRODUCT_RE.test(nameText)
-                : isAlarmProduct(nameText, "", attrs.alarmDevice);
+            ? /\bdvr\b|\bxvr\b/.test(nameText) ||
+              /digital video recorder/.test(nameText)
+            : attrs.kind === "recorder"
+              ? /\bnvr\b|\bdvr\b|\bxvr\b/.test(nameText) ||
+                /video recorder/.test(nameText)
+              : attrs.kind === "gate"
+                ? isGateProduct(nameText, "")
+                : attrs.kind === "intercom"
+                  ? INTERCOM_PRODUCT_RE.test(nameText)
+                  : isAlarmProduct(nameText, "", attrs.alarmDevice);
 
   // Atributos duros: los que el cliente nombró como requisito y la
   // ficha verifica de forma binaria. Resolución y tecnología entran
@@ -2294,6 +2601,20 @@ async function attributeSearch(
   if (attrs.technology === "ip") requested.push("IP");
   if (attrs.technology === "analog")
     requested.push(locale === "en" ? "analog (Turbo HD)" : "análoga (Turbo HD)");
+  if (attrs.kind === "nvr")
+    requested.push(
+      locale === "en" ? "NVR (network video recorder)" : "grabador NVR (de red)",
+    );
+  if (attrs.kind === "dvr")
+    requested.push(
+      locale === "en"
+        ? "DVR/XVR (analog recorder)"
+        : "grabador DVR/XVR (análogo)",
+    );
+  if (attrs.kind === "recorder")
+    requested.push(
+      locale === "en" ? "video recorder (NVR/DVR)" : "grabador (NVR/DVR)",
+    );
   if (attrs.kind === "gate")
     requested.push(
       locale === "en"
@@ -2495,6 +2816,7 @@ async function conceptSearch(
     camera: ["camara", "camaras", "camera", "cameras"],
     nvr: ["nvr", "grabador", "grabadores"],
     dvr: ["dvr", "xvr", "grabador", "grabadores"],
+    recorder: ["nvr", "dvr", "xvr", "grabador", "grabadores", "recorder"],
     kit: ["kit", "kits"],
     gate: ["porton", "portones", "gate"],
     intercom: ["videoportero", "videoporteros", "intercom"],
@@ -2988,22 +3310,32 @@ export async function buildChatCatalogContext(
     console.error("[chat] fallo detectando atributos:", error);
   }
 
-  // INTERPRETACIÓN SEMÁNTICA (solución general, mandato 2026-12-06):
-  // el significado de lo pedido se interpreta una vez y se resuelve
-  // contra el registro completo del catálogo, en vez de depender de
-  // que cada tipo de producto tenga su lista de palabras alimentada a
-  // mano. Se interpreta cuando hay alguna señal determinista o cuando
-  // el mensaje tiene cuerpo suficiente para ser una búsqueda en
-  // lenguaje llano; si la interpretación no está disponible o no
-  // devuelve conceptos, el flujo sigue exactamente como antes.
+  // INTERPRETACIÓN SEMÁNTICA (solución general, mandato 2026-12-06;
+  // reestructura profunda de la cuarta ronda): TODO mensaje se
+  // interpreta primero a una consulta estructurada (familia, marca,
+  // atributos, exclusiones) por SIGNIFICADO — así se resuelven los
+  // nombres coloquiales («servidor» por el grabador) sin listas que
+  // mantener — y la fusión (mergeIntentIntoAttrs) la ejecuta sobre
+  // los atributos deterministas: lo literal del texto no se pisa,
+  // el significado manda donde la palabra literal engaña, y la
+  // validación contra el catálogo sigue siendo la que decide. Si la
+  // interpretación no está disponible o no devuelve nada, el flujo
+  // sigue exactamente como antes.
   let intent: ChatIntent | null = null;
   const wordCount = message.split(/\s+/).filter(Boolean).length;
-  if (attrs !== null || wordCount >= 3) {
+  if (attrs !== null || wordCount >= 2) {
     intent = await interpretChatIntent({
       message,
       historyUserTexts: historyTexts,
       locale,
     });
+  }
+  if (intent?.structured) {
+    try {
+      attrs = await mergeIntentIntoAttrs(attrs, intent, message, historyTexts);
+    } catch (error) {
+      console.error("[chat] fallo fusionando la interpretación:", error);
+    }
   }
   // ANÁFORA: el mensaje no trae un pedido nuevo («cuanto sale ese?»,
   // «y en negro?», «y ese?»): reacciona a los productos que la
@@ -3211,7 +3543,7 @@ export async function buildChatCatalogContext(
         try {
           const synthetic = await conceptSearch(
             attrs,
-            { concepts: windows, productType: null },
+            { concepts: windows, productType: null, structured: null },
             locale,
           );
           if (synthetic && synthetic.cards.length > 0) return synthetic;
@@ -3255,7 +3587,7 @@ export async function buildChatCatalogContext(
       try {
         const synthetic = await conceptSearch(
           attrs ?? emptyDetectedAttributes(),
-          { concepts: windows, productType: null },
+          { concepts: windows, productType: null, structured: null },
           locale,
         );
         if (synthetic && synthetic.cards.length > 0) return synthetic;

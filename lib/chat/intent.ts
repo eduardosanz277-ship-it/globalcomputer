@@ -21,6 +21,20 @@ import { generateChatReply, isChatLlmConfigured } from "@/lib/chat/llm";
  * comercial). La recuperación y la validación siguen siendo
  * deterministas y verificables contra la base de datos: esta capa
  * propone conceptos, jamás productos ni existencias.
+ *
+ * REESTRUCTURA PROFUNDA (Jose, 2026-12-06, cuarta ronda): la
+ * interpretación ya no devuelve solo conceptos sueltos: devuelve la
+ * CONSULTA ESTRUCTURADA COMPLETA (familia, dispositivo, marca,
+ * exclusiones y atributos tal como el cliente los quiso decir). El
+ * hueco que quedaba era siempre el mismo — la familia determinista
+ * se decidía por la palabra literal («camaras» en «un servidor para
+ * 4 camaras analogas» secuestraba la búsqueda a cámaras y el DVR
+ * pedido era invisible) y cada nombre coloquial nuevo («servidor»
+ * por el grabador) exigía otro parche. Ahora el significado manda:
+ * esta capa entiende como entiende un modelo fuerte y la capa
+ * determinista (lib/chat/catalog-context.ts) ejecuta esa consulta
+ * contra el catálogo y valida cada tarjeta contra el registro real
+ * del producto. La interpretación propone; el catálogo dispone.
  */
 
 export type ChatIntent = {
@@ -28,20 +42,127 @@ export type ChatIntent = {
   concepts: string[];
   /** Qué producto pide el cliente, en una frase corta. */
   productType: string | null;
+  /** Consulta estructurada interpretada (familia y atributos). */
+  structured: StructuredQuery | null;
 };
 
+/**
+ * Familia tal como la entiende el cliente, antes de mapearla a las
+ * familias internas del catálogo. Los grabadores se separan por
+ * tecnología porque el cliente los distingue así («el servidor de
+ * las análogas» es un DVR; «el de las IP», un NVR).
+ */
+export type StructuredFamily =
+  | "camera"
+  | "recorder_dvr"
+  | "recorder_nvr"
+  | "recorder"
+  | "kit"
+  | "alarm"
+  | "gate"
+  | "intercom"
+  | "access"
+  | "network"
+  | "power"
+  | "storage"
+  | "cable"
+  | "other";
+
+export type StructuredAlarmDevice =
+  | "door_contact"
+  | "motion"
+  | "smoke"
+  | "flood"
+  | "siren"
+  | "glass"
+  | "panic"
+  | "extender";
+
+export type StructuredQuery = {
+  family: StructuredFamily | null;
+  alarmDevice: StructuredAlarmDevice | null;
+  /** Marca pedida, por su nombre comercial (sin resolver contra la BD). */
+  brand: string | null;
+  /** Marcas que el cliente RECHAZÓ («que no sea X», «menos X»). */
+  excludedBrands: string[];
+  technology: "ip" | "analog" | null;
+  resolutionMp: number | null;
+  channels: number | null;
+  capacityKg: number | null;
+  format: "bullet" | "turret" | "dome" | "ptz" | null;
+  colorNight: boolean;
+  audio: boolean;
+  poe: boolean;
+  solar: boolean;
+  powerBackup: boolean;
+  bulkCable: boolean;
+  autoTracking: boolean;
+  /** El mensaje solo se entiende como continuación del tema anterior. */
+  refinesPrevious: boolean;
+};
+
+const STRUCTURED_FAMILIES: ReadonlySet<string> = new Set([
+  "camera", "recorder_dvr", "recorder_nvr", "recorder", "kit",
+  "alarm", "gate", "intercom", "access", "network", "power",
+  "storage", "cable", "other",
+]);
+const STRUCTURED_DEVICES: ReadonlySet<string> = new Set([
+  "door_contact", "motion", "smoke", "flood", "siren", "glass",
+  "panic", "extender",
+]);
+const STRUCTURED_FORMATS: ReadonlySet<string> = new Set([
+  "bullet", "turret", "dome", "ptz",
+]);
+
 const INTENT_SYSTEM_PROMPT = [
-  "Eres el intérprete de consultas de una tienda de seguridad electrónica (alarmas, cámaras, control de acceso, portones).",
-  "El cliente escribe como habla: frases cortas, errores de dictado, fragmentos que continúan la conversación anterior.",
-  "Tu único trabajo es decir QUÉ PRODUCTO está pidiendo, en el lenguaje en que un catálogo lo nombraría.",
+  "Eres el intérprete de consultas de una tienda de seguridad electrónica (alarmas, cámaras, grabadores, control de acceso, portones, redes).",
+  "El cliente escribe como habla: frases cortas, errores de dictado, coloquialismos, fragmentos que continúan la conversación anterior, mezcla de español e inglés.",
+  "Tu trabajo es ENTENDER qué producto está pidiendo, como lo entendería una persona del oficio, y devolverlo en dos formas: conceptos de catálogo y una consulta estructurada.",
   "",
   "Devuelve SOLO un objeto JSON con esta forma exacta, sin texto adicional:",
-  '{"concepts": ["..."], "productType": "..."}',
+  '{"concepts": ["..."], "productType": "...", "query": {"family": "...", "alarmDevice": null, "brand": null, "excludedBrands": [], "technology": null, "resolutionMp": null, "channels": null, "capacityKg": null, "format": null, "colorNight": false, "audio": false, "poe": false, "solar": false, "powerBackup": false, "bulkCable": false, "autoTracking": false, "refinesPrevious": false}}',
+  "",
+  "query.family: QUÉ producto pide, por su SIGNIFICADO, uno de estos valores o null:",
+  "- \"camera\": cámaras de vigilancia sueltas.",
+  "- \"recorder_dvr\": el grabador de cámaras ANÁLOGAS (coaxiales, Turbo HD, TVI, BNC).",
+  "- \"recorder_nvr\": el grabador de cámaras IP (de red, PoE).",
+  "- \"recorder\": el grabador sin que se sepa la tecnología.",
+  "- \"kit\": kit o sistema completo de cámaras con su grabador.",
+  "- \"alarm\": dispositivos de alarma (sensores, contactos, hub/panel, sirenas, teclados, repetidores).",
+  "- \"gate\": motores/operadores y automatización de portones y barreras.",
+  "- \"intercom\": videoporteros, timbres con cámara, intercomunicadores, estaciones de puerta.",
+  "- \"access\": control de acceso (cerraduras, lectores, huella, tarjetas, torniquetes de acceso).",
+  "- \"network\": switches, routers, access points, inyectores/extensores PoE de red, fibra.",
+  "- \"power\": UPS, baterías de respaldo, fuentes de poder, transformadores.",
+  "- \"storage\": discos duros y almacenamiento para grabadores.",
+  "- \"cable\": cables de red y cableado (por rollo o por pieza).",
+  "- \"other\": otro producto de la tienda que no encaja arriba.",
+  "Los nombres coloquiales se resuelven por significado, NUNCA por la palabra literal:",
+  "- «servidor», «server», «la cajita», «el aparatito», «la caja de las cámaras», «el equipo donde se conectan / donde se guardan las cámaras» = el GRABADOR (recorder_dvr si las cámaras son análogas, recorder_nvr si son IP, recorder si no se sabe). Que el mensaje mencione «cámaras» como propósito («un servidor para 4 cámaras») NO lo convierte en una cámara: la familia es la del producto que se compra, no la del accesorio o el propósito.",
+  "- «ojos», «las que vigilan» = cámaras (camera). «la que se mueve / gira / hace zoom» = camera con format \"ptz\".",
+  "- «el cerebro», «el panel», «la central» de la alarma = alarm (el hub va en los conceptos).",
+  "- «la maquinita / el motorcito del portón» = gate. «el timbre con cámara» = intercom.",
+  "- «pa que no se apague nada cuando se va la luz» = power (powerBackup true). «donde se guardan las grabaciones» puede ser el grabador (recorder) o el disco (storage): si habla de capacidad en TB es storage; si habla de canales es recorder.",
+  "",
+  "query.alarmDevice (solo si family es \"alarm\"): \"door_contact\" (contacto de puerta/ventana, sensor de apertura), \"motion\" (movimiento/PIR), \"smoke\" (humo, incendio, calor, monóxido), \"flood\" (inundación, fuga de agua), \"siren\" (sirena), \"glass\" (rotura de cristal/vidrio), \"panic\" (botón de pánico/emergencia), \"extender\" (repetidor/extensor de señal de la alarma). Si pide la alarma en general sin dispositivo, déjalo null.",
+  "",
+  "query.brand: la marca que el cliente nombra o la que el historial inmediato establece (\"Ajax\", \"Hikvision\", \"Uniview\"...), sin inventar marcas no mencionadas. query.excludedBrands: las marcas que RECHAZA («que no sea Hikvision», «menos Ajax», \"not Uniview\").",
+  "",
+  "query.technology: \"ip\" si las cámaras son IP, de red, PoE o Wi-Fi; \"analog\" si son análogas, Turbo HD, coaxiales, TVI o BNC. LEE LA NEGACIÓN: «no análogas» = \"ip\"; «que no sean IP» = \"analog\".",
+  "query.resolutionMp: los megapíxeles pedidos como número (5 por «5 mp», «5 megapixeles», «la de 5»; 8 por «4K»).",
+  "query.channels: cuántas cámaras/canales debe soportar el grabador o el kit, EXACTAMENTE el número que dice el cliente («un servidor para 4 cámaras» = 4; «grabador de 16 canales» = 16; «kit de 8» = 8).",
+  "query.capacityKg: el peso del portón en kg cuando lo dice («motor para 400 kg» = 400).",
+  "query.format: \"bullet\" (bala), \"turret\" (torreta), \"dome\" (domo), \"ptz\" (la que se mueve/gira/hace zoom, speed dome).",
+  "query.colorNight: true si pide ver de noche A COLOR (ColorVu, full color). query.audio: true si pide micrófono/audio. query.poe: true si pide PoE. query.solar: true si pide panel solar / que funcione con el sol. query.powerBackup: true si pide UPS o respaldo de energía. query.bulkCable: true si pide cable por rollo/bobina/a granel. query.autoTracking: true si pide seguimiento automático de personas/vehículos.",
+  "Pon true SOLO en lo que el cliente pide de verdad; los atributos que no menciona quedan false/null. Los números son los que el cliente DICE: no redondees ni sustituyas.",
+  "",
+  "query.refinesPrevious: true si el mensaje es un fragmento o corrección que solo se entiende con el turno anterior («y de humo», «5 no análoga», «la de 8», «y en negro?»). En ese caso COMPLETA la consulta con lo que el historial establece (familia, marca, tecnología) y cambia solo lo que el fragmento cambia.",
   "",
   "concepts: de 4 a 8 frases cortas de búsqueda (1 a 4 palabras cada una) que juntas describan el producto pedido TAL COMO APARECERÍA EN UN CATÁLOGO:",
   "- el nombre funcional en español (detector de humo, contacto magnético, sensor de apertura, detector pir, sirena exterior)",
   "- el nombre funcional en inglés SIEMPRE, aunque el cliente escriba en español: buena parte del catálogo nombra los productos en inglés (smoke detector, door contact, pir detector, water leak sensor, glass break)",
   "- sustantivos clave sueltos en AMBOS idiomas cuando ayuden (humo y smoke, movimiento y motion, inundación y leak, cristal y glass)",
+  "- si el cliente pide un grabador, incluye su nombre técnico: \"dvr\" y \"grabador\" para análogas, \"nvr\" y \"network video recorder\" para IP, \"grabador\" y \"video recorder\" si no se sabe la tecnología.",
   "- si el cliente da una marca conocida y esa marca vende el producto con un nombre comercial propio, incluye también esa línea comercial. Ejemplos del oficio: en Ajax, contacto de puerta = DoorProtect, movimiento = MotionProtect, humo/incendio = FireProtect, inundación = LeaksProtect, rotura de cristal = GlassProtect, sirena = HomeSiren o StreetSiren, botón de pánico = Button o DoubleButton, teclado = KeyPad, panel = Hub, repetidor de señal = ReX, control remoto = SpaceControl; en Hikvision los sensores de alarma son la línea AX PRO (DS-PD) y el detector de movimiento se llama Detector PIR.",
   "- los conceptos son frases nominales de catálogo, NUNCA fragmentos de la frase del cliente («con camara», «frente de casa», «pa conectar» no son conceptos) y nunca llevan el nombre de la marca dentro («repetidor», no «repetidor ajax»).",
   "- las preguntas de disponibilidad («¿venden X?», «¿tienen X?», «¿hay X?», «¿consiguen X?») SON búsquedas de producto: interpreta X como el producto pedido.",
@@ -53,9 +174,115 @@ const INTENT_SYSTEM_PROMPT = [
   "Usa el historial de la conversación para resolver fragmentos: si antes se habló de contactos de alarma Ajax y el cliente dice «y de humo», está pidiendo detectores de humo de alarma Ajax.",
   "Si el mensaje actual nombra una función DISTINTA a la de los turnos anteriores (monóxido después de humo, movimiento después de contacto), los conceptos son SOLO de la función nueva: no repitas los conceptos de turnos anteriores.",
   "Interpreta también descripciones sin nombre técnico: «el que detecta cuando abren la puerta» es un contacto magnético / sensor de apertura.",
-  "Si el mensaje NO es la búsqueda de un producto (saludo, horarios, envíos, pagos, garantías, instalación, hablar con un humano, texto sin sentido), devuelve {\"concepts\": [], \"productType\": null}.",
+  "Si el mensaje NO es la búsqueda de un producto (saludo, horarios, envíos, pagos, garantías, instalación, hablar con un humano, texto sin sentido), devuelve {\"concepts\": [], \"productType\": null, \"query\": null}.",
   "No inventes marcas que el cliente no haya mencionado ni que no vengan del historial inmediato.",
 ].join("\n");
+
+function parseStructuredQuery(raw: unknown): StructuredQuery | null {
+  if (!raw || typeof raw !== "object") return null;
+  const q = raw as Record<string, unknown>;
+  const family =
+    typeof q.family === "string" && STRUCTURED_FAMILIES.has(q.family)
+      ? (q.family as StructuredFamily)
+      : null;
+  const alarmDevice =
+    typeof q.alarmDevice === "string" && STRUCTURED_DEVICES.has(q.alarmDevice)
+      ? (q.alarmDevice as StructuredAlarmDevice)
+      : null;
+  const num = (value: unknown, min: number, max: number): number | null => {
+    const n =
+      typeof value === "number"
+        ? value
+        : typeof value === "string"
+          ? parseFloat(value)
+          : NaN;
+    if (!Number.isFinite(n)) return null;
+    const rounded = Math.round(n);
+    return rounded >= min && rounded <= max ? rounded : null;
+  };
+  const strList = (value: unknown): string[] =>
+    Array.isArray(value)
+      ? value
+          .filter((v): v is string => typeof v === "string")
+          .map((v) => v.trim().slice(0, 40))
+          .filter((v) => v.length >= 2)
+          .slice(0, 4)
+      : [];
+  const bool = (value: unknown): boolean => value === true;
+  return {
+    family,
+    alarmDevice,
+    brand:
+      typeof q.brand === "string" && q.brand.trim()
+        ? q.brand.trim().slice(0, 40)
+        : null,
+    excludedBrands: strList(q.excludedBrands),
+    technology:
+      q.technology === "ip" || q.technology === "analog"
+        ? q.technology
+        : null,
+    resolutionMp: num(q.resolutionMp, 1, 32),
+    channels: num(q.channels, 1, 128),
+    capacityKg: num(q.capacityKg, 10, 10000),
+    format:
+      typeof q.format === "string" && STRUCTURED_FORMATS.has(q.format)
+        ? (q.format as StructuredQuery["format"])
+        : null,
+    colorNight: bool(q.colorNight),
+    audio: bool(q.audio),
+    poe: bool(q.poe),
+    solar: bool(q.solar),
+    powerBackup: bool(q.powerBackup),
+    bulkCable: bool(q.bulkCable),
+    autoTracking: bool(q.autoTracking),
+    refinesPrevious: bool(q.refinesPrevious),
+  };
+}
+
+/**
+ * Fusión de dos consultas estructuradas (las dos pasadas de
+ * interpretación): campo a campo manda el valor con contenido; en
+ * conflicto de familia manda la más específica (una familia concreta
+ * sobre «other») y, a igualdad, la primera pasada.
+ */
+function mergeStructuredQueries(
+  a: StructuredQuery | null,
+  b: StructuredQuery | null,
+): StructuredQuery | null {
+  if (!a) return b;
+  if (!b) return a;
+  const family =
+    a.family === b.family
+      ? a.family
+      : a.family === null
+        ? b.family
+        : b.family === null
+          ? a.family
+          : a.family === "other"
+            ? b.family
+            : b.family === "other"
+              ? a.family
+              : a.family;
+  return {
+    family,
+    alarmDevice: a.alarmDevice ?? b.alarmDevice,
+    brand: a.brand ?? b.brand,
+    excludedBrands: [...new Set([...a.excludedBrands, ...b.excludedBrands])],
+    technology: a.technology ?? b.technology,
+    resolutionMp: a.resolutionMp ?? b.resolutionMp,
+    channels: a.channels ?? b.channels,
+    capacityKg: a.capacityKg ?? b.capacityKg,
+    format: a.format ?? b.format,
+    colorNight: a.colorNight || b.colorNight,
+    audio: a.audio || b.audio,
+    poe: a.poe || b.poe,
+    solar: a.solar || b.solar,
+    powerBackup: a.powerBackup || b.powerBackup,
+    bulkCable: a.bulkCable || b.bulkCable,
+    autoTracking: a.autoTracking || b.autoTracking,
+    refinesPrevious: a.refinesPrevious || b.refinesPrevious,
+  };
+}
 
 function parseIntentJson(text: string): ChatIntent | null {
   const start = text.indexOf("{");
@@ -65,6 +292,7 @@ function parseIntentJson(text: string): ChatIntent | null {
     const parsed = JSON.parse(text.slice(start, end + 1)) as {
       concepts?: unknown;
       productType?: unknown;
+      query?: unknown;
     };
     const concepts = Array.isArray(parsed.concepts)
       ? parsed.concepts
@@ -77,7 +305,11 @@ function parseIntentJson(text: string): ChatIntent | null {
       typeof parsed.productType === "string" && parsed.productType.trim()
         ? parsed.productType.trim().slice(0, 120)
         : null;
-    return { concepts, productType };
+    return {
+      concepts,
+      productType,
+      structured: parseStructuredQuery(parsed.query),
+    };
   } catch {
     return null;
   }
@@ -85,9 +317,9 @@ function parseIntentJson(text: string): ChatIntent | null {
 
 /**
  * Interpreta el mensaje del cliente (con su historial reciente) a
- * conceptos de catálogo. Devuelve null si no hay modelo configurado o
- * la interpretación falla: el llamador sigue con la vía determinista
- * de siempre, sin regresión.
+ * conceptos de catálogo y a la consulta estructurada. Devuelve null
+ * si no hay modelo configurado o la interpretación falla: el llamador
+ * sigue con la vía determinista de siempre, sin regresión.
  */
 export async function interpretChatIntent(input: {
   message: string;
@@ -127,13 +359,21 @@ export async function interpretChatIntent(input: {
     let parsed = [rawA, rawB]
       .map((raw) => (raw ? parseIntentJson(raw) : null))
       .filter((p): p is ChatIntent => p !== null);
-    // Si ambas pasadas volvieron sin conceptos (un fallo de red o
-    // una clasificación errónea deja la consulta sin interpretación
-    // y el chat negaba productos reales), una tercera pasada decide.
-    if (parsed.every((p) => p.concepts.length === 0)) {
+    // Si ambas pasadas volvieron sin conceptos ni familia (un fallo
+    // de red o una clasificación errónea deja la consulta sin
+    // interpretación y el chat negaba productos reales), una tercera
+    // pasada decide.
+    if (
+      parsed.every((p) => p.concepts.length === 0 && !p.structured?.family)
+    ) {
       const rawC = await call();
       const third = rawC ? parseIntentJson(rawC) : null;
-      if (third && third.concepts.length > 0) parsed = [third];
+      if (
+        third &&
+        (third.concepts.length > 0 || third.structured?.family)
+      ) {
+        parsed = [third];
+      }
     }
     if (parsed.length === 0) return null;
     const seen = new Set<string>();
@@ -148,10 +388,15 @@ export async function interpretChatIntent(input: {
       }
       if (concepts.length >= 10) break;
     }
+    let structured: StructuredQuery | null = null;
+    for (const intent of parsed) {
+      structured = mergeStructuredQueries(structured, intent.structured);
+    }
     return {
       concepts,
       productType:
         parsed.find((p) => p.productType)?.productType ?? null,
+      structured,
     };
   } catch (error) {
     console.error("[chat] fallo interpretando la intención:", error);
