@@ -15,6 +15,16 @@ import {
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+// El historial lo construye el propio widget con las respuestas íntegras
+// del asistente, que superan con facilidad los 1.000 caracteres (listas de
+// productos). Rechazar por ese tope rompía todo segundo turno, así que el
+// contenido del historial se TRUNCA al límite del servicio en vez de
+// invalidar la petición completa.
+const historyContentSchema = z
+  .string()
+  .min(1)
+  .transform((value) => value.slice(0, 1000));
+
 const chatRequestSchema = z.object({
   sessionId: z.string().min(8).max(64),
   locale: z.enum(["es", "en"]).optional(),
@@ -23,7 +33,7 @@ const chatRequestSchema = z.object({
     .array(
       z.object({
         role: z.enum(["user", "assistant"]),
-        content: z.string().min(1).max(1000),
+        content: historyContentSchema,
       }),
     )
     .max(24)

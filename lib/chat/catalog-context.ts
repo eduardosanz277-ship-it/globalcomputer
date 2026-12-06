@@ -213,6 +213,7 @@ async function buildContextFromCards(
 
 type ProductFormat = "bullet" | "turret" | "dome" | "ptz";
 type ProductKind = "camera" | "kit" | "nvr" | "dvr";
+type Technology = "ip" | "analog";
 
 type DetectedAttributes = {
   brandIds: string[];
@@ -224,6 +225,7 @@ type DetectedAttributes = {
   kind: ProductKind | null;
   channels: number | null;
   poe: boolean;
+  technology: Technology | null;
 };
 
 type PartialAttributes = Omit<DetectedAttributes, "brandIds" | "brandLabels"> & {
@@ -240,6 +242,7 @@ function emptyPartial(): PartialAttributes {
     kind: null,
     channels: null,
     poe: false,
+    technology: null,
   };
 }
 
@@ -273,6 +276,14 @@ function parseAttributesFromText(text: string): PartialAttributes {
     /night vision in color/.test(t);
   attrs.audio = /\baudio\b/.test(t) || /microfono/.test(t) || /microphone/.test(t);
   attrs.poe = /\bpoe\b/.test(t);
+
+  // Tecnología: «la quiero IP» frente a análoga/Turbo HD. El token suelto
+  // «ip» no choca con «ip67» (sin frontera de palabra) ni con «equipo».
+  if (/turbo ?hd|hdtvi|hd tvi|\btvi\b|coaxial|analog/.test(t)) {
+    attrs.technology = "analog";
+  } else if (/\bip\b/.test(t)) {
+    attrs.technology = "ip";
+  }
 
   if (/\bptz\b/.test(t) || /speed dome/.test(t)) attrs.format = "ptz";
   else if (/\bbullet\b/.test(t) || /\bbala\b/.test(t)) attrs.format = "bullet";
@@ -357,6 +368,7 @@ async function detectAttributes(
     kind: current.kind ?? fromHistory.kind,
     channels: current.channels ?? fromHistory.channels,
     poe: current.poe || fromHistory.poe,
+    technology: current.technology ?? fromHistory.technology,
   };
 
   let brandIds: string[] = [];
@@ -380,7 +392,8 @@ async function detectAttributes(
     merged.format !== null ||
     merged.kind !== null ||
     merged.channels !== null ||
-    merged.poe;
+    merged.poe ||
+    merged.technology !== null;
   if (!hasAny) return null;
 
   return { ...merged, brandIds, brandLabels };
@@ -465,6 +478,14 @@ async function fetchEvidenceIds(
   if (attrs.poe) {
     groups.push(orIlike(["poe"]));
   }
+  if (attrs.technology === "ip") {
+    groups.push(
+      orIlike([" ip ", "ip poe", "onvif", "rtsp", "cámara ip", "camara ip", "ip camera"]),
+    );
+  }
+  if (attrs.technology === "analog") {
+    groups.push(orIlike(["turbo hd", "turbohd", "hdtvi", "hd-tvi", "tvi"]));
+  }
   if (attrs.format) {
     const term =
       attrs.format === "dome"
@@ -548,6 +569,34 @@ function matchesResolution(row: PoolRow, mp: number, nameText: string, fullText:
   return Math.max(...fromFull) === mp;
 }
 
+/**
+ * Tecnología real de un producto según su nombre, su ficha y su SKU.
+ * Una ficha que declara TVI/Turbo HD manda: es análoga aunque mencione
+ * «coaxial» junto a señales de red. Las IP se reconocen por el «IP» del
+ * nombre, por ONVIF/RTSP/Ethernet/RJ45 en la ficha o por las familias de
+ * SKU de red (DS-2CD/2DE/2XS, IPC). El «coaxial» a secas solo cuenta como
+ * análoga cuando no hay ninguna señal de red.
+ */
+function classifyTechnology(
+  row: PoolRow,
+  nameText: string,
+  fullText: string,
+): Technology | null {
+  const skuText = scoringText(row.sku);
+  const hasTvi =
+    /turbo ?hd|turbohd|hdtvi|hd tvi|\btvi\b/.test(fullText) ||
+    /\b2ce\d|\b2cc\d/.test(skuText);
+  if (hasTvi) return "analog";
+  const hasNet =
+    /\bip\b/.test(nameText) ||
+    /onvif|rtsp|ethernet|rj ?45/.test(fullText) ||
+    /\b2cd\d|\b2de\d|\b2xs\d/.test(skuText) ||
+    /^ipc\b/.test(skuText);
+  if (hasNet) return "ip";
+  if (/coaxial|\bbnc\b/.test(fullText)) return "analog";
+  return null;
+}
+
 const COLOR_NIGHT_RE =
   /colorvu|full color|color 24 7|24 7 color|smart hybrid light|vision a color|imagen a color/;
 const AUDIO_RE =
@@ -598,6 +647,17 @@ function scoreRow(
     if (!kindOk) return null;
   }
 
+  // Tecnología pedida (IP frente a análoga): la contraria probada queda
+  // fuera, como la marca o el tipo; la no documentada solo pierde el punto.
+  const technology = classifyTechnology(row, nameText, fullText);
+  if (
+    attrs.technology &&
+    technology !== null &&
+    technology !== attrs.technology
+  ) {
+    return null;
+  }
+
   const matched: string[] = [];
   const missing: string[] = [];
   let nameHits = 0;
@@ -625,6 +685,12 @@ function scoreRow(
     channels:
       locale === "en" ? `${attrs.channels} channels` : `${attrs.channels} canales`,
     poe: "PoE",
+    technology:
+      attrs.technology === "ip"
+        ? "IP"
+        : locale === "en"
+          ? "analog (Turbo HD)"
+          : "análoga (Turbo HD)",
   };
 
   if (attrs.resolutionMp !== null) {
@@ -663,6 +729,14 @@ function scoreRow(
   if (attrs.poe) {
     const poeOk = /\bpoe\b/.test(fullText) && !/no poe|sin poe|non poe/.test(nameText);
     track(poeOk, L.poe, /\bpoe\b/.test(nameText), true);
+  }
+  if (attrs.technology) {
+    track(
+      technology === attrs.technology,
+      L.technology,
+      technology === attrs.technology && /\bip\b/.test(nameText),
+      true,
+    );
   }
 
   const images = [...(row.product_images ?? [])].sort((a, b) => {
@@ -703,7 +777,8 @@ async function attributeSearch(
     (attrs.audio ? 1 : 0) +
     (attrs.format ? 1 : 0) +
     (attrs.channels !== null ? 1 : 0) +
-    (attrs.poe ? 1 : 0);
+    (attrs.poe ? 1 : 0) +
+    (attrs.technology ? 1 : 0);
 
   const poolIds = await fetchEvidenceIds(attrs);
   if (poolIds.size === 0) return null;
@@ -749,6 +824,9 @@ async function attributeSearch(
       locale === "en" ? `${attrs.channels} channels` : `${attrs.channels} canales`,
     );
   if (attrs.poe) requested.push("PoE");
+  if (attrs.technology === "ip") requested.push("IP");
+  if (attrs.technology === "analog")
+    requested.push(locale === "en" ? "analog (Turbo HD)" : "análoga (Turbo HD)");
 
   const bestScore = top[0]?.score ?? 0;
   const headerLines = [

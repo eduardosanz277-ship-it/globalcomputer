@@ -204,7 +204,7 @@ export function StoreChatWidget() {
     const history = messages
       .filter((m) => !m.photoPreview)
       .slice(-12)
-      .map((m) => ({ role: m.role, content: m.content }));
+      .map((m) => ({ role: m.role, content: m.content.slice(0, 1000) }));
     pushMessage({ role: "user", content: text });
     setSending(true);
     try {
