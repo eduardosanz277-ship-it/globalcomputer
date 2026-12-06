@@ -681,7 +681,7 @@ function parseTechnology(t: string): Technology | null {
 
 function parseResolutionMp(text: string): number | null {
   const mpMatch = text.match(
-    /(\d{1,2}(?:[.,]\d+)?)\s*(?:mp|megapixeles|megapixel|megapixels)\b/,
+    /(\d{1,3}(?:[.,]\d+)?)\s*(?:mp|megapixeles|megapixel|megapixels)\b/,
   );
   if (mpMatch) {
     const value = parseFloat(mpMatch[1].replace(",", "."));
@@ -2537,8 +2537,13 @@ function scoreRow(
   // duro» y queda fuera: para un disco suelto no es la respuesta).
   let storageOk = false;
   if (attrs.storageDevice) {
+    // La mención NEGADA no cuenta: la caja SMBOX01-R-US declara
+    // «No Hard Drive» en su nombre inglés y validaba como disco.
     storageOk =
       /disco duro|hard drive|purple|skyhawk/.test(nameText) &&
+      !/no hard drive|sin disco|no hdd|without (a )?hard drive|hard drive optional|disco opcional/.test(
+        nameText,
+      ) &&
       !/\bnvr\b|\bdvr\b|\bxvr\b|\bkit\b/.test(nameText);
     track(storageOk, L.storageDevice, storageOk, true);
   }
@@ -3380,7 +3385,19 @@ async function conceptSearch(
     cards,
     contextText,
     interpretedFamily: effectiveAttrs.interpretedFamily,
-    familyVerified: effectiveAttrs.alarmDevice !== null,
+    // La vía de conceptos también puntúa con scoreRow, que filtra
+    // por familia/dispositivo: con familia fuerte o dispositivo
+    // fijados, sus tarjetas también son de la familia pedida por
+    // construcción (la barrera y el videoportero ganaban por esta
+    // vía y el portón de familia no los cubría).
+    familyVerified:
+      effectiveAttrs.alarmDevice !== null ||
+      effectiveAttrs.kind === "gate" ||
+      effectiveAttrs.kind === "intercom" ||
+      effectiveAttrs.kind === "kit" ||
+      effectiveAttrs.kind === "nvr" ||
+      effectiveAttrs.kind === "dvr" ||
+      effectiveAttrs.kind === "recorder",
     topNameHits: Math.max(0, ...top.map((s) => s.nameHits)),
   };
 }
