@@ -314,6 +314,15 @@ type DetectedAttributes = {
   brandLabels: string[];
   /** Familia detectada SOLO en el mensaje actual (sin herencia). */
   currentKind: ProductKind | null;
+  /**
+   * La familia (o el dispositivo) la fijó la INTERPRETACIÓN por
+   * significado, no la palabra literal del cliente (pidió un
+   * «servidor» y la familia es grabadores): el contexto debe decir
+   * que los productos SON lo pedido, no «alternativas cercanas»,
+   * o el modelo niega el nombre coloquial aunque enseñe el
+   * producto correcto debajo.
+   */
+  interpretedFamily?: boolean;
   /** Dispositivo de alarma detectado SOLO en el mensaje actual. */
   currentAlarmDevice: AlarmDevice | null;
   /** Marcas que el cliente EXCLUYÓ («que no sea X»): filtro duro negativo. */
@@ -1145,6 +1154,9 @@ async function mergeIntentIntoAttrs(
     out.alarmDevice = intentDevice;
     out.currentKind = "alarm";
     out.currentAlarmDevice = intentDevice;
+    if (!attrs || attrs.kind !== "alarm" || attrs.alarmDevice !== intentDevice) {
+      out.interpretedFamily = true;
+    }
   } else if (!strongCurrent && intentKind) {
     out.kind = intentKind;
     out.currentKind = intentKind;
@@ -1153,6 +1165,9 @@ async function mergeIntentIntoAttrs(
       // familia nueva (su evidencia traía sensores al pool de una
       // búsqueda de grabadores).
       out.alarmDevice = null;
+    }
+    if (!attrs || attrs.kind !== intentKind) {
+      out.interpretedFamily = true;
     }
   }
 
@@ -2049,6 +2064,14 @@ type ScoredProduct = {
    * DoorProtect», 2026-12-06).
    */
   familyNameMatch: boolean;
+  /**
+   * El conteo de canales PRINCIPAL del producto (el primer número
+   * de canales de su nombre) es exactamente el pedido. Un híbrido
+   * «16 Channel DVR + 4 CH IP» menciona el 4 de paso: sirve para 4
+   * cámaras, pero el producto QUE el cliente pidió es el de 4
+   * canales nativos, y va primero.
+   */
+  primaryChannelExact: boolean;
 };
 
 /**
@@ -2327,12 +2350,14 @@ function scoreRow(
     );
   }
   let channelsOk = false;
+  let primaryChannelExact = false;
   if (attrs.channels !== null) {
-    const channelNumbers = new Set<number>();
+    const orderedChannelNumbers: number[] = [];
     for (const match of nameText.matchAll(/(\d{1,2})\s*-?\s*(?:camaras|canales|channels?|ch)\b/g)) {
-      channelNumbers.add(parseInt(match[1], 10));
+      orderedChannelNumbers.push(parseInt(match[1], 10));
     }
-    channelsOk = channelNumbers.has(attrs.channels);
+    channelsOk = orderedChannelNumbers.includes(attrs.channels);
+    primaryChannelExact = orderedChannelNumbers[0] === attrs.channels;
     track(channelsOk, L.channels, channelsOk, true);
   }
   let solarOk = false;
@@ -2468,6 +2493,7 @@ function scoreRow(
     nameHits,
     capacityDelta,
     familyNameMatch,
+    primaryChannelExact,
   };
 }
 
@@ -2565,6 +2591,11 @@ async function attributeSearch(
       // los operadores que «mueven» 400 kg y los que solo mencionan
       // la corredera, manda el que la ficha verifica capaz.
       Number(b.result.hardOk) - Number(a.result.hardOk) ||
+      // El conteo pedido como capacidad PRINCIPAL del producto va
+      // antes que el mismo conteo mencionado de paso (el híbrido de
+      // 16 canales «+ 4 IP» no es el DVR de 4 que el cliente pidió).
+      Number(b.result.primaryChannelExact) -
+        Number(a.result.primaryChannelExact) ||
       b.result.score - a.result.score ||
       a.result.capacityDelta - b.result.capacityDelta ||
       Number(b.result.familyNameMatch) - Number(a.result.familyNameMatch) ||
@@ -2645,6 +2676,13 @@ async function attributeSearch(
   const headerLines = [
     `ATRIBUTOS QUE PIDIÓ EL CLIENTE: ${requested.join(", ")}.`,
     "Es el pedido ACTUAL del cliente y SUSTITUYE lo que haya pedido en turnos anteriores (si antes pidió otra tecnología, otra resolución u otra marca, eso ya no es lo que busca): presenta estos productos como la respuesta a lo que pide AHORA, sin decir que no tienes lo que pidió antes ni lo que pide ahora.",
+    ...(attrs.interpretedFamily
+      ? [
+          locale === "en"
+            ? "NOTE: the customer named the product colloquially (for example “server” meaning the recorder). The products below ARE what they asked for, under their technical catalog name: present them as the direct answer to their request, NOT as “close alternatives”, and do not say you don't have what they asked for."
+            : "OJO: el cliente nombró el producto en lenguaje coloquial (por ejemplo «servidor» por el grabador). Los productos de abajo SON el producto que pidió, con su nombre técnico de catálogo: preséntalos como la respuesta directa a su pedido, NO como «alternativas cercanas» ni digas que no tienes lo que pidió.",
+        ]
+      : []),
     ...(attrs.excludedBrandLabels.length > 0
       ? [
           `MARCA EXCLUIDA POR EL CLIENTE: ${attrs.excludedBrandLabels.join(" / ")}. No presentes ni menciones productos de esa marca como opción.`,
@@ -3024,6 +3062,8 @@ async function conceptSearch(
       Number(b.phraseValid) - Number(a.phraseValid) ||
       b.conceptScore - a.conceptScore ||
       b.tokenScore - a.tokenScore ||
+      Number(b.base.primaryChannelExact) -
+        Number(a.base.primaryChannelExact) ||
       b.base.score - a.base.score ||
       Number(b.base.familyNameMatch) - Number(a.base.familyNameMatch) ||
       b.base.nameHits - a.base.nameHits ||
@@ -3086,6 +3126,13 @@ async function conceptSearch(
   });
   const headerLines = [
     `INTERPRETACIÓN DE LA CONSULTA: el cliente pide ${intent.productType ?? intent.concepts.join(", ")}. Los productos de abajo son los que el catálogo real tiene para eso: preséntalos como la respuesta a su pedido, con sus precios.`,
+    ...(effectiveAttrs.interpretedFamily
+      ? [
+          locale === "en"
+            ? "NOTE: the customer named the product colloquially (for example “server” meaning the recorder). These products ARE what they asked for, under their technical catalog name: do not present them as “close alternatives” and do not say you don't have what they asked for."
+            : "OJO: el cliente nombró el producto en lenguaje coloquial (por ejemplo «servidor» por el grabador). Estos productos SON el producto que pidió, con su nombre técnico de catálogo: no los presentes como «alternativas cercanas» ni digas que no tienes lo que pidió.",
+        ]
+      : []),
     ...(absentConcepts.length > 0
       ? [
           `OJO: de lo pedido, esto NO consta en el registro de ninguno de los productos de abajo: ${absentConcepts.slice(0, 3).join(", ")}. Dilo con honestidad (no afirmes que los productos lo tienen) y ofrécelos solo como las alternativas más cercanas.`,
