@@ -50,6 +50,8 @@ export type ChatProductCard = {
 export type ChatCatalogContext = {
   cards: ChatProductCard[];
   contextText: string;
+  /** Atributos pedidos que cumple el mejor candidato (vía atributos). */
+  topScore?: number;
 };
 
 const MAX_CARDS = 6;
@@ -1879,7 +1881,7 @@ async function attributeSearch(
       : []),
   ].join("\n");
 
-  return { cards, contextText };
+  return { cards, contextText, topScore: bestScore };
 }
 
 /**
@@ -2239,6 +2241,30 @@ export async function buildChatCatalogContext(
     });
   }
   if (attrs && !isBrandOnly(attrs)) {
+    let byAttributes: ChatCatalogContext | null = null;
+    try {
+      byAttributes = await attributeSearch(attrs, locale);
+    } catch (error) {
+      console.error("[chat] fallo la búsqueda por atributos:", error);
+    }
+    // Precedencia por fuerza de evidencia: si la vía por atributos
+    // encuentra candidatos que CUMPLEN al menos un atributo pedido
+    // (capacidad en kg, formato, tecnología, megapíxeles, canales),
+    // manda ella: son condiciones verificables contra el registro
+    // que la validación por conceptos no puede garantizar (un motor
+    // de 400 kg no lo decide una coincidencia de palabras), y su
+    // contexto trae las anotaciones Cumple/No consta. Si ningún
+    // candidato cumple un atributo (la petición no se expresa como
+    // atributo del registro: «temperatura», un nombre comercial, una
+    // función descrita), manda la interpretación semántica; si
+    // tampoco valida, responde lo genérico por atributos que haya.
+    if (
+      byAttributes &&
+      byAttributes.cards.length > 0 &&
+      (byAttributes.topScore ?? 0) >= 1
+    ) {
+      return byAttributes;
+    }
     if (intent && intent.concepts.length > 0) {
       try {
         const byConcepts = await conceptSearch(attrs, intent, locale);
@@ -2247,12 +2273,7 @@ export async function buildChatCatalogContext(
         console.error("[chat] fallo la búsqueda por conceptos:", error);
       }
     }
-    try {
-      const byAttributes = await attributeSearch(attrs, locale);
-      if (byAttributes && byAttributes.cards.length > 0) return byAttributes;
-    } catch (error) {
-      console.error("[chat] fallo la búsqueda por atributos:", error);
-    }
+    if (byAttributes && byAttributes.cards.length > 0) return byAttributes;
     // Hubo intención con restricciones y ningún candidato las cumple:
     // cero tarjetas, sin relleno.
     return { cards: [], contextText: "" };
