@@ -122,6 +122,23 @@ import {
  *   cimentación, cremallera, panel de control…) se clasifican como
  *   accesorios en lib/chat/image-family.ts: un operador instalado
  *   ya no devuelve sus piezas como si fueran el operador.
+ * - REFERENCIA IMPRESA PRIMERO (sexta corrección del 2026-12-06,
+ *   orden directa de Jose: «si la foto tiene la referencia del
+ *   producto, la imagen tome la referencia y busque exactamente»):
+ *   la batería final dejó el exacto tercero en tres cajas con el
+ *   modelo impreso y legible (PTZ DS-2SE4C425MWG-E/14, PIR
+ *   DS-PDP15P-EG2-WB y el kit base EK-S31P8DLT46), porque la vía de
+ *   texto lo traía como una coincidencia más y la similitud visual
+ *   de los hermanos ordenaba por encima. Ahora la referencia leída
+ *   (el modelo de la lectura y cualquier fragmento visible que sea,
+ *   entero, un SKU) se resuelve contra TODOS los SKU activos con
+ *   claves normalizadas (resolveReferenceMatches): igualdad exacta
+ *   → rango 0; distancia de edición dentro de la tolerancia ya
+ *   existente y candidato inequívoco → rango 1. Los rangos 0 y 1
+ *   son la primera llave de orden en la selección, por encima de
+ *   grupo, marca, atributos y parecido. Sin coincidencia de
+ *   referencia, nada cambia; un empate difuso sin desempate no fija
+ *   a nadie (prohibido forzar por parecido de texto débil).
  */
 
 export class ImageSearchNotConfiguredError extends Error {
@@ -420,6 +437,17 @@ type TextMatch = {
   exactSku: boolean;
   /** El producto pertenece a la familia identificada en la foto. */
   familyMatch: boolean;
+  /**
+   * Rango de REFERENCIA impresa (sexta corrección, orden de Jose del
+   * 2026-12-06): 0 = el SKU del producto ES la referencia leída en la
+   * foto (igualdad tras normalizar guiones/mayúsculas, también sin el
+   * prefijo KIT- del SKU); 1 = coincide dentro de la tolerancia de
+   * lectura existente (distancia de edición pequeña) y es el único
+   * candidato a esa distancia mínima; 2 = sin coincidencia de
+   * referencia. Los rangos 0 y 1 ordenan PRIMERO en la selección,
+   * por encima de la similitud visual.
+   */
+  refRank: number;
 };
 
 function normalizeModelKey(raw: string): string {
@@ -531,6 +559,109 @@ async function fuzzyModelCandidates(
   return scored.slice(0, 8).map((entry) => entry.id);
 }
 
+/**
+ * REFERENCIA IMPRESA (sexta corrección, 2026-12-06, orden directa de
+ * Jose: «si la foto tiene la referencia del producto, la imagen tome
+ * la referencia y busque exactamente»). La vía de texto histórica
+ * buscaba el modelo leído con ilike y, si la lectura traía un sufijo
+ * de más o de menos («(F0)», la variante sin «/14») o un carácter
+ * cambiado, el producto exacto entraba como una coincidencia más y
+ * los hermanos de familia lo pasaban por similitud visual (medido:
+ * la caja PTZ dejaba su exacto DS-2SE4C425MWG-E/14 tercero y la caja
+ * PIR su DS-PDP15P-EG2-WB tercero). Esta resolución compara la
+ * referencia leída contra TODOS los SKU activos, con claves
+ * normalizadas (sin guiones ni mayúsculas, y también sin el prefijo
+ * KIT- con que los kits llevan el modelo raíz):
+ * - Igualdad exacta → rango 0. Vale para el modelo leído y para
+ *   cualquier fragmento de texto visible que sea, entero, un SKU del
+ *   catálogo (la caja suele imprimir la referencia en más de un
+ *   sitio y la lectura principal puede quedarse con otra línea).
+ * - Distancia de edición dentro de la tolerancia ya existente
+ *   (≤1 en códigos cortos, ≤2 en largos) → rango 1 SOLO si el
+ *   candidato es inequívoco: único a la distancia mínima, o único
+ *   de su marca entre los empatados. Un empate sin desempate no
+ *   fija a nadie: fijar por parecido de texto débil está prohibido.
+ * Sin coincidencia de referencia, el mapa sale vacío y el
+ * comportamiento de la búsqueda no cambia en nada.
+ */
+async function resolveReferenceMatches(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  read: PhotoRead,
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  const modelTarget = read.modelText ? normalizeModelKey(read.modelText) : "";
+  const exactTargets = new Set<string>();
+  if (modelTarget.length >= 6) exactTargets.add(modelTarget);
+  for (const fragment of read.visibleText) {
+    const key = normalizeModelKey(fragment);
+    if (key.length >= 6) exactTargets.add(key);
+  }
+  if (exactTargets.size === 0) return out;
+  const fuzzyActive = modelTarget.length >= 6;
+  const maxDistance = modelTarget.length >= 11 ? 2 : 1;
+  const brandKey = normalizeBrandKey(read.brand);
+
+  const rows: Array<Record<string, unknown>> = [];
+  const pageSize = 1000;
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await admin
+      .from("products")
+      .select("id, sku, brands(name)")
+      .eq("active", true)
+      .range(from, from + pageSize - 1);
+    if (error || !data) break;
+    const batch = data as Array<Record<string, unknown>>;
+    rows.push(...batch);
+    if (batch.length < pageSize) break;
+  }
+
+  const fuzzy: Array<{ id: string; distance: number; brandMatch: boolean }> =
+    [];
+  for (const row of rows) {
+    const rawKey = normalizeModelKey(String(row.sku ?? ""));
+    if (rawKey.length < 4) continue;
+    const skuKey = rawKey.startsWith("KIT") ? rawKey.slice(3) : rawKey;
+    const id = String(row.id);
+    let isExact = false;
+    for (const target of exactTargets) {
+      if (rawKey === target || skuKey === target) {
+        isExact = true;
+        break;
+      }
+    }
+    if (isExact) {
+      out.set(id, 0);
+      continue;
+    }
+    if (!fuzzyActive) continue;
+    if (Math.abs(skuKey.length - modelTarget.length) > maxDistance) continue;
+    const distance = Math.min(
+      levenshtein(rawKey, modelTarget),
+      levenshtein(skuKey, modelTarget),
+    );
+    if (distance > maxDistance) continue;
+    const brandName = (row.brands as { name?: string } | null)?.name ?? null;
+    fuzzy.push({
+      id,
+      distance,
+      brandMatch: brandKey != null && normalizeBrandKey(brandName) === brandKey,
+    });
+  }
+  if (fuzzy.length > 0 && out.size === 0) {
+    const minDistance = Math.min(...fuzzy.map((entry) => entry.distance));
+    const atMin = fuzzy.filter((entry) => entry.distance === minDistance);
+    let winner: string | null = null;
+    if (atMin.length === 1) {
+      winner = atMin[0].id;
+    } else {
+      const brandWinners = atMin.filter((entry) => entry.brandMatch);
+      if (brandWinners.length === 1) winner = brandWinners[0].id;
+    }
+    if (winner) out.set(winner, 1);
+  }
+  return out;
+}
+
 async function findTextMatches(
   admin: ReturnType<typeof createSupabaseAdminClient>,
   read: PhotoRead,
@@ -546,12 +677,25 @@ async function findTextMatches(
   const compat = FAMILY_COMPAT[read.family];
   const familyKnown =
     Boolean(compat) && read.familyConfidence >= VISION_MIN_CONFIDENCE;
+  // La referencia impresa se resuelve SIEMPRE (no solo cuando el
+  // ilike sale vacío): sus productos entran como candidatos de
+  // modelo y fijan el primer puesto en la selección final.
+  const refMap = await resolveReferenceMatches(admin, read);
 
   for (const job of jobs) {
-    if (!job.pattern) continue;
-    let candidateIds = await queryTextCandidates(admin, job.pattern);
-    if (candidateIds.length === 0 && job.kind === "model") {
+    if (!job.pattern && !(job.kind === "model" && refMap.size > 0)) {
+      continue;
+    }
+    let candidateIds = job.pattern
+      ? await queryTextCandidates(admin, job.pattern)
+      : [];
+    if (candidateIds.length === 0 && job.kind === "model" && job.pattern) {
       candidateIds = await fuzzyModelCandidates(admin, read);
+    }
+    if (job.kind === "model") {
+      for (const id of refMap.keys()) {
+        if (!candidateIds.includes(id)) candidateIds.push(id);
+      }
     }
     if (candidateIds.length === 0) continue;
     const missing = candidateIds.filter((id) => !meta.has(id));
@@ -565,6 +709,11 @@ async function findTextMatches(
     let kept: CandidateMeta[] = [];
     if (job.kind === "model") {
       kept = [...candidates].sort((a, b) => {
+        // La referencia exacta manda también aquí: no puede caer
+        // fuera del cupo de coincidencias de modelo.
+        const aRef = refMap.get(a.id) ?? 2;
+        const bRef = refMap.get(b.id) ?? 2;
+        if (aRef !== bRef) return aRef - bRef;
         const aBrand = brandKey && a.brandKey === brandKey ? 0 : 1;
         const bBrand = brandKey && b.brandKey === brandKey ? 0 : 1;
         return aBrand - bBrand;
@@ -608,16 +757,20 @@ async function findTextMatches(
     const modelKey = read.modelText ? normalizeModelKey(read.modelText) : "";
     for (const candidate of kept.slice(0, cap)) {
       if (!found.has(candidate.id)) {
+        const refRank =
+          job.kind === "model" ? (refMap.get(candidate.id) ?? 2) : 2;
         found.set(candidate.id, {
           id: candidate.id,
           kind: job.kind,
           exactSku:
-            job.kind === "model" &&
-            modelKey.length >= 4 &&
-            normalizeModelKey(candidate.sku) === modelKey,
+            refRank === 0 ||
+            (job.kind === "model" &&
+              modelKey.length >= 4 &&
+              normalizeModelKey(candidate.sku) === modelKey),
           familyMatch:
             familyKnown &&
             (compat as CatalogFamily[]).includes(candidate.family),
+          refRank,
         });
       }
     }
@@ -1113,9 +1266,14 @@ async function selectDisplayRows(
       kind: match.kind,
       exactSku: match.exactSku,
       familyMatch: match.familyMatch,
+      refRank: match.refRank,
       attrScore: attrScorerEarly(meta.get(match.id) ?? ({} as CandidateMeta)),
     }))
     .sort((a, b) => {
+      // La REFERENCIA impresa manda sobre todo lo demás: si la foto
+      // trae el modelo y ese producto está en el catálogo, va
+      // primero (sexta corrección).
+      if (a.refRank !== b.refRank) return a.refRank - b.refRank;
       // La familia fotografiada manda también ENTRE clases de
       // coincidencia: el texto leído suele nombrar la raíz del
       // componente (la cámara) cuando lo fotografiado es el conjunto
@@ -1238,6 +1396,8 @@ async function selectDisplayRows(
   type PoolRow = {
     product_id: string;
     similarity: number | null;
+    /** Rango de referencia impresa: 0/1 fijan el primer puesto. */
+    ref: number;
     group: number;
     attr: number;
     brandRank: number;
@@ -1261,6 +1421,7 @@ async function selectDisplayRows(
       similarity:
         textSimilarities.get(match.id) ??
         (fusion.fused.has(match.id) ? fusion.fused.get(match.id)! : null),
+      ref: match.refRank,
       group:
         match.kind === "model" && (match.familyMatch || match.exactSku)
           ? 0
@@ -1280,6 +1441,7 @@ async function selectDisplayRows(
       poolRows.push({
         product_id: row.product_id,
         similarity: row.similarity,
+        ref: 2,
         group: 1,
         attr: attrOf(meta.get(row.product_id)),
         brandRank: brandRankOf(row.product_id),
@@ -1289,6 +1451,13 @@ async function selectDisplayRows(
   }
   poolRows.sort(
     (a, b) =>
+      // La REFERENCIA impresa es la primera llave del pool entero:
+      // el producto cuya referencia trae la foto va primero aunque
+      // un hermano de familia puntúe más alto en lo visual (sexta
+      // corrección). Debajo de la referencia, el orden de siempre:
+      // grupo de evidencia, marca leída, atributos y parecido; la
+      // disciplina de familia del resto de la lista no se toca.
+      a.ref - b.ref ||
       a.group - b.group ||
       a.brandRank - b.brandRank ||
       b.attr - a.attr ||
