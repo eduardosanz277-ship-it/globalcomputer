@@ -1460,7 +1460,9 @@ function isAlarmProduct(
   return (
     /alarma|alarm/.test(typeText) ||
     ALARM_ANY_DEVICE_RE.test(nameText) ||
-    /\bhub\b|keypad|teclado|panel de control/.test(nameText)
+    /\bhub\b|keypad|teclado|panel de control|space ?control|control remoto|llavero|key ?fob|mando a distancia/.test(
+      nameText,
+    )
   );
 }
 
@@ -1927,17 +1929,6 @@ async function attributeSearch(
       : []),
   ].join("\n");
 
-  console.info(
-    "[chat-diag2] attr",
-    JSON.stringify({
-      kind: attrs.kind,
-      brand: attrs.brandLabels,
-      device: attrs.alarmDevice,
-      topScore: bestScore,
-      topRescue,
-      top: top.map((s) => s.card.sku),
-    }),
-  );
   return { cards, contextText, topScore: bestScore, topRescue };
 }
 
@@ -2063,9 +2054,28 @@ async function conceptSearch(
   const poolRows = data as unknown as PoolRow[];
   await attachAccessoryNames(poolRows);
 
+  // Conceptos que solo repiten lo que la capa determinista YA filtró
+  // (la marca pedida, la palabra de la familia) no son evidencia: el
+  // intérprete a veces los emite («ajax», «alarma») y, como calzan en
+  // el nombre o el tipo de TODOS los productos del pool, validaban a
+  // la familia entera por nombre y enterraban al producto pedido.
+  const kindWords: Record<string, string[]> = {
+    alarm: ["alarma", "alarmas", "alarm"],
+    camera: ["camara", "camaras", "camera", "cameras"],
+    nvr: ["nvr", "grabador", "grabadores"],
+    dvr: ["dvr", "xvr", "grabador", "grabadores"],
+    kit: ["kit", "kits"],
+    gate: ["porton", "portones", "gate"],
+    intercom: ["videoportero", "videoporteros", "intercom"],
+  };
+  const nonEvidence = new Set<string>([
+    ...effectiveAttrs.brandLabels.map((l) => scoringText(l)),
+    ...effectiveAttrs.excludedBrandLabels.map((l) => scoringText(l)),
+    ...(effectiveAttrs.kind ? (kindWords[effectiveAttrs.kind] ?? []) : []),
+  ]);
   const concepts = intent.concepts
     .map((c) => scoringText(c))
-    .filter((c) => c.length >= 2);
+    .filter((c) => c.length >= 2 && !nonEvidence.has(c));
   if (concepts.length === 0) return null;
 
   // Red de seguridad semántica para consultas puramente descriptivas
@@ -2166,7 +2176,7 @@ async function conceptSearch(
         }
       }
     }
-    const tokenValid = matchedTokens >= 4 && tokenScore >= 3.0;
+    const tokenValid = matchedTokens >= 3 && tokenScore >= 3.2;
     if (!phraseValid && !tokenValid) return;
     scored.push({
       base,
@@ -2187,19 +2197,6 @@ async function conceptSearch(
       nameHits: nameTypeHits,
     });
   });
-  console.info(
-    "[chat-diag2] concept-scored",
-    JSON.stringify({
-      n: scored.length,
-      sample: scored.slice(0, 10).map((s) => ({
-        sku: s.base.card.sku,
-        nh: s.nameHits,
-        cs: s.conceptScore,
-        pv: s.phraseValid,
-        ts: Math.round(s.tokenScore * 10) / 10,
-      })),
-    }),
-  );
   if (scored.length === 0) return null;
   const finalScored = scored;
 
@@ -2262,15 +2259,6 @@ async function conceptSearch(
       : []),
   ].join("\n");
 
-  console.info(
-    "[chat-diag2] concept",
-    JSON.stringify({
-      concepts,
-      weak: [...conceptWeak],
-      topNameHits: Math.max(0, ...top.map((s) => s.nameHits)),
-      top: top.map((s) => s.base.card.sku),
-    }),
-  );
   return {
     cards,
     contextText,
