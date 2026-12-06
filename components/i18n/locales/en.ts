@@ -524,6 +524,9 @@ export const en = {
       guestBannerDescription:
         "Create your free account to save your details, track your orders and, if you are a business, access business pricing after approval.",
       guestBannerCta: "Create account",
+      guestBannerCompactTitle: "Shopping as a guest?",
+      guestBannerCompactDescription:
+        "Create your free account and track your orders",
       guestBannerHaveAccount: "Already have an account?",
       guestBannerSignIn: "Sign in",
       compatiblesTitle: "Complete your purchase",

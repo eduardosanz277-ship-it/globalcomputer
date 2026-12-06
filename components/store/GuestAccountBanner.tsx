@@ -16,7 +16,7 @@ export function GuestAccountBanner({
 }: {
   /** Al navegar al registro/login (p. ej. cerrar el cajón del carrito). */
   onNavigate?: () => void;
-  /** Medidas reducidas (pie fijo del cajón); los textos no cambian. */
+  /** Tira fina de una fila con textos cortos propios (pie fijo del cajón). */
   compact?: boolean;
 }) {
   const { t } = useI18n();
@@ -26,6 +26,38 @@ export function GuestAccountBanner({
   function handleAuthNavigate() {
     gcSetAuthNext("/cart");
     onNavigate?.();
+  }
+
+  // Cajón: tira fina de una fila (diseño aprobado por Jose el 2026-12-05).
+  if (compact) {
+    return (
+      <div
+        role="note"
+        className="flex items-center gap-2 rounded-xl bg-[color-mix(in_srgb,#357fd2_9%,white)] px-3 py-2"
+      >
+        <UserRoundPlus
+          className="h-[18px] w-[18px] shrink-0 text-[#357fd2]"
+          strokeWidth={1.8}
+          aria-hidden
+        />
+        <div className="min-w-0 flex-1">
+          <p className="text-xs leading-tight font-semibold text-primary">
+            {t("storefront.cart.guestBannerCompactTitle")}
+          </p>
+          <p className="text-[11px] leading-tight text-primary/85">
+            {t("storefront.cart.guestBannerCompactDescription")}
+          </p>
+        </div>
+        <Link
+          href="/register"
+          onClick={handleAuthNavigate}
+          className="inline-flex h-6 w-fit shrink-0 items-center justify-center gap-1.5 rounded-full border border-primary/25 bg-white/60 px-2.5 text-[11px] font-medium whitespace-nowrap text-primary transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:border-primary/40 hover:bg-white/80"
+        >
+          {t("storefront.cart.guestBannerCta")}
+          <ArrowRight className="h-3 w-3" strokeWidth={2} aria-hidden />
+        </Link>
+      </div>
+    );
   }
 
   return (
