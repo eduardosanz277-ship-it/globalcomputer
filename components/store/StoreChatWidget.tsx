@@ -9,7 +9,6 @@ import {
   ChevronDown,
   ImagePlus,
   Loader2,
-  MessageCircle,
   Send,
   X,
 } from "lucide-react";
@@ -64,6 +63,40 @@ function newSessionId(): string {
     return crypto.randomUUID();
   }
   return `chat-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/**
+ * Icono del asistente elegido por Jose: burbuja de chat blanca con la
+ * cara de un búho (ojos de lente concéntricos y pico naranja) sobre el
+ * azul del sitio. SVG vectorial para que se vea nítido a cualquier
+ * tamaño; se usa en el botón lanzador y en la cabecera del panel.
+ */
+function OwlChatIcon({ className }: { className?: string }) {
+  const eye = (cx: number) => (
+    <g key={cx}>
+      <circle cx={cx} cy={25} r={9.8} fill="#2b2b2b" />
+      <circle cx={cx} cy={25} r={8.3} fill="#8f9296" />
+      <circle cx={cx} cy={25} r={6.5} fill="#4a86d8" />
+      <circle cx={cx} cy={25} r={3.9} fill="#202124" />
+      <circle cx={cx + 1.7} cy={23.3} r={1.35} fill="#ffffff" />
+    </g>
+  );
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      className={className}
+      aria-hidden
+      focusable="false"
+    >
+      <path
+        d="M18 7 H46 A11 11 0 0 1 57 18 V34 A11 11 0 0 1 46 45 H37 L27.6 54.4 Q26.2 56 25.7 54.2 L26.1 45 H18 A11 11 0 0 1 7 34 V18 A11 11 0 0 1 18 7 Z"
+        fill="#ffffff"
+      />
+      {eye(22)}
+      {eye(42)}
+      <path d="M29.9 32.5 H34.1 L32 36.1 Z" fill="#f5a623" />
+    </svg>
+  );
 }
 
 function ProductCards({
@@ -340,7 +373,7 @@ export function StoreChatWidget() {
           aria-label={t("storefront.chat.openAria")}
           className="fixed bottom-5 right-5 z-[9000] flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/30 transition hover:bg-primary/95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 sm:bottom-6 sm:right-6"
         >
-          <MessageCircle className="h-7 w-7" aria-hidden />
+          <OwlChatIcon className="h-10 w-10" />
         </button>
       ) : null}
 
@@ -350,7 +383,7 @@ export function StoreChatWidget() {
           className="fixed inset-x-3 bottom-3 top-16 z-[9000] flex flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-2xl sm:inset-x-auto sm:bottom-6 sm:right-6 sm:top-auto sm:h-[min(600px,calc(100dvh-7rem))] sm:w-[380px]"
         >
           <header className="flex items-center gap-3 bg-primary px-4 py-3 text-primary-foreground">
-            <MessageCircle className="h-6 w-6 shrink-0" aria-hidden />
+            <OwlChatIcon className="h-8 w-8 shrink-0" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-bold leading-tight">
                 {t("storefront.chat.title")}
