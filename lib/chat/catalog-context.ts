@@ -52,6 +52,10 @@ export type ChatCatalogContext = {
   contextText: string;
   /** Atributos pedidos que cumple el mejor candidato (vía atributos). */
   topScore?: number;
+  /** Peso del rescate por nombre del mejor candidato (vía atributos). */
+  topRescue?: number;
+  /** Conceptos que el mejor candidato lleva en su nombre (vía conceptos). */
+  topNameHits?: number;
 };
 
 const MAX_CARDS = 6;
@@ -1745,6 +1749,7 @@ function scoreRow(
 async function attributeSearch(
   attrs: DetectedAttributes,
   locale: Locale,
+  messageWords: string[] = [],
 ): Promise<ChatCatalogContext | null> {
   const softCount =
     (attrs.resolutionMp !== null ? 1 : 0) +
@@ -1775,26 +1780,67 @@ async function attributeSearch(
   const poolRows = data as unknown as PoolRow[];
   await attachAccessoryNames(poolRows);
 
-  const scored: ScoredProduct[] = [];
+  // Rescate por nombre, solo cuando no se pidió ningún atributo de
+  // detalle: las palabras del propio mensaje del cliente que aparecen
+  // en el nombre de POCOS productos del pool son evidencia
+  // determinista de qué producto nombra («hub» nombra a los Hub entre
+  // las 102 alarmas Ajax); las que aparecen en casi todos los nombres
+  // (la marca, «alarma») pesan ~0 por IDF y no mueven el orden. Sin
+  // esta señal, una familia genérica se ordenaba solo por precio y el
+  // producto nombrado quedaba enterrado.
+  const rescueWords = softCount === 0 ? [...new Set(messageWords)] : [];
+  const nameTextByRow = new Map<string, string>();
+  const wordIdf = new Map<string, number>();
+  if (rescueWords.length > 0) {
+    for (const row of poolRows) {
+      nameTextByRow.set(
+        row.id,
+        scoringText(`${row.name} ${row.name_en ?? ""}`),
+      );
+    }
+    for (const word of rescueWords) {
+      let df = 0;
+      for (const text of nameTextByRow.values()) {
+        if (text.includes(word)) df += 1;
+      }
+      if (df > 0) {
+        wordIdf.set(word, Math.log((poolRows.length + 1) / (df + 1)) + 0.1);
+      }
+    }
+  }
+  const rescueOf = (row: PoolRow): number => {
+    if (wordIdf.size === 0) return 0;
+    const text = nameTextByRow.get(row.id) ?? "";
+    let total = 0;
+    for (const [word, idf] of wordIdf) {
+      if (text.includes(word)) total += idf;
+    }
+    return total;
+  };
+
+  type AttrScored = { result: ScoredProduct; rescue: number };
+  const scored: AttrScored[] = [];
   for (const row of poolRows) {
     const result = scoreRow(row, attrs, locale);
     if (!result) continue;
     // Con atributos de detalle pedidos, un producto que no cumple ninguno
     // no es una alternativa real: fuera.
     if (softCount > 0 && result.score === 0) continue;
-    scored.push(result);
+    scored.push({ result, rescue: rescueOf(row) });
   }
   if (scored.length === 0) return null;
 
   scored.sort(
     (a, b) =>
-      b.score - a.score ||
-      a.capacityDelta - b.capacityDelta ||
-      Number(b.familyNameMatch) - Number(a.familyNameMatch) ||
-      b.nameHits - a.nameHits ||
-      a.card.price - b.card.price,
+      b.rescue - a.rescue ||
+      b.result.score - a.result.score ||
+      a.result.capacityDelta - b.result.capacityDelta ||
+      Number(b.result.familyNameMatch) - Number(a.result.familyNameMatch) ||
+      b.result.nameHits - a.result.nameHits ||
+      a.result.card.price - b.result.card.price,
   );
-  const top = scored.slice(0, MAX_CARDS);
+  const topRescue = scored[0]?.rescue ?? 0;
+  const top = scored.slice(0, MAX_CARDS).map((s) => s.result);
   const cards = top.map((s) => s.card);
 
   const requested: string[] = [];
@@ -1881,7 +1927,7 @@ async function attributeSearch(
       : []),
   ].join("\n");
 
-  return { cards, contextText, topScore: bestScore };
+  return { cards, contextText, topScore: bestScore, topRescue };
 }
 
 /**
@@ -2108,19 +2154,7 @@ async function conceptSearch(
     });
   });
   if (scored.length === 0) return null;
-
-  // Cuando al menos dos productos validan con el concepto en su
-  // NOMBRE, los que solo validan por menciones en el registro quedan
-  // fuera: son vecinos que hablan del tema (un hub cuya ficha nombra
-  // al control remoto entre sus accesorios), no el producto pedido.
-  const strongCount = scored.filter(
-    (s) => s.phraseValid && s.nameHits >= 1,
-  ).length;
-  const finalScored =
-    strongCount >= 2
-      ? scored.filter((s) => !(s.phraseValid && s.nameHits === 0))
-      : scored;
-  if (finalScored.length === 0) return null;
+  const finalScored = scored;
 
   // Si el cliente no pidió un accesorio, los accesorios van detrás de
   // los dispositivos de verdad aunque su nombre acumule conceptos
@@ -2181,7 +2215,11 @@ async function conceptSearch(
       : []),
   ].join("\n");
 
-  return { cards, contextText };
+  return {
+    cards,
+    contextText,
+    topNameHits: Math.max(0, ...top.map((s) => s.nameHits)),
+  };
 }
 
 /** ¿La intención detectada es SOLO una marca, sin familia ni atributos? */
@@ -2274,23 +2312,28 @@ export async function buildChatCatalogContext(
     });
   }
   if (attrs && !isBrandOnly(attrs)) {
+    const messageWords = scoringText(message)
+      .split(/\s+/)
+      .filter((w) => w.length >= 3);
     let byAttributes: ChatCatalogContext | null = null;
     try {
-      byAttributes = await attributeSearch(attrs, locale);
+      byAttributes = await attributeSearch(attrs, locale, messageWords);
     } catch (error) {
       console.error("[chat] fallo la búsqueda por atributos:", error);
     }
-    // Precedencia por fuerza de evidencia: si la vía por atributos
-    // encuentra candidatos que CUMPLEN al menos un atributo pedido
-    // (capacidad en kg, formato, tecnología, megapíxeles, canales),
-    // manda ella: son condiciones verificables contra el registro
-    // que la validación por conceptos no puede garantizar (un motor
-    // de 400 kg no lo decide una coincidencia de palabras), y su
-    // contexto trae las anotaciones Cumple/No consta. Si ningún
-    // candidato cumple un atributo (la petición no se expresa como
-    // atributo del registro: «temperatura», un nombre comercial, una
-    // función descrita), manda la interpretación semántica; si
-    // tampoco valida, responde lo genérico por atributos que haya.
+    // Precedencia por fuerza de evidencia, de mayor a menor:
+    // 1) la vía por atributos con al menos un atributo pedido CUMPLIDO
+    //    (capacidad en kg, formato, tecnología, megapíxeles, canales):
+    //    condiciones verificables que la validación por conceptos no
+    //    puede garantizar (un motor de 400 kg no lo decide una
+    //    coincidencia de palabras);
+    // 2) la interpretación semántica cuando algún candidato lleva lo
+    //    pedido en su NOMBRE (evidencia semántica fuerte);
+    // 3) la vía por atributos con rescate por nombre (el cliente
+    //    nombró el producto con una palabra que la capa determinista
+    //    no mapea a un dispositivo: «hub»);
+    // 4) lo que haya: conceptos sin acierto de nombre, o lo genérico
+    //    por atributos.
     if (
       byAttributes &&
       byAttributes.cards.length > 0 &&
@@ -2298,14 +2341,29 @@ export async function buildChatCatalogContext(
     ) {
       return byAttributes;
     }
+    let byConcepts: ChatCatalogContext | null = null;
     if (intent && intent.concepts.length > 0) {
       try {
-        const byConcepts = await conceptSearch(attrs, intent, locale);
-        if (byConcepts && byConcepts.cards.length > 0) return byConcepts;
+        byConcepts = await conceptSearch(attrs, intent, locale);
       } catch (error) {
         console.error("[chat] fallo la búsqueda por conceptos:", error);
       }
     }
+    if (
+      byConcepts &&
+      byConcepts.cards.length > 0 &&
+      (byConcepts.topNameHits ?? 0) >= 1
+    ) {
+      return byConcepts;
+    }
+    if (
+      byAttributes &&
+      byAttributes.cards.length > 0 &&
+      (byAttributes.topRescue ?? 0) > 0
+    ) {
+      return byAttributes;
+    }
+    if (byConcepts && byConcepts.cards.length > 0) return byConcepts;
     if (byAttributes && byAttributes.cards.length > 0) return byAttributes;
     // Hubo intención con restricciones y ningún candidato las cumple:
     // cero tarjetas, sin relleno.
