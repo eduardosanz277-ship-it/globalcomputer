@@ -54,24 +54,24 @@ function offscreenY(index: number) {
   return index % 2 === 0 ? "-100%" : "100%";
 }
 
-/** Cada mitad del cambio (salida y entrada) dura la mitad de la transición de la foto: encadenadas suman lo mismo y el texto nunca se desincroniza del ciclo visual. */
-const LABEL_STEP_TRANSITION = {
-  duration: HERO_CYCLE_SLIDE_TRANSITION.duration / 2,
-  ease: HERO_CYCLE_SLIDE_TRANSITION.ease,
-};
-
 /**
  * Texto que rota en sincronía EXACTA con las fotos de HeroAjaxPulseVisual: no tiene timer
  * propio, sino que `onCycleStart` (pasado por HeroAjaxPulseVisual) dispara el swap en el
  * mismísimo instante en que la foto empieza a cambiar, así nunca pueden desincronizarse.
  *
- * El cambio es SECUENCIAL: primero sale por completo el texto actual y solo entonces entra
- * el siguiente. Antes salían y entraban a la vez y durante la rotación los dos textos se
- * veían solapados dentro de la ventanilla (queja de Jose, 2026-12-06); en secuencia, en
- * ningún instante hay dos textos visibles ni el entrante toca el titular.
+ * El cambio es una CINTA VERTICAL sin fundidos: el texto que sale y el que entra se mueven
+ * A LA VEZ y EN EL MISMO SENTIDO, apilados uno contra otro, igual que las fotos del visual.
+ * Así en ningún instante se cruzan ni se mezclan (antes cada uno salía/entraba por su lado
+ * y se atravesaban dentro de la ventanilla, con fundido cruzado: se veían solapados y
+ * fantasmales — queja de Jose, 2026-12-06), y la ventanilla nunca queda vacía. El sentido
+ * de cada ciclo lo marca el lado propio del texto que sale (ver `offscreenY`) y el entrante
+ * llega desde el lado contrario; entre ciclos el sentido se sigue alternando como antes.
  *
- * Cada texto tiene una dirección fija propia según su índice (ver `offscreenY`), no es un
- * carrusel genérico: siempre entra/sale por el mismo lado.
+ * Sin animación de opacidad: los textos aparcados quedan fuera de la ventanilla solo por
+ * posición. Para que el aparcado sea exacto, cada texto ocupa la ventanilla entera
+ * (`inset-0`): su alto ES el de la ventanilla, así el ±100% de `y` lo deja justo fuera,
+ * sin la rendija de ~1.5px que quedaba cuando el alto del texto (22.5px) no coincidía
+ * con el de la ventanilla (24px).
  */
 function HeroRotatingCategoryLabel({
   t,
@@ -87,30 +87,19 @@ function HeroRotatingCategoryLabel({
     useAnimation(),
   ];
   const currentIndexRef = useRef(0);
-  const animatingRef = useRef(false);
 
   useEffect(() => {
     triggerRef.current = () => {
-      // El ciclo visual dura mucho más (3s de espera + 1.4s de transición) que la
-      // secuencia completa del texto (1.4s), así que nunca deberían pisarse dos disparos;
-      // si uno llegara a mitad de secuencia se ignora para no dejar dos textos a medias.
-      if (animatingRef.current) return;
       const current = currentIndexRef.current;
       const next = (current + 1) % HERO_CATEGORY_LABELS.length;
+      const exitY = offscreenY(current);
+      const enterFromY = exitY === "-100%" ? "100%" : "-100%";
+      // El entrante puede estar aparcado en cualquiera de los dos lados: se coloca en el
+      // lado de entrada antes de arrancar (está fuera de la ventanilla, no se ve el salto).
+      controls[next].set({ y: enterFromY });
+      void controls[current].start({ y: exitY }, HERO_CYCLE_SLIDE_TRANSITION);
+      void controls[next].start({ y: "0%" }, HERO_CYCLE_SLIDE_TRANSITION);
       currentIndexRef.current = next;
-      animatingRef.current = true;
-      void (async () => {
-        await controls[current].start(
-          { y: offscreenY(current), opacity: 0 },
-          LABEL_STEP_TRANSITION,
-        );
-        controls[next].set({ y: offscreenY(next), opacity: 0 });
-        await controls[next].start(
-          { y: "0%", opacity: 1 },
-          LABEL_STEP_TRANSITION,
-        );
-        animatingRef.current = false;
-      })();
     };
     return () => {
       triggerRef.current = null;
@@ -135,10 +124,8 @@ function HeroRotatingCategoryLabel({
       {texts.map((text, i) => (
         <motion.span
           key={i}
-          className="absolute inset-x-0 top-0 whitespace-nowrap"
-          style={
-            i === 0 ? { y: "0%", opacity: 1 } : { y: offscreenY(i), opacity: 0 }
-          }
+          className="absolute inset-0 flex items-center whitespace-nowrap"
+          style={i === 0 ? { y: "0%" } : { y: offscreenY(i) }}
           animate={controls[i]}
         >
           {text}
