@@ -21,10 +21,7 @@ type Props = {
 function BreadcrumbHomeIcon({ className }: { className?: string }) {
   return (
     <Home
-      className={cn(
-        "h-[1.05em] w-[1.05em] shrink-0 text-current",
-        className,
-      )}
+      className={cn("h-5 w-5 shrink-0 text-current", className)}
       aria-hidden
       strokeWidth={2}
       color="currentColor"
@@ -32,9 +29,14 @@ function BreadcrumbHomeIcon({ className }: { className?: string }) {
   );
 }
 
+const breadcrumbButtonClassName =
+  "inline-flex h-10 min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-border/80 bg-card text-sm font-semibold leading-none text-foreground shadow-sm transition hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 focus-visible:ring-offset-2";
+
 /**
- * Migas del storefront: `text-sm`, enlaces muted + hover, último tramo en negrita (mismo color).
- * El enlace a `/` se muestra como icono Home (mismo que el menú de usuario del admin).
+ * Migas del storefront: Home y Catálogo se presentan como botones sutiles
+ * (superficie de tarjeta, borde suave y texto normal, como el botón Filtro).
+ * Los demás enlaces conservan el tratamiento muted + hover y el último tramo
+ * no navegable va en negrita.
  */
 export function MarketingBreadcrumb({ items, className }: Props) {
   const { t } = useI18n();
@@ -54,6 +56,8 @@ export function MarketingBreadcrumb({ items, className }: Props) {
         {items.map((item, i) => {
           const isLast = i === items.length - 1;
           const isHome = item.href === "/";
+          const isCatalog = item.href === "/products";
+          const isNavigationButton = isHome || isCatalog;
           const content = isHome ? <BreadcrumbHomeIcon /> : item.label;
 
           return (
@@ -62,22 +66,32 @@ export function MarketingBreadcrumb({ items, className }: Props) {
               className="inline-flex shrink-0 items-center leading-none"
             >
               {i > 0 ? (
-                <span className="mx-2.5 leading-none" aria-hidden>
+                <span className="mx-2 leading-none sm:mx-2.5" aria-hidden>
                   /
                 </span>
               ) : null}
-              {isLast ? (
-                <span className="inline-flex items-center font-bold leading-none text-inherit">
-                  {content}
-                </span>
-              ) : (
+              {item.href && (!isLast || isNavigationButton) ? (
                 <Link
-                  href={item.href!}
-                  className="inline-flex items-center leading-none text-inherit transition-colors hover:text-foreground"
+                  href={item.href}
+                  className={
+                    isNavigationButton
+                      ? cn(
+                          breadcrumbButtonClassName,
+                          isHome ? "w-10 px-0" : "px-3.5",
+                        )
+                      : "inline-flex items-center leading-none text-inherit transition-colors hover:text-foreground"
+                  }
                   aria-label={isHome ? t("common.home") : undefined}
+                  aria-current={
+                    isNavigationButton && isLast ? "page" : undefined
+                  }
                 >
                   {content}
                 </Link>
+              ) : (
+                <span className="inline-flex items-center font-bold leading-none text-inherit">
+                  {content}
+                </span>
               )}
             </span>
           );

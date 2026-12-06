@@ -38,7 +38,10 @@ export function SearchResultsPage({ catalog, priceTier, query, locale }: Props) 
           <MarketingBreadcrumb
             items={[
               { label: <LocalizedText es="Inicio" en="Home" />, href: "/" },
-              { label: <LocalizedText es="Catálogo" en="Catalog" /> },
+              {
+                label: <LocalizedText es="Catálogo" en="Catalog" />,
+                href: "/products",
+              },
             ]}
             className={inter.className}
           />
