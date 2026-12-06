@@ -1262,13 +1262,21 @@ async function fetchConceptIds(
   for (const concept of concepts) {
     const term = concept.trim();
     if (term.length < 2) continue;
+    // Variante en plural del concepto: el registro puede decir
+    // «fugas de agua» donde el concepto dice «fuga de agua»; la
+    // variante solo alimenta el pool, la validación decide.
+    const pluralVariant = term
+      .split(/\s+/)
+      .map((w) => (w.length > 3 && !w.endsWith("s") ? `${w}s` : w))
+      .join(" ");
+    const terms = pluralVariant !== term ? [term, pluralVariant] : [term];
     try {
       const query = applyBrandFilters(
         admin
           .from("products")
           .select("id")
           .eq("active", true)
-          .or(orIlike([term]))
+          .or(orIlike(terms))
           .limit(80),
       );
       const { data, error } = await query;
@@ -1874,6 +1882,36 @@ async function attributeSearch(
   return { cards, contextText };
 }
 
+/**
+ * ¿El concepto aparece en el texto? Con tolerancia morfológica
+ * general del español: la flexión de plural no puede decidir una
+ * búsqueda («fuga de agua» del cliente contra «fugas de agua» del
+ * registro, «sensor» contra «sensores»). Cada palabra del concepto
+ * admite su variante con/sin -s (y -es en palabras largas). Un
+ * concepto de una sola palabra corta exige frontera de palabra:
+ * como subcadena libre, «agua» validaba un «viertaaguas» de chapa.
+ */
+function conceptMatchesText(concept: string, text: string): boolean {
+  const tokens = concept.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return false;
+  const tokenPattern = (tok: string): string => {
+    const esc = tok.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (tok.length <= 3) return esc;
+    if (tok.length > 4 && tok.endsWith("es")) {
+      return `${esc.slice(0, -2)}(e?s)?`;
+    }
+    if (tok.endsWith("s")) return `${esc.slice(0, -1)}s?`;
+    return `${esc}s?`;
+  };
+  const pattern = tokens.map(tokenPattern).join("\\s+");
+  const re = new RegExp(
+    tokens.length === 1 && tokens[0].length <= 5
+      ? `\\b${pattern}\\b`
+      : pattern,
+  );
+  return re.test(text);
+}
+
 /** Textos de un registro para validar conceptos (nombre+tipo y completo). */
 function rowConceptTexts(row: PoolRow): {
   nameTypeText: string;
@@ -1977,24 +2015,8 @@ async function conceptSearch(
     let nameTypeHits = 0;
     let fullHits = 0;
     for (const concept of concepts) {
-      // Un concepto corto de una sola palabra exige frontera de
-      // palabra: como subcadena libre, «agua» validaba un
-      // «viertaaguas» de chapa (perfil de portón CAME) como sensor de
-      // inundación. Las frases y las palabras largas van por subcadena.
-      const shortSingle =
-        !concept.includes(" ") && concept.length <= 5
-          ? new RegExp(
-              `\\b${concept.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`,
-            )
-          : null;
-      const inNameType = shortSingle
-        ? shortSingle.test(nameTypeText)
-        : nameTypeText.includes(concept);
-      const inFull = shortSingle
-        ? shortSingle.test(fullText)
-        : fullText.includes(concept);
-      if (inNameType) nameTypeHits += 1;
-      else if (inFull) fullHits += 1;
+      if (conceptMatchesText(concept, nameTypeText)) nameTypeHits += 1;
+      else if (conceptMatchesText(concept, fullText)) fullHits += 1;
     }
     // Validación: evidencia fuerte (nombre/tipo) o corroborada (dos o
     // más conceptos distintos en el registro completo).
@@ -2017,10 +2039,18 @@ async function conceptSearch(
   }
   if (scored.length === 0) return null;
 
+  // Si el cliente no pidió un accesorio, los accesorios van detrás de
+  // los dispositivos de verdad aunque su nombre acumule conceptos
+  // (el «Holder para Button» no es el botón de pánico).
+  const wantsAccessory = concepts.some((c) =>
+    /soporte|base|montaje|holder|bracket|placa|mount/.test(c),
+  );
   scored.sort(
     (a, b) =>
+      (wantsAccessory
+        ? 0
+        : Number(a.accessory) - Number(b.accessory)) ||
       b.conceptScore - a.conceptScore ||
-      Number(a.accessory) - Number(b.accessory) ||
       b.base.score - a.base.score ||
       Number(b.base.familyNameMatch) - Number(a.base.familyNameMatch) ||
       b.base.nameHits - a.base.nameHits ||
