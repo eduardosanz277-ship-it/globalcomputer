@@ -6,6 +6,7 @@ import {
   shippingRateOverlapError,
 } from "@/modules/admin/admin-errors";
 import { calculateShipping } from "./shipping.calculator";
+import type { ShippingQuoteAudience } from "./shipping.calculator";
 import { findOverlappingRate } from "./shipping.calculator";
 import {
   repoCreateShippingRate,
@@ -149,6 +150,8 @@ export async function quoteShippingService(input: {
   lines: ShippingQuoteLineInput[];
   offer?: ShippingQuoteOfferInput | null;
   locale?: string | null;
+  /** Sin indicar = motor histórico (compañía). "client" = cliente final. */
+  audience?: ShippingQuoteAudience;
 }): Promise<ShippingQuote> {
   const [settings, rates] = await Promise.all([
     repoGetShippingSettings(),
@@ -161,5 +164,6 @@ export async function quoteShippingService(input: {
     rates,
     offer: input.offer,
     locale: input.locale,
+    audience: input.audience,
   });
 }

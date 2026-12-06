@@ -74,6 +74,10 @@ export async function POST(request: Request) {
       lines,
       offer,
       locale,
+      // Cliente final (invitado o cuenta de cliente): sin tope con
+      // cotización y con envío gratis desde $149, como en Shopify.
+      // Compañía: el motor web propio, intacto.
+      audience: tier,
     });
     return NextResponse.json(quote);
   } catch (error) {

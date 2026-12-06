@@ -268,7 +268,16 @@ export function StoreCartOrderSummary({
     onQuoteAddressRequest();
   }
 
-  const requiresQuote = Boolean(shippingQuote?.requiresQuote);
+  /**
+   * La cotización manual por superar el tope es solo de las cuentas de
+   * compañía (orden de Jose, 2026-12-05): para el cliente final esa rama
+   * no existe en el resumen, paga en Shopify en todos los montos.
+   */
+  const requiresQuote =
+    tier === "business" && Boolean(shippingQuote?.requiresQuote);
+  /** Cliente final con envío gratis (desde $149, como en Shopify). */
+  const retailFreeShipping =
+    tier === "client" && Boolean(shippingQuote?.freeShippingApplied);
   const checkoutDisabled =
     loading ||
     items.length === 0 ||
@@ -532,6 +541,25 @@ export function StoreCartOrderSummary({
                 </p>
               </div>
             </div>
+          </div>
+        ) : retailFreeShipping ? (
+          <div
+            className={cn(
+              "flex items-baseline justify-between gap-2",
+              variant === "page" && "text-sm",
+              variant === "drawer" && "text-xs",
+            )}
+          >
+            <span className="font-semibold text-foreground">
+              {t("storefront.cart.shippingFreeLabel")}:
+            </span>
+            <CartAmountValue
+              pending={pricesPending}
+              updatingLabel={updatingLabel}
+              className="font-semibold tabular-nums text-foreground"
+            >
+              {formatUsd(0)}
+            </CartAmountValue>
           </div>
         ) : (
           <>

@@ -566,6 +566,7 @@ export const es = {
       shippingBaseLabel: "Envío base",
       shippingSurchargeLabel: "Recargo productos especiales",
       shippingTotalLabel: "Envío total",
+      shippingFreeLabel: "Envío gratis",
       requestShippingQuote: "Solicitar cotización",
       requestShippingQuoteUnavailable:
         "Configura el WhatsApp de envíos en el panel admin",

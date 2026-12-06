@@ -159,6 +159,20 @@ export function shouldRedirectToWhatsApp(
   return subtotal > autoCalcMaxSubtotal;
 }
 
+/**
+ * Audiencia de la cotización: el motor web con tope y cotización por
+ * WhatsApp es la regla de las cuentas de compañía ("business"). El cliente
+ * final ("client": invitado o cuenta de cliente, precios públicos) paga en
+ * el checkout de Shopify, donde el envío es gratis desde este subtotal.
+ */
+export type ShippingQuoteAudience = "client" | "business";
+
+/**
+ * Subtotal desde el que el cliente final tiene envío gratis (regla de Jose,
+ * 2026-12-05): espejo del umbral «Envío gratis» del checkout de Shopify.
+ */
+export const RETAIL_FREE_SHIPPING_MIN_SUBTOTAL = 149;
+
 export function isFreeShipping(
   subtotal: number,
   enabled: boolean,
@@ -240,6 +254,13 @@ export type CalculateShippingInput = {
   offer?: ShippingQuoteOfferInput | null;
   /** Locale del cliente para el mensaje WhatsApp. */
   locale?: string | null;
+  /**
+   * Audiencia de la cotización. Sin indicar (o "business") se aplica el
+   * motor histórico completo: tramos, recargos y tope con cotización por
+   * WhatsApp. Con "client" (cliente final) nunca hay cotización manual y
+   * desde RETAIL_FREE_SHIPPING_MIN_SUBTOTAL el envío es gratis.
+   */
+  audience?: ShippingQuoteAudience;
 };
 
 /**
@@ -263,7 +284,35 @@ export function calculateShipping(input: CalculateShippingInput): ShippingQuote 
     freeShippingSurchargeBehavior,
   } = input.settings;
 
-  if (shouldRedirectToWhatsApp(subtotal, autoCalcMaxSubtotal)) {
+  /**
+   * Cliente final (orden de Jose, 2026-12-05): nada de cotización manual.
+   * Desde el umbral el envío es gratis, como en el checkout de Shopify, y
+   * por debajo manda la estimación normal de tramos de más abajo.
+   */
+  if (
+    input.audience === "client" &&
+    subtotal >= RETAIL_FREE_SHIPPING_MIN_SUBTOTAL
+  ) {
+    return {
+      status: "ok",
+      subtotal: roundMoney(subtotal),
+      baseRate: 0,
+      surchargesTotal: 0,
+      shippingTotal: 0,
+      freeShippingApplied: true,
+      requiresQuote: false,
+      overLimitAction: null,
+      whatsappUrl: null,
+      matchedRateId: null,
+      surchargeLines: [],
+      messageKey: "shipping.quote.freeShippingApplied",
+    };
+  }
+
+  if (
+    input.audience !== "client" &&
+    shouldRedirectToWhatsApp(subtotal, autoCalcMaxSubtotal)
+  ) {
     const action: ShippingOverLimitAction = overLimitAction;
     const lang = resolveQuoteLocale(input.locale);
     const intro =

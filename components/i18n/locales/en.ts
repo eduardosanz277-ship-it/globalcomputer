@@ -559,6 +559,7 @@ export const en = {
       shippingBaseLabel: "Base shipping",
       shippingSurchargeLabel: "Special product surcharge",
       shippingTotalLabel: "Shipping total",
+      shippingFreeLabel: "Free shipping",
       requestShippingQuote: "Request a quote",
       requestShippingQuoteUnavailable:
         "Configure shipping WhatsApp in the admin panel",
