@@ -1201,44 +1201,45 @@ async function fetchEvidenceIds(
 
   // Se recoge la lista de cada grupo y se fusiona en round-robin para que
   // ningún grupo (p. ej. resolución) deje fuera a los demás al llenar el tope.
-  const groupLists: string[][] = [];
-  for (const group of groups) {
-    // Primero los que NOMBRAN el término (lista corta, entra entera
-    // en la fusión), después el registro completo.
-    const variants = [nameGroupOf(group), group].filter(
-      (g): g is string => g !== null,
-    );
-    for (const variant of variants) {
-      try {
-        let query = admin
-          .from("products")
-          .select("id")
-          .eq("active", true)
-          .or(variant)
-          .limit(120);
-        if (attrs.brandIds.length > 0) {
-          query = query.in("brand_id", attrs.brandIds);
-        }
-        if (attrs.excludedBrandIds.length > 0) {
-          query = query.not(
-            "brand_id",
-            "in",
-            `("${attrs.excludedBrandIds.join('","')}")`,
-          );
-        }
-        const { data, error } = await query;
-        if (error) {
-          console.error("[chat] fallo en consulta de evidencia:", error);
-          continue;
-        }
-        groupLists.push(
-          ((data ?? []) as Array<{ id: string }>).map((row) => row.id),
-        );
-      } catch (error) {
-        console.error("[chat] fallo en consulta de evidencia:", error);
+  // Todas las consultas de grupo van EN PARALELO: en serie, la
+  // latencia acumulada (cada grupo por nombre y por registro)
+  // dejaba pools a medias cuando una consulta tardaba, y la
+  // recuperación fallaba de forma intermitente.
+  const fetchGroup = async (variant: string): Promise<string[]> => {
+    try {
+      let query = admin
+        .from("products")
+        .select("id")
+        .eq("active", true)
+        .or(variant)
+        .limit(120);
+      if (attrs.brandIds.length > 0) {
+        query = query.in("brand_id", attrs.brandIds);
       }
+      if (attrs.excludedBrandIds.length > 0) {
+        query = query.not(
+          "brand_id",
+          "in",
+          `("${attrs.excludedBrandIds.join('","')}")`,
+        );
+      }
+      const { data, error } = await query;
+      if (error) {
+        console.error("[chat] fallo en consulta de evidencia:", error);
+        return [];
+      }
+      return ((data ?? []) as Array<{ id: string }>).map((row) => row.id);
+    } catch (error) {
+      console.error("[chat] fallo en consulta de evidencia:", error);
+      return [];
     }
-  }
+  };
+  const variantsInOrder = groups.flatMap((group) =>
+    [nameGroupOf(group), group].filter((g): g is string => g !== null),
+  );
+  const groupLists: string[][] = await Promise.all(
+    variantsInOrder.map((variant) => fetchGroup(variant)),
+  );
   // Grupo por tipo de catálogo (PTZ / intercomunicadores): entra en la
   // misma fusión round-robin que los grupos de texto.
   const typeGroupIds = await fetchTypeGroupIds(attrs);
@@ -1306,6 +1307,9 @@ async function fetchConceptIds(
     return q;
   };
 
+  // En paralelo, por la misma razón que en la evidencia: la
+  // latencia en serie dejaba pools a medias de forma intermitente.
+  const conceptVariants: string[] = [];
   for (const concept of concepts) {
     const term = concept.trim();
     if (term.length < 2) continue;
@@ -1318,10 +1322,12 @@ async function fetchConceptIds(
       .join(" ");
     const terms = pluralVariant !== term ? [term, pluralVariant] : [term];
     const fullGroup = orIlike(terms);
-    const variants = [nameGroupOf(fullGroup), fullGroup].filter(
-      (g): g is string => g !== null,
-    );
-    for (const variant of variants) {
+    for (const variant of [nameGroupOf(fullGroup), fullGroup]) {
+      if (variant !== null) conceptVariants.push(variant);
+    }
+  }
+  const fetchedLists = await Promise.all(
+    conceptVariants.map(async (variant) => {
       try {
         const query = applyBrandFilters(
           admin
@@ -1334,16 +1340,16 @@ async function fetchConceptIds(
         const { data, error } = await query;
         if (error) {
           console.error("[chat] fallo en consulta por concepto:", error);
-          continue;
+          return [];
         }
-        groupLists.push(
-          ((data ?? []) as Array<{ id: string }>).map((row) => row.id),
-        );
+        return ((data ?? []) as Array<{ id: string }>).map((row) => row.id);
       } catch (error) {
         console.error("[chat] fallo en consulta por concepto:", error);
+        return [];
       }
-    }
-  }
+    }),
+  );
+  groupLists.push(...fetchedLists);
 
   // Tipos de catálogo cuyo nombre coincide con un concepto («Detectores
   // de Incendio» para «detector de humo»): la clasificación oficial de
