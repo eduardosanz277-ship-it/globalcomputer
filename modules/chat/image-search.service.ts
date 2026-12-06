@@ -7,6 +7,16 @@ import {
   embedImage,
   isImageEmbedConfigured,
 } from "@/lib/chat/image-embed";
+import {
+  catalogFamilyOf,
+  FAMILY_COMPAT,
+  normalizeBrandKey,
+  type CatalogFamily,
+} from "@/lib/chat/image-family";
+import {
+  readPhotoWithVision,
+  type PhotoRead,
+} from "@/lib/chat/image-vision";
 import { checkRateLimit, getClientIp } from "@/lib/chat/rate-limit";
 import type { ChatProductCard } from "@/lib/chat/catalog-context";
 import { getStorefrontProductsInOrder } from "@/modules/catalog/storefront-catalog.service";
@@ -18,10 +28,10 @@ import {
 } from "@/modules/catalog/storefront-product.shared";
 
 /**
- * Búsqueda por foto (fase 2): embebe la foto del cliente y devuelve las
- * coincidencias del catálogo activo ordenadas de mayor a menor parecido.
- * Solo precios públicos; la foto del cliente se procesa en memoria y
- * nunca se guarda ni se publica.
+ * Búsqueda por foto: embebe la foto del cliente y devuelve las
+ * coincidencias del catálogo activo ordenadas de mayor a menor
+ * parecido. Solo precios públicos; la foto del cliente se procesa en
+ * memoria y nunca se guarda ni se publica.
  *
  * MECANISMO (corregido el 2026-12-06 tras dos fallos en vivo de Jose; la
  * versión anterior embebía solo la imagen completa con un umbral único
@@ -62,6 +72,34 @@ import {
  *   normaliza antes de embeber (lib/chat/image-embed.ts: máximo
  *   2048 px por lado, orientación EXIF horneada) y cada vista degrada
  *   por separado: si una falla, la búsqueda sigue con las demás.
+ * - CAPA DE LECTURA + COHERENCIA DE FAMILIA (cuarta corrección del
+ *   2026-12-06, incidente n.º 3): la batería oficial de Jose (13 fotos
+ *   reales suyas, archivos completos) demostró que el embedding solo
+ *   tiene tres fallos estructurales: (1) las cajas blancas con el
+ *   producto impreso en blanco sobre blanco (Ajax Curtain Outdoor)
+ *   puntúan CERO en todas las vistas aunque el modelo exacto está
+ *   activo e indexado, porque casi no hay señal visual — pero la caja
+ *   trae el NOMBRE impreso legible; (2) turret se confunde con bullet
+ *   y fisheye (los dos SKU OCB con la foto duplicada encabezaban las
+ *   consultas turret de Jose a 0.8365); (3) el ranking admite intrusos
+ *   de otra familia (una estación de puerta como «parecido» de una
+ *   PTZ al 0.6663, un NVR y un módulo CAME por encima del videoportero
+ *   Epcom fotografiado). La capa nueva (lib/chat/image-vision.ts) lee
+ *   la foto con el modelo de visión: texto impreso (nombre, modelo,
+ *   serie), marca visible y familia del producto fotografiado. Con
+ *   esa lectura el servicio (a) busca por TEXTO en el catálogo como
+ *   vía adicional — el modelo exacto impreso en la caja manda — y
+ *   (b) FILTRA los candidatos visuales por coherencia de familia
+ *   antes de mostrarlos: lo que no comparte la familia identificada
+ *   no se muestra, y si tras el filtro no queda nada de la familia,
+ *   el resultado es el vacío honesto (con lectura segura) o el
+ *   comportamiento anterior (lectura insegura, para no romper casos
+ *   que hoy pasan). Dentro de la familia, la marca identificada
+ *   ordena primero. Los candidatos de la familia correcta por debajo
+ *   del suelo visual bajan a un suelo relajado (0.50) SOLO cuando la
+ *   lectura es segura: es lo que permite que un pantallazo de una
+ *   caja PTZ devuelva PTZ y jamás un intercomunicador. Si la lectura
+ *   falla, la búsqueda sigue solo con la vía visual, como antes.
  */
 
 export class ImageSearchNotConfiguredError extends Error {
@@ -89,7 +127,7 @@ export class ImageSearchProviderError extends Error {
 }
 
 export type ImageSearchResultCard = ChatProductCard & {
-  similarity: number;
+  similarity: number | null;
   highlights: string[];
 };
 
@@ -118,6 +156,22 @@ const RPC_FLOOR = 0.3;
  * pantallazo 0.64 quedan por debajo y pasan al modo débil.
  */
 const STRONG_TRIGGER_SIMILARITY = 0.9;
+
+/**
+ * Suelo relajado para candidatos de la FAMILIA CORRECTA cuando la
+ * lectura por visión es segura: la familia identificada manda sobre el
+ * parecido crudo (un pantallazo anidado de una caja PTZ deja a las PTZ
+ * reales en la banda 0.50–0.65, mientras el intruso de otra familia
+ * llegaba a 0.6663 y encabezaba). Por debajo de 0.50 ni la familia
+ * salva el parecido: es ruido.
+ */
+const RELAXED_FAMILY_FLOOR = 0.5;
+
+/** Confianza mínima de la lectura para activar filtro y vía de texto. */
+const VISION_MIN_CONFIDENCE = 0.55;
+
+/** Confianza a partir de la cual un filtro vacío es vacío honesto. */
+const VISION_HONEST_EMPTY_CONFIDENCE = 0.8;
 
 function minSimilarity(): number {
   const raw = Number(process.env.IMAGE_SEARCH_MIN_SIMILARITY);
@@ -260,6 +314,538 @@ async function matchRows(
   return (data ?? []) as MatchRow[];
 }
 
+/* ------------------------------------------------------------------ */
+/* Metadatos de familia/marca de los candidatos                        */
+/* ------------------------------------------------------------------ */
+
+type CandidateMeta = {
+  id: string;
+  sku: string;
+  name: string;
+  active: boolean;
+  brandName: string | null;
+  brandKey: string | null;
+  typeSlug: string | null;
+  family: CatalogFamily;
+};
+
+async function hydrateCandidateMeta(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  ids: string[],
+): Promise<Map<string, CandidateMeta>> {
+  const meta = new Map<string, CandidateMeta>();
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return meta;
+  const productRows: Array<Record<string, unknown>> = [];
+  for (let i = 0; i < unique.length; i += 150) {
+    const chunk = unique.slice(i, i + 150);
+    const { data, error } = await admin
+      .from("products")
+      .select("id, sku, name, name_en, brand_id, brand_type_id, active")
+      .in("id", chunk);
+    if (error) {
+      console.error("[image-search] metadatos de candidatos fallaron:", error.message);
+      return meta;
+    }
+    productRows.push(...((data ?? []) as Array<Record<string, unknown>>));
+  }
+  const brandIds = [...new Set(productRows.map((r) => String(r.brand_id ?? "")).filter(Boolean))];
+  const typeIds = [...new Set(productRows.map((r) => String(r.brand_type_id ?? "")).filter(Boolean))];
+  const brandNameById = new Map<string, string>();
+  if (brandIds.length > 0) {
+    const { data } = await admin.from("brands").select("id, name").in("id", brandIds);
+    for (const row of (data ?? []) as Array<Record<string, unknown>>) {
+      brandNameById.set(String(row.id), String(row.name ?? ""));
+    }
+  }
+  const typeSlugById = new Map<string, string>();
+  if (typeIds.length > 0) {
+    const { data } = await admin.from("brand_types").select("id, slug").in("id", typeIds);
+    for (const row of (data ?? []) as Array<Record<string, unknown>>) {
+      typeSlugById.set(String(row.id), String(row.slug ?? ""));
+    }
+  }
+  for (const row of productRows) {
+    const id = String(row.id);
+    const brandName = brandNameById.get(String(row.brand_id ?? "")) ?? null;
+    const typeSlug = typeSlugById.get(String(row.brand_type_id ?? "")) ?? null;
+    const combinedName = `${String(row.name ?? "")} ${String(row.name_en ?? "")}`;
+    meta.set(id, {
+      id,
+      sku: String(row.sku ?? ""),
+      name: String(row.name ?? ""),
+      active: row.active === true,
+      brandName,
+      brandKey: normalizeBrandKey(brandName),
+      typeSlug,
+      family: catalogFamilyOf(typeSlug, combinedName),
+    });
+  }
+  return meta;
+}
+
+/* ------------------------------------------------------------------ */
+/* Vía de texto: lo impreso en la caja contra el catálogo              */
+/* ------------------------------------------------------------------ */
+
+type TextMatch = { id: string; kind: "model" | "name" | "series" };
+
+function ilikePattern(raw: string): string | null {
+  const cleaned = raw.replace(/[%_,()]/g, " ").replace(/\s+/g, " ").trim();
+  return cleaned.length >= 4 ? `%${cleaned}%` : null;
+}
+
+async function queryTextCandidates(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  pattern: string,
+): Promise<string[]> {
+  const { data, error } = await admin
+    .from("products")
+    .select("id")
+    .eq("active", true)
+    .or(`sku.ilike.${pattern},name.ilike.${pattern},name_en.ilike.${pattern}`)
+    .limit(25);
+  if (error) {
+    console.error("[image-search] búsqueda por texto falló:", error.message);
+    return [];
+  }
+  return ((data ?? []) as Array<Record<string, unknown>>).map((r) => String(r.id));
+}
+
+/**
+ * Busca en el catálogo lo que la lectura leyó en la foto. Disciplina:
+ * - Coincidencia de MODELO (SKU o nombre): es identidad; manda siempre
+ *   y no la veta la familia (la taxonomía puede fallar, el modelo
+ *   impreso no). La marca leída ordena entre varias.
+ * - Coincidencia de NOMBRE o SERIE: exige la marca leída (si la hay) y
+ *   la familia identificada (si la hay); si el pase estricto queda
+ *   vacío, se relaja primero la familia y luego la marca, en ese orden.
+ */
+async function findTextMatches(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  read: PhotoRead,
+  meta: Map<string, CandidateMeta>,
+): Promise<TextMatch[]> {
+  const jobs: Array<{ kind: TextMatch["kind"]; pattern: string | null }> = [
+    { kind: "model", pattern: read.modelText ? ilikePattern(read.modelText) : null },
+    { kind: "name", pattern: read.productNameText ? ilikePattern(read.productNameText) : null },
+    { kind: "series", pattern: read.seriesText ? ilikePattern(read.seriesText) : null },
+  ];
+  const found = new Map<string, TextMatch>();
+  const brandKey = normalizeBrandKey(read.brand);
+  const compat = FAMILY_COMPAT[read.family];
+  const familyKnown =
+    Boolean(compat) && read.familyConfidence >= VISION_MIN_CONFIDENCE;
+
+  for (const job of jobs) {
+    if (!job.pattern) continue;
+    const candidateIds = await queryTextCandidates(admin, job.pattern);
+    if (candidateIds.length === 0) continue;
+    const missing = candidateIds.filter((id) => !meta.has(id));
+    if (missing.length > 0) {
+      const extra = await hydrateCandidateMeta(admin, missing);
+      for (const [id, value] of extra) meta.set(id, value);
+    }
+    const candidates = candidateIds
+      .map((id) => meta.get(id))
+      .filter((c): c is CandidateMeta => Boolean(c && c.active));
+    let kept: CandidateMeta[] = [];
+    if (job.kind === "model") {
+      kept = [...candidates].sort((a, b) => {
+        const aBrand = brandKey && a.brandKey === brandKey ? 0 : 1;
+        const bBrand = brandKey && b.brandKey === brandKey ? 0 : 1;
+        return aBrand - bBrand;
+      });
+    } else {
+      const passes: Array<(c: CandidateMeta) => boolean> = [
+        (c) =>
+          (!brandKey || c.brandKey === brandKey) &&
+          (!familyKnown || (compat as CatalogFamily[]).includes(c.family)),
+        (c) => !brandKey || c.brandKey === brandKey,
+        (c) => !familyKnown || (compat as CatalogFamily[]).includes(c.family),
+        () => true,
+      ];
+      // La serie es amplia (una línea abarca varios formatos): sin
+      // familia identificada no se relaja hasta «cualquiera».
+      const applicable = job.kind === "series" && !familyKnown ? passes.slice(0, 2) : passes;
+      for (const pass of applicable) {
+        kept = candidates.filter(pass);
+        if (kept.length > 0) break;
+      }
+    }
+    const cap = job.kind === "model" ? 5 : 8;
+    for (const candidate of kept.slice(0, cap)) {
+      if (!found.has(candidate.id)) {
+        found.set(candidate.id, { id: candidate.id, kind: job.kind });
+      }
+    }
+  }
+  const kindOrder = { model: 0, name: 1, series: 2 } as const;
+  return [...found.values()]
+    .sort((a, b) => kindOrder[a.kind] - kindOrder[b.kind])
+    .slice(0, 12);
+}
+
+/* ------------------------------------------------------------------ */
+/* Similitud real de un producto de la vía de texto                    */
+/* ------------------------------------------------------------------ */
+
+function parseStoredEmbedding(raw: unknown): number[] | null {
+  if (Array.isArray(raw)) {
+    const nums = raw.map(Number);
+    return nums.every(Number.isFinite) ? nums : null;
+  }
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (Array.isArray(parsed)) {
+        const nums = parsed.map(Number);
+        return nums.every(Number.isFinite) ? nums : null;
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function cosine(a: number[], b: number[]): number {
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i += 1) {
+    dot += a[i] * b[i];
+    normA += a[i] * a[i];
+    normB += b[i] * b[i];
+  }
+  if (normA === 0 || normB === 0) return 0;
+  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
+}
+
+/**
+ * Similitud REAL de los productos hallados por texto: coseno entre los
+ * embeddings de las vistas de la consulta y el embedding guardado del
+ * producto (el mismo índice de la vía visual). Sin fila en el índice,
+ * null: la tarjeta se muestra sin porcentaje antes que con uno
+ * inventado.
+ */
+async function textMatchSimilarities(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  ids: string[],
+  viewEmbeddings: number[][],
+): Promise<Map<string, number | null>> {
+  const out = new Map<string, number | null>();
+  if (ids.length === 0 || viewEmbeddings.length === 0) return out;
+  const { data, error } = await admin
+    .from("product_image_embeddings")
+    .select("product_id, embedding")
+    .in("product_id", ids);
+  if (error) {
+    console.error("[image-search] embeddings de la vía de texto fallaron:", error.message);
+    return out;
+  }
+  for (const row of (data ?? []) as Array<Record<string, unknown>>) {
+    const stored = parseStoredEmbedding(row.embedding);
+    if (!stored) continue;
+    let best = 0;
+    for (const view of viewEmbeddings) {
+      best = Math.max(best, cosine(view, stored));
+    }
+    out.set(String(row.product_id), best);
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* Fusión visual (vía histórica)                                       */
+/* ------------------------------------------------------------------ */
+
+type FusionOutcome = {
+  /** Mapa fusionado por máximo entre vistas (solo filas ≥ RPC_FLOOR). */
+  fused: Map<string, number>;
+  fullTop: number;
+  strong: boolean;
+  viewEmbeddings: number[][];
+};
+
+async function runVisualFusion(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  input: {
+    base64: string;
+    mimeType: string;
+    variants?: Array<{ base64: string; mimeType: string }>;
+  },
+): Promise<FusionOutcome> {
+  let rpcAttempts = 0;
+  let rpcFailures = 0;
+  const matchRowsSafe = async (
+    embedding: number[],
+  ): Promise<MatchRow[] | null> => {
+    rpcAttempts += 1;
+    try {
+      return await matchRows(admin, embedding);
+    } catch (error) {
+      if (error instanceof ImageSearchNotConfiguredError) {
+        rpcFailures += 1;
+        return null;
+      }
+      throw error;
+    }
+  };
+
+  const viewEmbeddings: number[][] = [];
+  const fullEmbedding = await embedImage({
+    base64: input.base64,
+    mimeType: input.mimeType,
+  });
+  if (fullEmbedding) viewEmbeddings.push(fullEmbedding);
+  const fullRows = fullEmbedding ? await matchRowsSafe(fullEmbedding) : null;
+  const fullTop = (fullRows ?? []).reduce(
+    (max, row) => Math.max(max, Number(row.similarity)),
+    0,
+  );
+
+  const fused = new Map<string, number>();
+  const absorb = (list: MatchRow[]) => {
+    for (const row of list) {
+      const id = String(row.product_id);
+      const sim = Number(row.similarity);
+      if (sim > (fused.get(id) ?? 0)) fused.set(id, sim);
+    }
+  };
+
+  if (fullRows && fullTop >= STRONG_TRIGGER_SIMILARITY) {
+    absorb(fullRows);
+    return { fused, fullTop, strong: true, viewEmbeddings };
+  }
+
+  let anyEmbedding = Boolean(fullEmbedding);
+  if (fullRows) absorb(fullRows);
+  const serverViews = await buildWeakViews({
+    base64: input.base64,
+    mimeType: input.mimeType,
+  });
+  const viewInputs: Array<{ base64: string; mimeType: string }> = [
+    ...serverViews.map((view) => ({
+      base64: view.base64 ?? "",
+      mimeType: view.mimeType ?? "image/jpeg",
+    })),
+    ...(input.variants ?? []).slice(0, 2),
+  ].filter((view) => view.base64.length > 0);
+  if (viewInputs.length > 0) {
+    const embeddings = await Promise.all(
+      viewInputs.map((view) =>
+        embedImage({ base64: view.base64, mimeType: view.mimeType }),
+      ),
+    );
+    const rowsList = await Promise.all(
+      embeddings.map((embedding) =>
+        embedding ? matchRowsSafe(embedding) : Promise.resolve(null),
+      ),
+    );
+    embeddings.forEach((embedding, i) => {
+      if (!embedding) return;
+      anyEmbedding = true;
+      viewEmbeddings.push(embedding);
+      const rows = rowsList[i];
+      if (rows) absorb(rows);
+    });
+  }
+  if (!anyEmbedding) throw new ImageSearchProviderError();
+  if (rpcAttempts > 0 && rpcFailures === rpcAttempts) {
+    throw new ImageSearchNotConfiguredError();
+  }
+  return { fused, fullTop, strong: false, viewEmbeddings };
+}
+
+/* ------------------------------------------------------------------ */
+/* Selección final: texto + filtro de familia + pisos                  */
+/* ------------------------------------------------------------------ */
+
+type SelectedRow = { product_id: string; similarity: number | null };
+
+async function selectDisplayRows(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  fusion: FusionOutcome,
+  read: PhotoRead | null,
+): Promise<SelectedRow[]> {
+  const baseFloor = fusion.strong ? minSimilarity() : weakMinSimilarity();
+  const visualSorted = [...fusion.fused.entries()]
+    .map(([product_id, similarity]) => ({ product_id, similarity }))
+    .sort((a, b) => b.similarity - a.similarity);
+  const unfiltered = visualSorted
+    .filter((row) => row.similarity >= baseFloor)
+    .slice(0, WEAK_MAX_RESULTS);
+
+  if (!read || !read.isProductPhoto) {
+    return unfiltered;
+  }
+
+  const meta = await hydrateCandidateMeta(
+    admin,
+    visualSorted.map((row) => row.product_id),
+  );
+  const textMatches = await findTextMatches(admin, read, meta);
+  const textSimilarities = await textMatchSimilarities(
+    admin,
+    textMatches.map((match) => match.id),
+    fusion.viewEmbeddings,
+  );
+  const textRows: SelectedRow[] = textMatches.map((match) => ({
+    product_id: match.id,
+    similarity:
+      textSimilarities.get(match.id) ??
+      (fusion.fused.has(match.id) ? fusion.fused.get(match.id)! : null),
+  }));
+  const textIds = new Set(textRows.map((row) => row.product_id));
+
+  const compat = FAMILY_COMPAT[read.family];
+  const filterActive =
+    Boolean(compat) && read.familyConfidence >= VISION_MIN_CONFIDENCE;
+  if (!filterActive) {
+    const rest = unfiltered.filter((row) => !textIds.has(row.product_id));
+    return [...textRows, ...rest].slice(0, WEAK_MAX_RESULTS);
+  }
+
+  const compatSet = new Set(compat as CatalogFamily[]);
+  const brandKey = normalizeBrandKey(read.brand);
+  const inFamily = visualSorted.filter((row) => {
+    const candidate = meta.get(row.product_id);
+    return candidate?.active && compatSet.has(candidate.family);
+  });
+  const brandFirst = (a: SelectedRow & { similarity: number }, b: SelectedRow & { similarity: number }) => {
+    const aBrand = brandKey && meta.get(a.product_id)?.brandKey === brandKey ? 0 : 1;
+    const bBrand = brandKey && meta.get(b.product_id)?.brandKey === brandKey ? 0 : 1;
+    if (aBrand !== bBrand) return aBrand - bBrand;
+    return b.similarity - a.similarity;
+  };
+  const tierA = inFamily
+    .filter((row) => row.similarity >= baseFloor && !textIds.has(row.product_id))
+    .sort(brandFirst);
+  const tierB = inFamily
+    .filter(
+      (row) =>
+        row.similarity >= RELAXED_FAMILY_FLOOR &&
+        row.similarity < baseFloor &&
+        !textIds.has(row.product_id),
+    )
+    .sort(brandFirst);
+
+  if (tierA.length > 0 || textRows.length > 0) {
+    const display = [...textRows, ...tierA];
+    if (display.length < 6) {
+      display.push(...tierB.slice(0, 6 - display.length));
+    }
+    return display.slice(0, WEAK_MAX_RESULTS);
+  }
+  if (tierB.length > 0) {
+    return tierB.slice(0, 12);
+  }
+  // Familia identificada sin UN solo candidato en el índice: con
+  // lectura segura es vacío honesto (jamás un intruso de otra
+  // familia); con lectura insegura se conserva el comportamiento
+  // anterior para no romper casos que hoy pasan.
+  if (read.familyConfidence >= VISION_HONEST_EMPTY_CONFIDENCE) {
+    return [];
+  }
+  return unfiltered;
+}
+
+/* ------------------------------------------------------------------ */
+/* Diagnóstico temporal (ruta interna protegida por token)             */
+/* ------------------------------------------------------------------ */
+
+export async function diagnoseImageSearch(input: {
+  base64: string;
+  mimeType: string;
+  watchSkus?: string[];
+}): Promise<Record<string, unknown>> {
+  const admin = createSupabaseAdminClient();
+  const [read, fusion] = await Promise.all([
+    readPhotoWithVision(input).catch(() => null),
+    runVisualFusion(admin, input),
+  ]);
+  const sorted = [...fusion.fused.entries()]
+    .map(([product_id, similarity]) => ({ product_id, similarity }))
+    .sort((a, b) => b.similarity - a.similarity);
+  const meta = await hydrateCandidateMeta(
+    admin,
+    sorted.slice(0, 80).map((row) => row.product_id),
+  );
+  const describe = (row: { product_id: string; similarity: number }) => {
+    const candidate = meta.get(row.product_id);
+    return {
+      sku: candidate?.sku ?? null,
+      name: candidate?.name ?? null,
+      brand: candidate?.brandName ?? null,
+      type: candidate?.typeSlug ?? null,
+      family: candidate?.family ?? null,
+      active: candidate?.active ?? null,
+      similarity: Number(row.similarity.toFixed(4)),
+    };
+  };
+  let textMatches: unknown = null;
+  if (read) {
+    const matches = await findTextMatches(admin, read, meta);
+    const sims = await textMatchSimilarities(
+      admin,
+      matches.map((match) => match.id),
+      fusion.viewEmbeddings,
+    );
+    textMatches = matches.map((match) => ({
+      kind: match.kind,
+      sku: meta.get(match.id)?.sku ?? null,
+      name: meta.get(match.id)?.name ?? null,
+      family: meta.get(match.id)?.family ?? null,
+      computedSimilarity:
+        sims.get(match.id) != null ? Number(sims.get(match.id)!.toFixed(4)) : null,
+      fusedSimilarity: fusion.fused.has(match.id)
+        ? Number(fusion.fused.get(match.id)!.toFixed(4))
+        : null,
+    }));
+  }
+  const watch: Record<string, unknown> = {};
+  for (const sku of input.watchSkus ?? []) {
+    const { data } = await admin
+      .from("products")
+      .select("id, active")
+      .eq("sku", sku)
+      .limit(1);
+    const row = (data ?? [])[0] as Record<string, unknown> | undefined;
+    if (!row) {
+      watch[sku] = { found: false };
+      continue;
+    }
+    const id = String(row.id);
+    const { count } = await admin
+      .from("product_image_embeddings")
+      .select("product_id", { count: "exact", head: true })
+      .eq("product_id", id);
+    watch[sku] = {
+      found: true,
+      active: row.active === true,
+      indexed: (count ?? 0) > 0,
+      fusedSimilarity: fusion.fused.has(id)
+        ? Number(fusion.fused.get(id)!.toFixed(4))
+        : null,
+    };
+  }
+  return {
+    vision: read,
+    fullTop: Number(fusion.fullTop.toFixed(4)),
+    strong: fusion.strong,
+    fusedCount: sorted.length,
+    fusedTop: sorted.slice(0, 40).map(describe),
+    textMatches,
+    watch,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Búsqueda pública                                                    */
+/* ------------------------------------------------------------------ */
+
 export async function searchProductsByImage(
   req: Request,
   input: {
@@ -282,111 +868,13 @@ export async function searchProductsByImage(
 
   const admin = createSupabaseAdminClient();
 
-  // DEGRADACIÓN POR VISTAS (corregido el 2026-12-06): ninguna vista es
-  // un punto único de fallo. La versión anterior embebía primero la
-  // foto completa y lanzaba ImageSearchProviderError si esa sola
-  // llamada fallaba — así murió la búsqueda en vivo de Jose aunque los
-  // recortes, válidos, viajaban en la misma petición. Ahora cada vista
-  // (completa y recortes) se embebe y se consulta por separado; la
-  // búsqueda sigue con las vistas que tenga, y solo si NINGUNA vista
-  // produce embedding se reporta fallo del proveedor, y solo si TODAS
-  // las consultas al índice fallan se reporta no configurado.
-  let rpcAttempts = 0;
-  let rpcFailures = 0;
-  const matchRowsSafe = async (
-    embedding: number[],
-  ): Promise<MatchRow[] | null> => {
-    rpcAttempts += 1;
-    try {
-      return await matchRows(admin, embedding);
-    } catch (error) {
-      if (error instanceof ImageSearchNotConfiguredError) {
-        rpcFailures += 1;
-        return null;
-      }
-      throw error;
-    }
-  };
+  // La lectura por visión corre EN PARALELO con la fusión visual: si
+  // falla, devuelve null y la búsqueda sigue solo con embeddings.
+  const visionPromise = readPhotoWithVision(input).catch(() => null);
+  const fusion = await runVisualFusion(admin, input);
+  const read = await visionPromise;
 
-  const fullEmbedding = await embedImage({
-    base64: input.base64,
-    mimeType: input.mimeType,
-  });
-  const fullRows = fullEmbedding ? await matchRowsSafe(fullEmbedding) : null;
-  const fullTop = (fullRows ?? []).reduce(
-    (max, row) => Math.max(max, Number(row.similarity)),
-    0,
-  );
-
-  let rows: MatchRow[];
-  if (fullRows && fullTop >= STRONG_TRIGGER_SIMILARITY) {
-    // MODO FUERTE: la imagen completa reconoce el producto; manda su
-    // ranking con el umbral histórico.
-    const strong = minSimilarity();
-    rows = fullRows
-      .filter((row) => Number(row.similarity) >= strong)
-      .slice(0, MAX_MATCHES);
-  } else {
-    // MODO DÉBIL: foto de cliente real (caja, pantallazo, escena, en la
-    // mano). Se fusiona por máximo por producto entre TODAS las
-    // vistas: la que mejor encuadra el producto manda. Las vistas las
-    // genera el SERVIDOR desde la foto completa (recortes centrales
-    // 80%/65% y cuadrantes del 62%: lib/chat/image-embed.ts), porque
-    // los recortes del navegador son un camino frágil (si el navegador
-    // no los genera o los genera con la orientación mal aplicada, el
-    // modo débil se quedaba sin vistas); los que el navegador mande se
-    // fusionan como extra. Si la vista completa falló al embeber o al
-    // consultar, las demás vistas sostienen la búsqueda.
-    const bestById = new Map<string, number>();
-    const absorb = (list: MatchRow[]) => {
-      for (const row of list) {
-        const id = String(row.product_id);
-        const sim = Number(row.similarity);
-        if (sim > (bestById.get(id) ?? 0)) bestById.set(id, sim);
-      }
-    };
-    let anyEmbedding = Boolean(fullEmbedding);
-    if (fullRows) absorb(fullRows);
-    const serverViews = await buildWeakViews({
-      base64: input.base64,
-      mimeType: input.mimeType,
-    });
-    const viewInputs: Array<{ base64: string; mimeType: string }> = [
-      ...serverViews.map((view) => ({
-        base64: view.base64 ?? "",
-        mimeType: view.mimeType ?? "image/jpeg",
-      })),
-      ...(input.variants ?? []).slice(0, 2),
-    ].filter((view) => view.base64.length > 0);
-    if (viewInputs.length > 0) {
-      const viewEmbeddings = await Promise.all(
-        viewInputs.map((view) =>
-          embedImage({ base64: view.base64, mimeType: view.mimeType }),
-        ),
-      );
-      const viewRowsList = await Promise.all(
-        viewEmbeddings.map((viewEmbedding) =>
-          viewEmbedding ? matchRowsSafe(viewEmbedding) : Promise.resolve(null),
-        ),
-      );
-      viewEmbeddings.forEach((viewEmbedding, i) => {
-        if (!viewEmbedding) return;
-        anyEmbedding = true;
-        const viewRows = viewRowsList[i];
-        if (viewRows) absorb(viewRows);
-      });
-    }
-    if (!anyEmbedding) throw new ImageSearchProviderError();
-    if (rpcAttempts > 0 && rpcFailures === rpcAttempts) {
-      throw new ImageSearchNotConfiguredError();
-    }
-    const weak = weakMinSimilarity();
-    rows = [...bestById.entries()]
-      .map(([product_id, similarity]) => ({ product_id, similarity }))
-      .filter((row) => row.similarity >= weak)
-      .sort((a, b) => b.similarity - a.similarity)
-      .slice(0, WEAK_MAX_RESULTS);
-  }
+  const rows = await selectDisplayRows(admin, fusion, read);
 
   if (rows.length === 0) {
     return { results: [], total: 0, distinguishingQuestion: null };
@@ -394,7 +882,7 @@ export async function searchProductsByImage(
 
   const ids = rows.map((row) => String(row.product_id));
   const similarityById = new Map(
-    rows.map((row) => [String(row.product_id), Number(row.similarity)]),
+    rows.map((row) => [String(row.product_id), row.similarity]),
   );
   const products = await getStorefrontProductsInOrder(ids);
   const productById = new Map(products.map((p) => [p.id, p]));
@@ -415,14 +903,14 @@ export async function searchProductsByImage(
       price: product.price_client,
       url: `/products/${product.slug}`,
       imageUrl: storefrontPrimaryImageUrl(product),
-      similarity: similarityById.get(id) ?? 0,
+      similarity: similarityById.get(id) ?? null,
       highlights: buildHighlights(product, locale),
     });
   }
 
   const topForQuestion = results.slice(0, 4).map((card) => ({
     product: productById.get(card.id)!,
-    similarity: card.similarity,
+    similarity: card.similarity ?? 0,
   }));
 
   return {

@@ -29,7 +29,7 @@ type ImageResultCard = {
   price: number;
   url: string;
   imageUrl: string | null;
-  similarity: number;
+  similarity: number | null;
   highlights: string[];
 };
 
@@ -209,9 +209,11 @@ export function ImageSearchClient() {
                       className="object-cover"
                     />
                   ) : null}
-                  <span className="absolute left-2 top-2 rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground">
-                    {Math.round(card.similarity * 100)}%
-                  </span>
+                  {typeof card.similarity === "number" ? (
+                    <span className="absolute left-2 top-2 rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground">
+                      {Math.round(card.similarity * 100)}%
+                    </span>
+                  ) : null}
                 </span>
                 <span className="block p-3">
                   <span className="line-clamp-2 text-sm font-semibold leading-snug text-foreground group-hover:text-primary">
