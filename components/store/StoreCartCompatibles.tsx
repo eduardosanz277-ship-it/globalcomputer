@@ -26,11 +26,14 @@ export function StoreCartCompatibles({
   tier,
   enabled = true,
   onProductNavigate,
+  maxVisible,
 }: {
   items: GcCartItem[];
   tier: StorefrontPriceTier;
   enabled?: boolean;
   onProductNavigate?: () => void;
+  /** Límite de sugerencias pintadas (el cajón pasa 3 para quedar compacto). */
+  maxVisible?: number;
 }) {
   const { t, locale } = useI18n();
   const idsKey = useMemo(
@@ -71,9 +74,11 @@ export function StoreCartCompatibles({
     () => new Set(items.map((i) => i.productId)),
     [items],
   );
-  const visible = products.filter(
+  const visibleAll = products.filter(
     (p) => !inCart.has(p.id) && cartLineUnitPrice(p, tier) > 0,
   );
+  const visible =
+    typeof maxVisible === "number" ? visibleAll.slice(0, maxVisible) : visibleAll;
   if (visible.length === 0) return null;
 
   async function handleAdd(productId: string) {

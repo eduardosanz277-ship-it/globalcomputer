@@ -207,15 +207,16 @@ export function StoreCartDrawer({
             dense
             onProductNavigate={handleClose}
           />
+          {isGuest ? (
+            <GuestAccountBanner onNavigate={handleClose} />
+          ) : null}
           <StoreCartCompatibles
             items={items}
             tier={tier}
             enabled={drawerActive}
             onProductNavigate={handleClose}
+            maxVisible={3}
           />
-          {isGuest ? (
-            <GuestAccountBanner onNavigate={handleClose} />
-          ) : null}
         </div>
       )}
     </SlideOver>
