@@ -158,6 +158,30 @@ function alarmFamilyFromName(name: string): CatalogFamily {
 }
 
 /**
+ * Designaciones de PIEZA dentro de los tipos de automatización de
+ * portones (CAME): frases fuertes que nombran el componente como
+ * cabeza del producto (una caja de cimentación «for gearmotors»
+ * sigue siendo la caja, no el motor). Si ninguna frase fuerte
+ * aparece, mandan las palabras de operador; las palabras débiles de
+ * pieza (cadena, cremallera) solo cuentan sin designación de
+ * operador («Chain drive device» es pieza; «gearmotor with chain
+ * drive» es operador).
+ */
+const GATE_PART_STRONG_RE =
+  /foundation[-\s]box|foundation[-\s]casing|caja de cimentaci|rack module|chain drive|transmission tube|transmission lever|drive[-\s]arm|lock cylinder|electric lock|cerradura|release device|release handle|pull[-\s]cord|limit[-\s]switch system|heating system|control panel|control card|cuadro de control|spring shaft|floor pad|joint for|dispositivo de desbloqueo|manilla/;
+const GATE_OPERATOR_RE =
+  /gearmotor|gear motor|motorreductor|\boperador|\boperator|automation|automatizaci|\bmotor\b|\bmotores\b/;
+const GATE_PART_WEAK_RE =
+  /\bchain\b|\brack\b|cremallera|\bcadena\b|\bjoint\b|brazo/;
+
+export function isGatePartDesignation(rawName: string): boolean {
+  const name = rawName.toLowerCase();
+  if (GATE_PART_STRONG_RE.test(name)) return true;
+  if (GATE_OPERATOR_RE.test(name)) return false;
+  return GATE_PART_WEAK_RE.test(name);
+}
+
+/**
  * Deriva la familia de un producto del catálogo desde su tipo
  * (slug de brand_types) y su nombre. `name` debe venir en minúsculas
  * combinando el nombre ES y EN cuando existan.
@@ -196,6 +220,15 @@ export function catalogFamilyOf(
   }
   if (slug === "monitores") return "indoor_monitor";
   if (slug === "operadores-de-porton" || slug === "portones" || slug === "puertas-automaticas" || slug === "estacionamiento" || slug === "persianas") {
+    // El tipo CAME «portones» mezcla operadores con sus PIEZAS
+    // (cremalleras, cajas de cimentación, desbloqueos, cerraduras,
+    // cuadros de control): la designación del nombre manda, como en
+    // el resto de la taxonomía. Una pieza designada como tal es un
+    // accesorio, no el operador fotografiado cuando un cliente
+    // retrata su motor instalado (medido 2026-12-06: la foto de un
+    // operador corredizo CAME devolvía primero una caja de
+    // cimentación FROG, que es una pieza de acero, no un motor).
+    if (isGatePartDesignation(name)) return "accessory";
     return "gate_operator";
   }
   if (slug.includes("barrera")) return "barrier";

@@ -322,6 +322,8 @@ type CandidateMeta = {
   id: string;
   sku: string;
   name: string;
+  /** Nombre ES + EN tal como se combinó para derivar la familia. */
+  combinedName: string;
   active: boolean;
   brandName: string | null;
   brandKey: string | null;
@@ -374,6 +376,7 @@ async function hydrateCandidateMeta(
       id,
       sku: String(row.sku ?? ""),
       name: String(row.name ?? ""),
+      combinedName,
       active: row.active === true,
       brandName,
       brandKey: normalizeBrandKey(brandName),
@@ -731,6 +734,7 @@ async function fetchCatalogMeta(
       id,
       sku: String(row.sku ?? ""),
       name: String(row.name ?? ""),
+      combinedName: `${String(row.name ?? "")} ${String(row.name_en ?? "")}`,
       active: true,
       brandName,
       brandKey: normalizeBrandKey(brandName),
@@ -754,6 +758,113 @@ async function findBrandId(
     }
   }
   return null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Concordancia de atributos impresos                                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Quinta corrección (2026-12-06, endurecimiento final): la lectura de
+ * visión captura los ATRIBUTOS distintivos impresos en la caja
+ * («Two-way Audio», «3K», «OwlView», «Wise-ISP») en visibleText y en
+ * el nombre/serie leídos, pero ninguna vía los usaba para ordenar
+ * DENTRO de la familia: la caja TurboHD 3K con audio bidireccional de
+ * Jose devolvía primero dos turret ColorVu genéricas (entraban por la
+ * serie «TURBO HD», una línea con cientos de productos) y el producto
+ * de la caja — el único turret 3K con audio bidireccional — quedaba
+ * el 15.º por coseno puro. La concordancia de atributos puntúa cada
+ * candidato por cuántas frases distintivas leídas aparecen en su
+ * nombre oficial (ES+EN); una frase solo pesa si es DISCRIMINANTE
+ * dentro de la familia (aparece en ≤30% de los candidatos: «turret»
+ * o «turbo» a secas no discriminan y pesan 0). Es un mecanismo
+ * general de ranking, no una regla por producto: vale para
+ * cualquier atributo impreso legible en cualquier familia.
+ */
+function normalizeAttrText(raw: string): string {
+  return raw
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const ATTR_FILLER_TOKENS = new Set([
+  "the", "a", "an", "de", "la", "el", "los", "las", "con", "para",
+  "por", "una", "uno", "and", "with", "for", "of", "en", "y", "o",
+]);
+
+function attributePhrasesOf(read: PhotoRead): string[] {
+  const brandNorm = normalizeAttrText(read.brand ?? "");
+  const modelNorm = normalizeAttrText(read.modelText ?? "");
+  const fragments = [
+    ...read.visibleText,
+    read.productNameText ?? "",
+    read.seriesText ?? "",
+  ];
+  const phrases = new Set<string>();
+  for (const fragment of fragments) {
+    const norm = normalizeAttrText(fragment);
+    if (!norm) continue;
+    const tokens = norm.split(" ").filter(Boolean);
+    if (tokens.length >= 2) {
+      phrases.add(norm);
+    } else if (tokens.length === 1) {
+      const token = tokens[0];
+      if (token.length >= 5 || /\d/.test(token)) phrases.add(token);
+    }
+    for (const token of tokens) {
+      if (ATTR_FILLER_TOKENS.has(token)) continue;
+      if (token.length >= 5 || (token.length >= 2 && /\d/.test(token))) {
+        phrases.add(token);
+      }
+    }
+  }
+  // Marca y modelo tienen sus propias vías (identidad); no son
+  // atributos de ranking.
+  for (const phrase of [...phrases]) {
+    if (phrase === brandNorm || (modelNorm && phrase === modelNorm)) {
+      phrases.delete(phrase);
+    }
+  }
+  return [...phrases].slice(0, 24);
+}
+
+function buildAttributeScorer(
+  read: PhotoRead,
+  pool: CandidateMeta[],
+): (candidate: CandidateMeta) => number {
+  const phrases = attributePhrasesOf(read);
+  if (phrases.length === 0 || pool.length === 0) return () => 0;
+  const normalizedPool = pool.map(
+    (candidate) => ` ${normalizeAttrText(candidate.combinedName)} `,
+  );
+  const maxDf = Math.max(3, Math.floor(pool.length * 0.3));
+  const kept: string[] = [];
+  for (const phrase of phrases) {
+    const needle = ` ${phrase} `;
+    let df = 0;
+    for (const name of normalizedPool) {
+      if (name.includes(needle)) df += 1;
+    }
+    if (df > 0 && df <= maxDf) kept.push(phrase);
+  }
+  if (kept.length === 0) return () => 0;
+  const cache = new Map<string, number>();
+  return (candidate: CandidateMeta) => {
+    if (!candidate || typeof candidate.combinedName !== "string") return 0;
+    const cached = cache.get(candidate.id);
+    if (cached != null) return cached;
+    const name = ` ${normalizeAttrText(candidate.combinedName)} `;
+    let score = 0;
+    for (const phrase of kept) {
+      if (name.includes(` ${phrase} `)) score += 1;
+    }
+    cache.set(candidate.id, score);
+    return score;
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -891,6 +1002,20 @@ async function selectDisplayRows(
     textMatches.map((match) => match.id),
     fusion.viewEmbeddings,
   );
+  const compat = FAMILY_COMPAT[read.family];
+  const filterActive =
+    Boolean(compat) && read.familyConfidence >= VISION_MIN_CONFIDENCE;
+  const compatSetEarly = filterActive
+    ? new Set(compat as CatalogFamily[])
+    : null;
+  const attrScorerEarly = buildAttributeScorer(
+    read,
+    [...meta.values()].filter(
+      (candidate) =>
+        candidate.active &&
+        (!compatSetEarly || compatSetEarly.has(candidate.family)),
+    ),
+  );
   const kindOrder = { model: 0, name: 1, series: 2 } as const;
   const textRows: SelectedRow[] = textMatches
     .map((match) => ({
@@ -901,6 +1026,7 @@ async function selectDisplayRows(
       kind: match.kind,
       exactSku: match.exactSku,
       familyMatch: match.familyMatch,
+      attrScore: attrScorerEarly(meta.get(match.id) ?? ({} as CandidateMeta)),
     }))
     .sort((a, b) => {
       // La familia fotografiada manda también ENTRE clases de
@@ -911,6 +1037,15 @@ async function selectDisplayRows(
       // la cámara entraba por modelo y el kit por nombre, y la cámara
       // quedaba por encima del producto fotografiado).
       if (a.familyMatch !== b.familyMatch) return a.familyMatch ? -1 : 1;
+      // La identidad por modelo manda sobre la concordancia de
+      // atributos; entre las demás clases, un candidato cuyo nombre
+      // concuerda con los atributos impresos leídos (el turret 3K
+      // con audio bidireccional) vale más que una coincidencia de
+      // serie amplia sin un solo atributo («TURBO HD»).
+      const aModel = a.kind === "model" ? 0 : 1;
+      const bModel = b.kind === "model" ? 0 : 1;
+      if (aModel !== bModel) return aModel - bModel;
+      if (a.attrScore !== b.attrScore) return b.attrScore - a.attrScore;
       if (kindOrder[a.kind] !== kindOrder[b.kind]) {
         return kindOrder[a.kind] - kindOrder[b.kind];
       }
@@ -920,9 +1055,6 @@ async function selectDisplayRows(
     .map(({ product_id, similarity }) => ({ product_id, similarity }));
   const textIds = new Set(textRows.map((row) => row.product_id));
 
-  const compat = FAMILY_COMPAT[read.family];
-  const filterActive =
-    Boolean(compat) && read.familyConfidence >= VISION_MIN_CONFIDENCE;
   if (!filterActive) {
     const rest = unfiltered.filter((row) => !textIds.has(row.product_id));
     return [...textRows, ...rest].slice(0, WEAK_MAX_RESULTS);
@@ -977,10 +1109,21 @@ async function selectDisplayRows(
   if (brandId) {
     await rescore(await fetchCatalogMeta(admin, brandId));
   }
-  if (strongFamilyCount() < 3) {
+  // Sin marca leída (el producto en la mano, sin logotipo visible),
+  // la familia no puede depender del RPC aproximado ni de un censo
+  // de marca que no existe: se puntúa el catálogo completo. Con
+  // marca, el censo completo sigue siendo el respaldo cuando la
+  // familia de esa marca no basta.
+  if (strongFamilyCount() < 3 || !brandId) {
     await rescore(await fetchCatalogMeta(admin, null));
   }
 
+  const attrScorer = buildAttributeScorer(
+    read,
+    [...meta.values()].filter(
+      (candidate) => candidate.active && compatSet.has(candidate.family),
+    ),
+  );
   const inFamily = [...familyScores.entries()]
     .map(([product_id, similarity]) => ({ product_id, similarity }))
     .sort((a, b) => b.similarity - a.similarity);
@@ -988,6 +1131,15 @@ async function selectDisplayRows(
     const aBrand = brandKey && meta.get(a.product_id)?.brandKey === brandKey ? 0 : 1;
     const bBrand = brandKey && meta.get(b.product_id)?.brandKey === brandKey ? 0 : 1;
     if (aBrand !== bBrand) return aBrand - bBrand;
+    // Dentro de la marca, la concordancia con los atributos
+    // impresos leídos manda sobre el coseno crudo: es lo que pone
+    // el turret 3K con audio bidireccional de la caja por encima de
+    // los turret ColorVu que no tienen ese atributo.
+    const aMeta = meta.get(a.product_id);
+    const bMeta = meta.get(b.product_id);
+    const aAttr = aMeta ? attrScorer(aMeta) : 0;
+    const bAttr = bMeta ? attrScorer(bMeta) : 0;
+    if (aAttr !== bAttr) return bAttr - aAttr;
     return b.similarity - a.similarity;
   };
   const tierA = inFamily
