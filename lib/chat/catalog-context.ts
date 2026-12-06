@@ -288,7 +288,8 @@ type AlarmDevice =
   | "flood"
   | "siren"
   | "glass"
-  | "panic";
+  | "panic"
+  | "extender";
 
 type DetectedAttributes = {
   brandIds: string[];
@@ -395,6 +396,8 @@ const ALARM_DEVICE_INTENT_RES: Record<AlarmDevice, RegExp> = {
   glass:
     /glass ?protect|glass ?break|glassbreak|rotura de cristal|detector de cristal|sensor de cristal|detector de vidrio|sensor de vidrio/,
   panic: /boton de panico|panic button|boton de emergencia|botones de emergencia/,
+  extender:
+    /repetidor|extensor de (senal|señal|rango)|\brex\b|range extender|signal (repeater|extender)|repetidor de (senal|señal)/,
 };
 
 const ALARM_DEVICE_PRODUCT_RES: Record<AlarmDevice, RegExp> = {
@@ -410,6 +413,7 @@ const ALARM_DEVICE_PRODUCT_RES: Record<AlarmDevice, RegExp> = {
   glass:
     /glass ?protect|glass ?break|glassbreak|rotura de cristal|detector de cristal|sensor de cristal|sensores de apertura y cristal/,
   panic: /boton de panico|panic button|boton de emergencia|botones de emergencia|\bbutton\b|doublebutton/,
+  extender: /\brex\b|repetidor|range extender|extensor/,
 };
 
 /** Cualquier dispositivo de alarma reconocible en el nombre del producto. */
@@ -476,6 +480,7 @@ const ALARM_EVIDENCE_TERMS: Record<AlarmDevice, string[]> = {
     "button",
     "doublebutton",
   ],
+  extender: ["rex", "repetidor", "range extender", "extensor"],
 };
 
 const ALARM_DEVICE_LABELS: Record<AlarmDevice, string> = {
@@ -487,6 +492,7 @@ const ALARM_DEVICE_LABELS: Record<AlarmDevice, string> = {
   siren: "sirena de alarma (siren)",
   glass: "detector de rotura de cristal (glass break)",
   panic: "botón de pánico / emergencia (panic button)",
+  extender: "repetidor / extensor de señal de alarma (range extender)",
 };
 
 /**
@@ -2476,18 +2482,6 @@ export async function buildChatCatalogContext(
       locale,
     });
   }
-  console.info(
-    "[chat-diag4] entry",
-    JSON.stringify({
-      msg: message.slice(0, 80),
-      attrs: attrs
-        ? { kind: attrs.kind, brand: attrs.brandLabels, device: attrs.alarmDevice }
-        : null,
-      intent: intent
-        ? { concepts: intent.concepts, productType: intent.productType }
-        : null,
-    }),
-  );
   // ANÁFORA: el mensaje no trae un pedido nuevo («cuanto sale ese?»,
   // «y en negro?», «y ese?»): reacciona a los productos que la
   // respuesta anterior presentó, y el contexto correcto son ESOS
@@ -2571,13 +2565,6 @@ export async function buildChatCatalogContext(
           );
       if (crossOk) return byAttributes;
     }
-    if (
-      byConcepts &&
-      byConcepts.cards.length > 0 &&
-      (byConcepts.topNameHits ?? 0) >= 1
-    ) {
-      return byConcepts;
-    }
     let semantic: ChatCatalogContext | null = null;
     if (intent && intent.concepts.length > 0 && attrs.kind !== null) {
       try {
@@ -2589,13 +2576,36 @@ export async function buildChatCatalogContext(
       } catch (error) {
         console.error("[chat] fallo la vista semántica:", error);
       }
-      if (
-        semantic &&
-        semantic.cards.length > 0 &&
-        (semantic.topNameHits ?? 0) >= 1
-      ) {
-        return semantic;
-      }
+    }
+    // La vista semántica (sin la familia determinista) gana SOLO si
+    // su evidencia de nombre es estrictamente mayor que la de la
+    // vista con familia: es el caso del secuestro por palabra
+    // genérica («timbre con camara»: la vista con familia cámara
+    // validaba cámaras por «camara de seguridad» en el nombre,
+    // mientras la semántica nombraba el video doorbell en el suyo).
+    // En empate manda la vista con familia, que trae los filtros
+    // duros de dispositivo y formato.
+    if (
+      semantic &&
+      semantic.cards.length > 0 &&
+      (semantic.topNameHits ?? 0) >= 1 &&
+      (semantic.topNameHits ?? 0) > (byConcepts?.topNameHits ?? 0)
+    ) {
+      return semantic;
+    }
+    if (
+      byConcepts &&
+      byConcepts.cards.length > 0 &&
+      (byConcepts.topNameHits ?? 0) >= 1
+    ) {
+      return byConcepts;
+    }
+    if (
+      semantic &&
+      semantic.cards.length > 0 &&
+      (semantic.topNameHits ?? 0) >= 1
+    ) {
+      return semantic;
     }
     if (
       byAttributes &&
@@ -2625,6 +2635,45 @@ export async function buildChatCatalogContext(
       if (byConcepts && byConcepts.cards.length > 0) return byConcepts;
     } catch (error) {
       console.error("[chat] fallo la búsqueda por conceptos:", error);
+    }
+  }
+
+  // RESCATE CON EL PROPIO MENSAJE: si el intérprete no devolvió
+  // conceptos (clasifica algunas preguntas de disponibilidad
+  // «¿venden X?» como tema de tienda y no como búsqueda, y el
+  // producto se quedaba sin buscar), el propio mensaje del cliente
+  // es la consulta: sus ventanas de 2-3 palabras con contenido
+  // actúan como conceptos contra el registro completo, con la
+  // validación de siempre.
+  if ((!intent || intent.concepts.length === 0) && wordCount >= 3) {
+    const tokens = scoringText(message).split(/\s+/).filter(Boolean);
+    const FRAME = new Set([
+      "venden", "tienen", "hay", "busco", "quiero", "necesito",
+      "consiguen", "vende", "tiene", "dan", "ofrecen",
+    ]);
+    while (tokens.length > 0 && FRAME.has(tokens[0])) tokens.shift();
+    const GENERIC = new Set([
+      "de", "la", "el", "en", "con", "para", "por", "un", "una",
+      "del", "los", "las", "y", "o", "a", "al", "que", "se", "solo",
+    ]);
+    const windows: string[] = [];
+    for (let n = 3; n >= 2 && windows.length < 8; n--) {
+      for (let i = 0; i + n <= tokens.length && windows.length < 8; i++) {
+        const w = tokens.slice(i, i + n);
+        if (w.some((t) => !GENERIC.has(t))) windows.push(w.join(" "));
+      }
+    }
+    if (windows.length > 0) {
+      try {
+        const synthetic = await conceptSearch(
+          attrs ?? emptyDetectedAttributes(),
+          { concepts: windows, productType: null },
+          locale,
+        );
+        if (synthetic && synthetic.cards.length > 0) return synthetic;
+      } catch (error) {
+        console.error("[chat] fallo el rescate con el mensaje:", error);
+      }
     }
   }
 
