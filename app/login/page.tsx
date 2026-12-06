@@ -27,6 +27,7 @@ import { Form } from "@/components/ui/form";
 import { Label } from "@/components/ui/label";
 import { useServerAction } from "@/hooks/use-server-action";
 import { markLoginSuccessToast } from "@/lib/login-success-toast";
+import { gcTakeAuthNext } from "@/lib/store-cart";
 import { Loader2 } from "lucide-react";
 import type { TurnstileInstance } from "@marsidev/react-turnstile";
 import { TurnstileFit } from "@/components/site/TurnstileFit";
@@ -264,7 +265,8 @@ function LoginPageContent() {
       errorMessage: t("login.errors.default"),
       onSuccess: () => {
         markLoginSuccessToast();
-        router.push("/");
+        // Si vino desde el cartel del carrito, vuelve a su carrito intacto.
+        router.push(gcTakeAuthNext() ?? "/");
         // En producción hace falta refrescar el árbol RSC para que el layout
         // vea la cookie nueva. En local ese segundo fetch, sumado al proxy,
         // dispara el rate limit de Auth justo después del OTP.

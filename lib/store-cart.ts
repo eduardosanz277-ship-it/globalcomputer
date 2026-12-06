@@ -91,12 +91,38 @@ function clearCartStorage(): void {
   window.dispatchEvent(new CustomEvent("gc-cart-changed"));
 }
 
+/** Marca de la última recuperación por expiración (evita ráfagas duplicadas). */
+let lastCartRecoveryAt = 0;
+
+/**
+ * El token de reservas expiró: el carrito NO se borra. Se rota el token y se
+ * re-reservan las líneas guardadas, para que el cliente conserve sus
+ * productos aunque el recorrido dure más que la ventana de reserva (p. ej.
+ * crear su cuenta y volver: el carrito lo espera intacto).
+ */
+function recoverExpiredCart(expiredToken: string): void {
+  const now = Date.now();
+  if (now - lastCartRecoveryAt < 5000) return;
+  lastCartRecoveryAt = now;
+  const items = readCartStorage();
+  const meta = ensureCartMeta();
+  void releaseCartReservations(expiredToken).catch(() => undefined);
+  if (items.length === 0) return;
+  const totals = new Map<string, number>();
+  for (const item of items) {
+    totals.set(item.productId, (totals.get(item.productId) ?? 0) + item.qty);
+  }
+  for (const [productId, qty] of totals) {
+    void reserveCartItemSchema(meta.token, productId, qty, "set").catch(
+      () => undefined,
+    );
+  }
+}
+
 function ensureActiveCartMeta() {
   const meta = getCartMeta();
   if (meta && new Date(meta.expiresAt).getTime() <= Date.now()) {
-    clearCartMeta();
-    clearCartStorage();
-    void releaseCartReservations(meta.token).catch(() => undefined);
+    recoverExpiredCart(meta.token);
   }
   return ensureCartMeta();
 }
@@ -104,13 +130,56 @@ function ensureActiveCartMeta() {
 export function gcCartRead(): GcCartItem[] {
   if (typeof window === "undefined") return [];
   const meta = getCartMeta();
-  if (meta && new Date(meta.expiresAt).getTime() <= Date.now()) {
-    clearCartMeta();
-    clearCartStorage();
-    void releaseCartReservations(meta.token).catch(() => undefined);
-    return [];
+  if (meta) {
+    if (new Date(meta.expiresAt).getTime() <= Date.now()) {
+      recoverExpiredCart(meta.token);
+    } else {
+      // Ventana deslizante real: consultar el carrito también es actividad.
+      extendCartExpiration(meta.token);
+    }
   }
   return readCartStorage();
+}
+
+/**
+ * Renueva la ventana del carrito sin tocar sus productos. Lo usan las
+ * pantallas de cuenta (registro/login) para que el recorrido de crear la
+ * cuenta no deje expirar el carrito del invitado.
+ */
+export function gcCartTouch(): void {
+  if (typeof window === "undefined") return;
+  const meta = getCartMeta();
+  if (!meta) return;
+  if (new Date(meta.expiresAt).getTime() <= Date.now()) {
+    recoverExpiredCart(meta.token);
+    return;
+  }
+  extendCartExpiration(meta.token);
+}
+
+const GC_AUTH_NEXT_KEY = "gc-auth-next";
+
+/** Recuerda a dónde debe volver el cliente tras crear la cuenta o iniciar sesión. */
+export function gcSetAuthNext(path: string): void {
+  if (typeof window === "undefined") return;
+  if (!path.startsWith("/")) return;
+  try {
+    sessionStorage.setItem(GC_AUTH_NEXT_KEY, path);
+  } catch {
+    // Almacenamiento no disponible: se mantiene el destino por defecto.
+  }
+}
+
+/** Lee y consume el destino guardado antes de autenticarse. */
+export function gcTakeAuthNext(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const value = sessionStorage.getItem(GC_AUTH_NEXT_KEY);
+    if (value) sessionStorage.removeItem(GC_AUTH_NEXT_KEY);
+    return value && value.startsWith("/") ? value : null;
+  } catch {
+    return null;
+  }
 }
 
 function findLineIndex(items: GcCartItem[], productId: string, variantSku?: string): number {

@@ -1,5 +1,6 @@
 "use client";
 
+import { GuestAccountBanner } from "@/components/store/GuestAccountBanner";
 import { StoreCartCompatibles } from "@/components/store/StoreCartCompatibles";
 import { StoreCartLineItems } from "@/components/store/StoreCartLineItems";
 import { CartProductsLoadError } from "@/components/store/CartProductsLoadError";
@@ -131,7 +132,7 @@ export function StoreCartDrawer({
               tier={tier}
               variant="drawer"
               isGuest={isGuest}
-              onGuestBannerNavigate={handleClose}
+              showGuestBanner={false}
               panelOpen={open && step === "cart"}
               onContinueShopping={handleClose}
               onUiPendingChange={setSummaryPending}
@@ -212,6 +213,9 @@ export function StoreCartDrawer({
             enabled={drawerActive}
             onProductNavigate={handleClose}
           />
+          {isGuest ? (
+            <GuestAccountBanner onNavigate={handleClose} />
+          ) : null}
         </div>
       )}
     </SlideOver>

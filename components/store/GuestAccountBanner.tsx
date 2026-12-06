@@ -1,9 +1,8 @@
 "use client";
 
 import { useI18n } from "@/components/i18n/I18nProvider";
-import { buttonVariants } from "@/components/ui/button-variants";
-import { cn } from "@/utils/cn";
-import { UserRoundPlus } from "lucide-react";
+import { gcSetAuthNext } from "@/lib/store-cart";
+import { ArrowRight, UserRoundPlus } from "lucide-react";
 import Link from "next/link";
 
 /**
@@ -17,6 +16,13 @@ export function GuestAccountBanner({
   onNavigate?: () => void;
 }) {
   const { t } = useI18n();
+
+  // Al volver de crear la cuenta o iniciar sesión, el cliente aterriza en
+  // su carrito, que conserva los productos que ya llevaba.
+  function handleAuthNavigate() {
+    gcSetAuthNext("/cart");
+    onNavigate?.();
+  }
 
   return (
     <div
@@ -39,19 +45,17 @@ export function GuestAccountBanner({
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
         <Link
           href="/register"
-          onClick={onNavigate}
-          className={cn(
-            buttonVariants({ variant: "default", size: "sm" }),
-            "h-8 rounded-lg px-3.5 text-[13px]",
-          )}
+          onClick={handleAuthNavigate}
+          className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-primary/30 bg-white/85 px-4 text-[13px] font-medium text-primary shadow-sm transition hover:border-primary/55 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {t("storefront.cart.guestBannerCta")}
+          <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} aria-hidden />
         </Link>
         <span className="text-xs text-muted-foreground">
           {t("storefront.cart.guestBannerHaveAccount")}{" "}
           <Link
             href="/login"
-            onClick={onNavigate}
+            onClick={handleAuthNavigate}
             className="font-medium text-primary underline underline-offset-4 hover:text-primary/90"
           >
             {t("storefront.cart.guestBannerSignIn")}

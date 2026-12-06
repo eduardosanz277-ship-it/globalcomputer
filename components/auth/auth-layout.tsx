@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { CartSessionKeeper } from "@/components/store/CartSessionKeeper";
 import { cn } from "@/utils/cn";
 
 type AuthLayoutProps = {
@@ -20,6 +21,7 @@ export function AuthLayout({ children, className }: AuthLayoutProps) {
       )}
     >
       <div className="w-full max-w-[440px]">{children}</div>
+      <CartSessionKeeper />
     </main>
   );
 }

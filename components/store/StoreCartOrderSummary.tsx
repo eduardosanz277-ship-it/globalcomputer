@@ -70,6 +70,7 @@ export function StoreCartOrderSummary({
   variant,
   panelOpen,
   isGuest = false,
+  showGuestBanner = true,
   onGuestBannerNavigate,
   onContinueShopping,
   onUiPendingChange,
@@ -85,6 +86,11 @@ export function StoreCartOrderSummary({
   panelOpen?: boolean;
   /** Sin sesión iniciada: muestra el cartel que invita a crear la cuenta. */
   isGuest?: boolean;
+  /**
+   * El cajón lo oculta aquí y pinta el cartel dentro de su cuerpo con
+   * scroll, tras las sugerencias, para que no viva en el pie fijo.
+   */
+  showGuestBanner?: boolean;
   /** Al pulsar un enlace del cartel de invitado (p. ej. cerrar el cajón). */
   onGuestBannerNavigate?: () => void;
   onContinueShopping?: () => void;
@@ -431,7 +437,7 @@ export function StoreCartOrderSummary({
         variant === "drawer" && "px-0",
       )}
     >
-      {isGuest ? (
+      {isGuest && showGuestBanner ? (
         <GuestAccountBanner onNavigate={onGuestBannerNavigate} />
       ) : null}
 

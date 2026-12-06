@@ -20,6 +20,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useServerAction } from "@/hooks/use-server-action";
+import { gcTakeAuthNext } from "@/lib/store-cart";
 import { registerAction } from "@/app/register/actions";
 import { useI18n } from "@/components/i18n/I18nProvider";
 
@@ -44,7 +45,8 @@ export default function RegisterPersonalPage() {
     {
       successMessage: t("registerPersonal.toast.success"),
       errorMessage: t("registerPersonal.toast.error"),
-      onSuccess: () => router.push("/"),
+      // Si vino desde el cartel del carrito, vuelve a su carrito intacto.
+      onSuccess: () => router.push(gcTakeAuthNext() ?? "/"),
     },
   );
 
