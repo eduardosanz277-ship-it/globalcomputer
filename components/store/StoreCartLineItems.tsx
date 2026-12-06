@@ -214,7 +214,7 @@ function CartLineRow({
           <StoreQuantityStepper
             value={item.qty}
             max={maxQty}
-            className="h-10 rounded-lg border-border/80 bg-white shadow-none dark:bg-white [&>button]:w-8 [&>button_svg]:h-4 [&>button_svg]:w-4 [&>span]:min-w-[2rem] [&>span]:px-1 [&>span]:text-sm"
+            className="h-10 rounded-lg border-border/80 bg-white shadow-none dark:bg-white [&>button]:w-8 [&>button_svg]:h-4 [&>button_svg]:w-4 [&>input]:min-w-[2rem] [&>input]:w-[2.5rem] [&>input]:px-1 [&>input]:text-sm"
             allowDecrementAtMin
             onDecrementAtMin={() => void handleRemove(product.id, item.variantSku)}
             onChange={(nextQty) =>

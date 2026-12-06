@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef, useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { useI18n } from "@/components/i18n/I18nProvider";
 import { cn } from "@/utils/cn";
@@ -28,6 +29,26 @@ export function StoreQuantityStepper({
   const { t } = useI18n();
   const canDec = !disabled && (value > min || allowDecrementAtMin);
   const canInc = !disabled && value < max;
+
+  // Borrador de escritura directa: null = no se está editando (se muestra `value`).
+  // La ref es la fuente de verdad al confirmar, para que Enter, Escape y blur no apliquen dos veces.
+  const draftRef = useRef<string | null>(null);
+  const [draft, setDraftState] = useState<string | null>(null);
+  const setDraft = (next: string | null) => {
+    draftRef.current = next;
+    setDraftState(next);
+  };
+
+  const commitDraft = () => {
+    const raw = draftRef.current;
+    if (raw === null) return;
+    draftRef.current = null;
+    setDraftState(null);
+    const parsed = Number.parseInt(raw, 10);
+    if (raw.trim() === "" || Number.isNaN(parsed)) return; // vacío o inválido: restaura el valor anterior
+    const clamped = Math.min(max, Math.max(min, parsed));
+    if (clamped !== value) onChange(clamped);
+  };
 
   return (
     <div
@@ -58,9 +79,35 @@ export function StoreQuantityStepper({
       >
         <Minus className="h-4 w-4" strokeWidth={2.75} />
       </button>
-      <span className="flex min-w-[2.75rem] select-none items-center justify-center border-x border-border/50 px-2 text-center text-sm font-semibold tabular-nums text-foreground">
-        {value}
-      </span>
+      <input
+        type="text"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        autoComplete="off"
+        enterKeyHint="done"
+        disabled={disabled}
+        aria-label={t("storefront.productDetail.quantityAria")}
+        className="w-[3.25rem] min-w-[2.75rem] border-x border-border/50 bg-transparent px-2 text-center text-sm font-semibold tabular-nums text-foreground outline-none"
+        value={draft ?? String(value)}
+        onFocus={(event) => {
+          setDraft(String(value));
+          event.target.select();
+        }}
+        onChange={(event) => {
+          setDraft(event.target.value.replace(/[^0-9]/g, "").slice(0, 6));
+        }}
+        onBlur={commitDraft}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            commitDraft();
+            event.currentTarget.blur();
+          } else if (event.key === "Escape") {
+            setDraft(null);
+            event.currentTarget.blur();
+          }
+        }}
+      />
       <button
         type="button"
         className="flex w-11 items-center justify-center text-muted-foreground transition hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset disabled:opacity-30"
