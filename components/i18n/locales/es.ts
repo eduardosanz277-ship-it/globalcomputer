@@ -523,6 +523,7 @@ export const es = {
       send: "Enviar",
       whatsapp: "Hablar por WhatsApp",
       whatsappShort: "WhatsApp",
+      advisor: "Hablar con un asesor",
       fallback:
         "Gracias por escribirnos. En este momento no puedo responder automáticamente, pero un asesor te atiende enseguida por WhatsApp o por teléfono al 786-395-1076 (Lun–Vie 8 AM–5 PM).",
       fallbackWithResults:

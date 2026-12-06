@@ -596,7 +596,7 @@ export function StoreChatWidget() {
                     rel="noreferrer"
                     className="mt-2 inline-block rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition hover:bg-primary/90"
                   >
-                    {t("storefront.chat.whatsapp")}
+                    {t("storefront.chat.advisor")}
                   </a>
                 ) : null}
               </div>

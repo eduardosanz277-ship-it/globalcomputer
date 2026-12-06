@@ -75,7 +75,7 @@ function detectHandoff(message: string): boolean {
 }
 
 const NO_RESULTS_RE =
-  /no tengo informacion|no hay informacion|no se encontr|no encontre ningun|no contamos con|no tenemos (ese|esa|esos|esas|ningun)|no hay (ningun|ninguna) (producto|camara|modelo)|don['’]?t have information|no information about|couldn['’]?t find|could not find|no results found|not (available|found) in (the|our) catalog/;
+  /no tengo informacion|no hay informacion|no se encontr|no encontre ningun|no contamos con|no tenemos (ese|esa|esos|esas|ningun)|no hay (ningun|ninguna) (producto|camara|modelo)|no tengo[^.]{0,90}catalogo|no tenemos[^.]{0,90}catalogo|no hay[^.]{0,90}en el catalogo|no veo[^.]{0,60}(en el catalogo|ese producto|esa camara|ese modelo)|don['’]?t have information|no information about|don['’]?t have[^.]{0,80}catalog|we don['’]?t (have|carry)[^.]{0,80}catalog|couldn['’]?t find|could not find|no results found|not (available|found) in (the|our) catalog/;
 const CONTRAST_RE = /\bpero\b|sin embargo|alternativ|\bbut\b|however|aunque/;
 
 /**
@@ -259,10 +259,9 @@ export async function handleChatMessage(
   // respuesta dice que no hay información) pega tarjetas ajenas a la
   // pregunta, como los grabadores tras una consulta de motores de portón
   // o los soportes Hikvision tras pedir PTZ que no fueran Hikvision.
+  const deniedResults = reply ? replyDeniesResults(reply) : false;
   const effectiveCards =
-    catalog.contextText && !(reply && replyDeniesResults(reply))
-      ? catalog.cards
-      : [];
+    catalog.contextText && !deniedResults ? catalog.cards : [];
 
   if (!reply) {
     // Respaldo amable (sin proveedor LLM o con fallo): no se fingen
@@ -282,11 +281,23 @@ export async function handleChatMessage(
     content: reply,
   });
 
+  // Botón de WhatsApp AUTOMÁTICO (queja de Jose, 2026-12-06): el
+  // cliente no tiene que pedir hablar con un asesor; el botón sale
+  // solo en TODA respuesta sin resultado útil — la búsqueda de
+  // producto no devolvió tarjetas, la respuesta es un «no tengo
+  // información» o el tema deriva a un asesor por política. Con
+  // tarjetas útiles no se fuerza el botón (la cabecera del chat ya
+  // lleva el enlace permanente).
+  const finalHandoff =
+    handoff ||
+    (effectiveCards.length === 0 &&
+      (deniedResults || catalog.productSearch === true));
+
   return {
     reply,
     products: effectiveCards,
     whatsappUrl,
-    handoff,
+    handoff: finalHandoff,
     llmConfigured,
   };
 }

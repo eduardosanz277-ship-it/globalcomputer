@@ -58,6 +58,13 @@ export type ChatCatalogContext = {
   topRescue?: number;
   /** Conceptos que el mejor candidato lleva en su nombre (vía conceptos). */
   topNameHits?: number;
+  /**
+   * Hubo una búsqueda de producto real (atributos deterministas
+   * detectados o conceptos interpretados), aunque no devolviera
+   * nada: el servicio lo usa para ofrecer el botón de WhatsApp
+   * cuando la respuesta se queda sin resultado útil.
+   */
+  productSearch?: boolean;
 };
 
 const MAX_CARDS = 6;
@@ -544,6 +551,72 @@ function parseCapacityKg(text: string): number | null {
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
+/**
+ * ¿La mención de tecnología que empieza en el token `start` viene
+ * NEGADA? El cliente excluye con «no análoga», «que no sean
+ * análogas», «no quiero cámaras análogas», «sin IP», «not analog»:
+ * entre la negación y la mención solo caben palabras puente (sea,
+ * sean, es, quiero, cámaras, una…); si entre medias hay un verbo de
+ * marco («no TENGO cámaras análogas», «no VENDEN análogas») no es
+ * una exclusión del atributo sino la forma de la pregunta, y no se
+ * lee como negación.
+ */
+const TECH_NEGATION_STARTERS = new Set(["no", "not", "non", "sin"]);
+const TECH_NEGATION_BRIDGE = new Set([
+  "sea", "sean", "es", "quiero", "quieres", "quiera",
+  "camara", "camaras", "camera", "cameras",
+  "una", "un", "unos", "unas", "de", "la", "el", "las", "los",
+]);
+
+function techMentionNegated(tokens: string[], start: number): boolean {
+  for (let i = start - 1; i >= Math.max(0, start - 5); i--) {
+    const tok = tokens[i];
+    if (TECH_NEGATION_STARTERS.has(tok)) return true;
+    if (!TECH_NEGATION_BRIDGE.has(tok)) return false;
+  }
+  return false;
+}
+
+/**
+ * Tecnología de cámara pedida, con la NEGACIÓN leída: «no análoga»
+ * pide IP y «no IP» pide análoga. Leer «análoga» sin su negación
+ * devolvía exactamente la tecnología contraria a la pedida (fallo
+ * en vivo de Jose, 2026-12-06: escribió «5 no análoga» y el chat le
+ * volvió a mostrar las análogas). Una mención afirmada manda sobre
+ * una negada del mismo texto (el historial pegado trae de todo);
+ * entre afirmadas, la análoga conserva la precedencia histórica.
+ */
+function parseTechnology(t: string): Technology | null {
+  const tokens = t.split(/\s+/).filter(Boolean);
+  let analogPos = false;
+  let analogNeg = false;
+  let ipPos = false;
+  let ipNeg = false;
+  tokens.forEach((tok, i) => {
+    if (
+      /^analog\w*$/.test(tok) ||
+      tok === "turbo" ||
+      tok === "turbohd" ||
+      tok === "hdtvi" ||
+      tok === "tvi" ||
+      tok === "coaxial"
+    ) {
+      if (techMentionNegated(tokens, i)) analogNeg = true;
+      else analogPos = true;
+    }
+    if (tok === "ip") {
+      if (techMentionNegated(tokens, i)) ipNeg = true;
+      else ipPos = true;
+    }
+  });
+  if (analogPos && !ipPos) return "analog";
+  if (ipPos && !analogPos) return "ip";
+  if (analogPos && ipPos) return "analog";
+  if (analogNeg) return "ip";
+  if (ipNeg) return "analog";
+  return null;
+}
+
 function parseResolutionMp(text: string): number | null {
   const mpMatch = text.match(
     /(\d{1,2}(?:[.,]\d+)?)\s*(?:mp|megapixeles|megapixel|megapixels)\b/,
@@ -557,6 +630,38 @@ function parseResolutionMp(text: string): number | null {
   if (/\b2k\b/.test(text)) return 4;
   if (/\b1080p\b/.test(text)) return 2;
   if (/\b720p\b/.test(text)) return 1;
+  return null;
+}
+
+/**
+ * Número suelto del mensaje que solo puede ser la resolución: el
+ * cliente dicta fragmentos («5 no análoga», «la de 5», «quiero la
+ * de 8») y el «mp» se pierde por el camino; en contexto de cámaras
+ * (familia cámara o tecnología ya establecida en la conversación)
+ * ese número ES la resolución pedida. Un número seguido de la
+ * unidad que lo define (cámaras, canales, kg, puertos…) no es
+ * resolución: es cantidad o capacidad y lo leen sus propios
+ * atributos.
+ */
+const BARE_NUMBER_NEXT_STOP = new Set([
+  "camaras", "camera", "cameras", "canales", "channels", "ch",
+  "kg", "kilos", "kilogramos", "puertos", "ports", "discos",
+  "tb", "gb", "cables", "cable",
+]);
+
+function bareNumberMp(message: string): number | null {
+  const tokens = scoringText(message)
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  for (let i = 0; i < tokens.length; i++) {
+    if (!/^\d{1,2}$/.test(tokens[i])) continue;
+    const value = parseInt(tokens[i], 10);
+    if (value < 1 || value > 16) continue;
+    const next = tokens[i + 1];
+    if (next && BARE_NUMBER_NEXT_STOP.has(next)) continue;
+    return value;
+  }
   return null;
 }
 
@@ -607,13 +712,10 @@ function parseAttributesFromText(text: string): PartialAttributes {
     /\bcables?\b/.test(t) &&
     /rollo|bobina|carrete|granel|por pedazos|bulk/.test(t);
 
-  // Tecnología: «la quiero IP» frente a análoga/Turbo HD. El token suelto
-  // «ip» no choca con «ip67» (sin frontera de palabra) ni con «equipo».
-  if (/turbo ?hd|hdtvi|hd tvi|\btvi\b|coaxial|analog/.test(t)) {
-    attrs.technology = "analog";
-  } else if (/\bip\b/.test(t)) {
-    attrs.technology = "ip";
-  }
+  // Tecnología: «la quiero IP» frente a análoga/Turbo HD, CON la
+  // negación leída («no análoga» = IP, «no IP» = análoga). El token
+  // suelto «ip» no choca con «ip67» (es otro token) ni con «equipo».
+  attrs.technology = parseTechnology(t);
 
   if (/\bptz\b/.test(t) || /speed dome/.test(t)) attrs.format = "ptz";
   else if (/\bbullet\b/.test(t) || /\bbala\b/.test(t)) attrs.format = "bullet";
@@ -846,6 +948,23 @@ async function detectAttributes(
         capacityKg: current.capacityKg ?? fromHistory.capacityKg,
         gateType: current.gateType ?? fromHistory.gateType,
       };
+
+  // Fragmento que solo trae atributos («5 no análoga», «5 mp
+  // análoga», «y en negro?»): es el REFINAMIENTO de la búsqueda del
+  // turno anterior, no una consulta nueva. La familia y la marca
+  // vienen heredadas de la conversación (merge de arriba) y los
+  // atributos del fragmento se aplican encima, con el número suelto
+  // leído como megapíxeles cuando la conversación es de cámaras:
+  // sin esto, «5 no análoga» no detectaba ni la resolución ni la
+  // tecnología y el chat repetía las análogas del turno anterior
+  // (fallo en vivo de Jose, 2026-12-06).
+  if (
+    merged.resolutionMp === null &&
+    (merged.kind === "camera" || merged.technology !== null)
+  ) {
+    const bare = bareNumberMp(message);
+    if (bare !== null) merged.resolutionMp = bare;
+  }
 
   let brandIds: string[] = [];
   let brandLabels: string[] = [];
@@ -1614,8 +1733,9 @@ type ScoredProduct = {
   nameHits: number;
   /**
    * Cumple TODOS los atributos «duros» pedidos (capacidad en kg,
-   * canales, solar, UPS, cable a granel): los que el cliente nombró
-   * como requisito y cuyo cumplimiento la ficha verifica de forma
+   * canales, solar, UPS, cable a granel, resolución en MP y
+   * tecnología IP/análoga): los que el cliente nombró como
+   * requisito y cuyo cumplimiento la ficha verifica de forma
    * binaria. Cuando el mejor candidato los cumple, la vía por
    * atributos manda sobre la interpretación (precedencia 1).
    */
@@ -1860,9 +1980,10 @@ function scoreRow(
           : "análoga (Turbo HD)",
   };
 
+  let resolutionOk = false;
   if (attrs.resolutionMp !== null) {
-    const ok = matchesResolution(row, attrs.resolutionMp, nameText, fullText);
-    track(ok, L.resolution, extractMpNumbers(nameText).includes(attrs.resolutionMp), true);
+    resolutionOk = matchesResolution(row, attrs.resolutionMp, nameText, fullText);
+    track(resolutionOk, L.resolution, extractMpNumbers(nameText).includes(attrs.resolutionMp), true);
   }
   if (attrs.colorNight) {
     track(COLOR_NIGHT_RE.test(fullText), L.colorNight, COLOR_NIGHT_RE.test(nameText), true);
@@ -1925,11 +2046,13 @@ function scoreRow(
     const poeOk = /\bpoe\b/.test(fullText) && !/no poe|sin poe|non poe/.test(nameText);
     track(poeOk, L.poe, /\bpoe\b/.test(nameText), true);
   }
+  let technologyOk = false;
   if (attrs.technology) {
+    technologyOk = technology === attrs.technology;
     track(
-      technology === attrs.technology,
+      technologyOk,
       L.technology,
-      technology === attrs.technology && /\bip\b/.test(nameText),
+      technologyOk && /\bip\b/.test(nameText),
       true,
     );
   }
@@ -1989,12 +2112,22 @@ function scoreRow(
                 ? INTERCOM_PRODUCT_RE.test(nameText)
                 : isAlarmProduct(nameText, "", attrs.alarmDevice);
 
+  // Atributos duros: los que el cliente nombró como requisito y la
+  // ficha verifica de forma binaria. Resolución y tecnología entran
+  // en la misma precedencia dura que capacidad/canales/solar/UPS/
+  // rollo (mandato de Jose, tercera ronda 2026-12-06): si el mejor
+  // candidato los verifica contra su registro, la vía por atributos
+  // manda y la respuesta no depende de la frase que el intérprete
+  // emita ese turno — «5 no análoga» tras hablar de cámaras es
+  // 5 MP + IP siempre, no una moneda al aire por sesión.
   const hardOk =
     (attrs.capacityKg === null || capacityOk) &&
     (attrs.channels === null || channelsOk) &&
     (!attrs.solar || solarOk) &&
     (!attrs.powerBackup || powerBackupOk) &&
-    (!attrs.bulkCable || bulkCableOk);
+    (!attrs.bulkCable || bulkCableOk) &&
+    (attrs.resolutionMp === null || resolutionOk) &&
+    (attrs.technology === null || technologyOk);
 
   const images = [...(row.product_images ?? [])].sort((a, b) => {
     if (a.is_primary !== b.is_primary) return a.is_primary ? -1 : 1;
@@ -2953,7 +3086,8 @@ export async function buildChatCatalogContext(
       (byAttributes.topScore ?? 0) >= 1;
     // Precedencia por fuerza de evidencia, de mayor a menor:
     // 1) atributo DURO cumplido y verificado contra la ficha
-    //    (capacidad en kg, canales, solar, UPS, cable a granel):
+    //    (capacidad en kg, canales, solar, UPS, cable a granel,
+    //    resolución en MP, tecnología IP/análoga):
     //    la interpretación no puede verificarlo ni sustituirlo, y
     //    su cumplimiento binario no depende de la frase que el
     //    intérprete emita ese turno;
@@ -2973,7 +3107,9 @@ export async function buildChatCatalogContext(
       attrs.channels !== null ||
       attrs.solar ||
       attrs.powerBackup ||
-      attrs.bulkCable;
+      attrs.bulkCable ||
+      attrs.resolutionMp !== null ||
+      attrs.technology !== null;
     if (attrStrong && byAttributes && hardRequested && byAttributes.topHardOk) {
       return byAttributes;
     }
@@ -3078,7 +3214,7 @@ export async function buildChatCatalogContext(
     if (byAttributes && byAttributes.cards.length > 0) return byAttributes;
     // Hubo intención con restricciones y ningún candidato las cumple:
     // cero tarjetas, sin relleno.
-    return { cards: [], contextText: "" };
+    return { cards: [], contextText: "", productSearch: true };
   }
 
   // Sin familia determinista (o solo marca): los conceptos interpretados
@@ -3130,7 +3266,12 @@ export async function buildChatCatalogContext(
         )
       : cards;
   if (validated.length === 0) {
-    return { cards: [], contextText: "" };
+    return {
+      cards: [],
+      contextText: "",
+      productSearch:
+        attrs !== null || (intent !== null && intent.concepts.length > 0),
+    };
   }
   return buildContextFromCards(validated, locale);
 }
