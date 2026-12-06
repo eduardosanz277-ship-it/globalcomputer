@@ -151,14 +151,15 @@ export function StoreHeroBanner({
     <section
       className={cn(
         inter.className,
-        // Aire superior en móvil: la banda de 88px en total (pt-[72px] + py-4 interno)
-        // que se puso para que la etiqueta sobreviviera al scroll bajo el encabezado
-        // fijo le dejó a Jose «demasiado espacio» (2026-12-06 09:40). Medido sobre su
-        // captura buena, el aire entre el borde inferior del encabezado y la etiqueta
-        // es ~31px CSS, que es justo el aire original: pt-4 de la sección (16px) + py-4
-        // del contenedor interno (16px) = 32px en total. Se deja ese valor, el de su
-        // referencia. Desde md no cambia nada.
-        "relative flex flex-col justify-center overflow-hidden bg-white pb-4 pt-4 md:min-h-[370px] md:pt-4 lg:min-h-[460px] min-[1101px]:pb-10 min-[1101px]:md:min-h-[390px] min-[1101px]:lg:min-h-[500px]",
+        // Aire superior en móvil: punto intermedio fijado por Jose (2026-12-06 09:48).
+        // Con 32px en total (pt-4 + py-4 interno) la etiqueta quedaba entera detrás
+        // del encabezado fijo a su scroll habitual de ~53px («Se ocultó»); con 88px en
+        // total (pt-[72px] + py-4) la banda le sobraba («Sin tanto espacio»). El valor
+        // que cumple las dos cosas a la vez: pt-10 de la sección (40px) + py-4 del
+        // contenedor interno (16px) = 56px en total. A 53px de scroll la etiqueta
+        // queda completa justo bajo el encabezado, y en reposo la banda es claramente
+        // menor que los ~95px que rechazó. Desde md no cambia nada.
+        "relative flex flex-col justify-center overflow-hidden bg-white pb-4 pt-10 md:min-h-[370px] md:pt-4 lg:min-h-[460px] min-[1101px]:pb-10 min-[1101px]:md:min-h-[390px] min-[1101px]:lg:min-h-[500px]",
       )}
     >
       <div className="relative z-20 mx-auto w-full max-w-7xl bg-transparent py-4 sm:py-5 md:px-8 md:py-4 min-[1101px]:py-5 min-[1101px]:sm:py-6 min-[1101px]:md:py-5">
