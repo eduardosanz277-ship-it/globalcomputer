@@ -217,7 +217,7 @@ export function StorefrontProductCard({
               <span
                 className={cn(
                   interClassName,
-                  "rounded-full bg-emerald-600 px-2 py-[2px] text-[11px] font-semibold text-white ring-2 ring-white/25 sm:text-[12px]",
+                  "rounded-full bg-primary px-2 py-[2px] text-[11px] font-semibold text-white ring-2 ring-white/25 sm:text-[12px]",
                   embedPlain ? "shadow-none" : "shadow-md",
                 )}
               >
