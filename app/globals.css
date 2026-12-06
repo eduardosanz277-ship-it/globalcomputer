@@ -170,6 +170,16 @@ select:-webkit-autofill:active {
 .Toastify__toast--success .Toastify__progress-bar {
   background: #357fd2;
 }
+/* La PISTA (trail) de esa barra es otro elemento en react-toastify v11:
+   `.Toastify__progress-bar--bg`, que NO lleva la clase `.Toastify__progress-bar`
+   y por tanto no lo cubría la regla anterior. Su fondo sale de
+   `.Toastify__progress-bar--success { background: var(--toastify-color-progress-success) }`
+   (el verde de la librería) con la opacidad suave de pista
+   (--toastify-color-progress-bgo). Se pinta del mismo azul; la opacidad de
+   pista de la librería se conserva, así que la parte vacía queda en azul suave. */
+.Toastify__toast--success .Toastify__progress-bar--bg {
+  background: #357fd2;
+}
 
 /* —— SweetAlert2: modal de confirmación estilo SaaS (ver `utils/swal-saas.ts`) —— */
 /* Mismo overlay que `SlideOver`: `bg-black/45` + entrada tipo `animate-fade-in` (0.22s ease-out) */
