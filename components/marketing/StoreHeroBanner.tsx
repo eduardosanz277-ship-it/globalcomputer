@@ -151,14 +151,14 @@ export function StoreHeroBanner({
     <section
       className={cn(
         inter.className,
-        // En móvil la etiqueta rotativa es la primera línea del héroe y el encabezado es
-        // fijo (sticky): con el aire original (32px en total) bastaba desplazar la página
-        // ~53px para que la etiqueta quedara entera detrás del encabezado y «desapareciera»
-        // (queja de Jose, 2026-12-06, medido sobre sus capturas). Por eso en móvil el
-        // padding superior de la sección sube a 72px (88px en total con el py-4 del
-        // contenedor interno): la etiqueta queda completa y con aire tras cualquier
-        // desplazamiento parcial razonable. Desde md se mantiene el aire original.
-        "relative flex flex-col justify-center overflow-hidden bg-white pb-4 pt-[72px] md:min-h-[370px] md:pt-4 lg:min-h-[460px] min-[1101px]:pb-10 min-[1101px]:md:min-h-[390px] min-[1101px]:lg:min-h-[500px]",
+        // Aire superior en móvil: la banda de 88px en total (pt-[72px] + py-4 interno)
+        // que se puso para que la etiqueta sobreviviera al scroll bajo el encabezado
+        // fijo le dejó a Jose «demasiado espacio» (2026-12-06 09:40). Medido sobre su
+        // captura buena, el aire entre el borde inferior del encabezado y la etiqueta
+        // es ~31px CSS, que es justo el aire original: pt-4 de la sección (16px) + py-4
+        // del contenedor interno (16px) = 32px en total. Se deja ese valor, el de su
+        // referencia. Desde md no cambia nada.
+        "relative flex flex-col justify-center overflow-hidden bg-white pb-4 pt-4 md:min-h-[370px] md:pt-4 lg:min-h-[460px] min-[1101px]:pb-10 min-[1101px]:md:min-h-[390px] min-[1101px]:lg:min-h-[500px]",
       )}
     >
       <div className="relative z-20 mx-auto w-full max-w-7xl bg-transparent py-4 sm:py-5 md:px-8 md:py-4 min-[1101px]:py-5 min-[1101px]:sm:py-6 min-[1101px]:md:py-5">
