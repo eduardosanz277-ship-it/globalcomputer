@@ -874,7 +874,13 @@ function parseAttributesFromText(text: string): PartialAttributes {
   // kits de alarma como «respaldo verificado».
   if (
     (attrs.storageDevice || attrs.powerDevice || attrs.powerBackup) &&
-    attrs.kind === "camera"
+    (attrs.kind === "camera" ||
+      // «Sistema de camaras» también cae en la rama kit sin la
+      // palabra «kit»: ese «kit» es el sistema protegido, no el
+      // producto. Con la palabra «kit» explícita manda el kit.
+      (attrs.powerBackup &&
+        attrs.kind === "kit" &&
+        !/\bkit\b/.test(t)))
   ) {
     attrs.kind = null;
   }
@@ -1264,6 +1270,7 @@ async function mergeIntentIntoAttrs(
     currentKindIsStrong(current) ||
     current.storageDevice ||
     current.powerDevice ||
+    current.powerBackup ||
     current.biometric;
   const intentKind = q.family
     ? (STRUCTURED_FAMILY_TO_KIND[q.family] ?? null)
