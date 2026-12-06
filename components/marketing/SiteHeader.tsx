@@ -1090,7 +1090,7 @@ export function SiteHeader({ user }: Props) {
                 <span className="relative inline-flex">
                   <ShoppingCart
                     className="h-6 w-6"
-                    strokeWidth={1.5}
+                    strokeWidth={2}
                     aria-hidden
                   />
                   <span className="absolute -right-1.5 -top-1.5 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
@@ -1158,7 +1158,7 @@ export function SiteHeader({ user }: Props) {
                   <span className="relative inline-flex">
                     <ShoppingCart
                       className="h-6 w-6"
-                      strokeWidth={1.5}
+                      strokeWidth={2}
                       aria-hidden
                     />
                     <span className="absolute -right-2 -top-2 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
