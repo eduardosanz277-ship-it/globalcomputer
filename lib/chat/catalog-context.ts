@@ -657,7 +657,10 @@ function parseAttributesFromText(text: string): PartialAttributes {
   }
 
   const channelsMatch = t.match(/(\d{1,2})\s*(?:camaras|canales|channels?|ch)\b/);
-  if (channelsMatch && attrs.kind === "kit") {
+  if (
+    channelsMatch &&
+    (attrs.kind === "kit" || attrs.kind === "nvr" || attrs.kind === "dvr")
+  ) {
     attrs.channels = parseInt(channelsMatch[1], 10);
   }
 
@@ -1236,6 +1239,18 @@ async function fetchEvidenceIds(
     groups.push(orIlike(ALARM_EVIDENCE_TERMS[attrs.alarmDevice]));
   } else if (attrs.kind === "alarm") {
     groups.push(orIlike(["alarma", "alarm", "hub", "sirena", "sensor"]));
+  }
+  if (attrs.channels !== null) {
+    // Los canales se documentan en el nombre o la ficha («de 32
+    // Canales», «32-channel input»): el grupo trae al pool a los
+    // grabadores que los declaran y scoreRow verifica el número.
+    groups.push(
+      orIlike([
+        `${attrs.channels} canales`,
+        `${attrs.channels} channels`,
+        `${attrs.channels} channel`,
+      ]),
+    );
   }
   if (attrs.poe) {
     groups.push(orIlike(["poe"]));
