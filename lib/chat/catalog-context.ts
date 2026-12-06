@@ -54,6 +54,13 @@ export type ChatCatalogContext = {
   topScore?: number;
   /** El mejor candidato cumple todos los atributos duros pedidos. */
   topHardOk?: boolean;
+  /**
+   * El mejor candidato valida TODOS los atributos pedidos (duros y
+   * blandos) contra su registro: el resultado es tan hecho del
+   * catálogo como el de precedencia 1 aunque ningún atributo sea
+   * «duro» (la cámara ColorVu ante «que de noche se vea a color»).
+   */
+  topFullMatch?: boolean;
   /** Peso del rescate por nombre del mejor candidato (vía atributos). */
   topRescue?: number;
   /** Conceptos que el mejor candidato lleva en su nombre (vía conceptos). */
@@ -2982,6 +2989,7 @@ async function attributeSearch(
     topScore: bestScore,
     topRescue,
     topHardOk,
+    topFullMatch: softCount > 0 && bestScore >= softCount,
     interpretedFamily: attrs.interpretedFamily,
     familyVerified:
       attrs.alarmDevice !== null ||
@@ -3827,6 +3835,15 @@ export async function buildChatCatalogContext(
       attrs.resolutionMp !== null ||
       attrs.technology !== null;
     if (attrStrong && byAttributes && hardRequested && byAttributes.topHardOk) {
+      return { ...byAttributes, verified: true };
+    }
+    // Precedencia 1b: el mejor candidato valida TODO lo pedido
+    // (también cuando lo pedido es solo blando: visión a color,
+    // audio, formato…): es un hecho del catálogo igual que el de
+    // la precedencia 1, y la negación literalista del modelo («no
+    // tengo cámaras que se mencionen como cámara a color» sobre
+    // las ColorVu) no puede vetarlo.
+    if (attrStrong && byAttributes && byAttributes.topFullMatch) {
       return { ...byAttributes, verified: true };
     }
     // CLASE-SUSTANTIVO SIN VALIDACIÓN: el cliente nombró la clase
