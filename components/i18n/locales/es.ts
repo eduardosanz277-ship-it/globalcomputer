@@ -673,6 +673,23 @@ export const es = {
       paymentHoldNotice:
         "Al pagar, tu tarjeta recibe solo una retención temporal del monto, no un cobro. El cobro se realiza únicamente cuando confirmamos la disponibilidad y despachamos tu pedido. Si tu orden no puede completarse, la retención se libera y no pagas nada.",
       paymentHoldNoticeShort: "Solo retención, sin cobro hasta el despacho",
+      deliveryEstimate:
+        "Entrega estimada: de 3 a 10 días hábiles una vez procesada la orden",
+      installTitle: "¿Lo quieres instalado?",
+      installIntro:
+        "Nuestro equipo instala en Florida. Escribe tu código postal y comprueba si llegamos a tu zona.",
+      installZipLabel: "Código postal (ZIP)",
+      installZipPlaceholder: "Ej. 33170",
+      installCheck: "Comprobar",
+      installZipInvalid: "Escribe un código ZIP válido de 5 dígitos.",
+      installAvailable:
+        "Instalamos en tu zona. Pide la instalación de este producto y te la cotizamos aparte, sin compromiso.",
+      installKeyLargoNote:
+        "En Key Largo instalamos sistemas de 8 cámaras en adelante.",
+      installRequestCta: "Pedir instalación",
+      installNotAvailable:
+        "Por ahora solo instalamos en Florida. Este producto se vende con envío a todo Estados Unidos: puedes comprarlo aquí y recibirlo donde estés.",
+      installSubjectPrefix: "Instalación de",
       priceByProfile: "Precio según tu perfil ({tier}). Incluye descuento aplicable si corresponde.",
       colorLabel: "Color",
       variantCamerasLabel: "Cantidad de cámaras",

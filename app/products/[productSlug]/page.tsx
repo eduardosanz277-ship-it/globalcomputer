@@ -20,6 +20,7 @@ import {
   storefrontProductDisplayName,
 } from "@/modules/catalog/storefront-product.shared";
 import { listAccessoryStorefrontProducts } from "@/modules/catalog/storefront-product-accessories.service";
+import { resolveStorefrontProductInstallation } from "@/modules/catalog/storefront-product-installation.service";
 import { getPurchaseSuggestions } from "@/modules/catalog/storefront-suggestions.service";
 import { listSimilarStorefrontProducts } from "@/modules/catalog/storefront-similar-products.service";
 import { listProductReviewsByProductId } from "@/modules/site/leave-review-data.service";
@@ -121,6 +122,7 @@ export default async function ProductoDetallePage({
     accessoryProducts,
     breadcrumbPrefix,
     taxonomyBackPath,
+    installation,
   ] = await Promise.all([
     getCurrentUserService(),
     listProductReviewsByProductId(product.id),
@@ -135,6 +137,7 @@ export default async function ProductoDetallePage({
     listAccessoryStorefrontProducts(product.id),
     resolveProductDetailBreadcrumbPrefix(product),
     resolveProductTaxonomyListingPath(product),
+    resolveStorefrontProductInstallation(product).catch(() => null),
   ]);
 
   // Motor de compra completa: cruza las fichas oficiales del producto y
@@ -194,6 +197,7 @@ export default async function ProductoDetallePage({
           accessoryProducts={accessoryProducts}
           purchaseSuggestions={purchaseSuggestions}
           colorVariants={PRODUCT_COLOR_VARIANTS[product.slug] ?? null}
+          installation={installation}
         />
       </div>
     </main>

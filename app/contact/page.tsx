@@ -5,6 +5,10 @@ import { MarketingBreadcrumb } from "@/components/marketing/MarketingBreadcrumb"
 import { HomeSectionHeading } from "@/components/marketing/HomeSectionHeading";
 import { ContactPageClient } from "@/components/site/ContactPageClient";
 import { getPublicSiteContact } from "@/lib/site-contact.server";
+import {
+  getContactServiceOption,
+  type ContactServiceValue,
+} from "@/modules/site/contact-requests.schema";
 
 
 export const metadata: Metadata = {
@@ -12,12 +16,17 @@ export const metadata: Metadata = {
 };
 
 type Props = {
-  searchParams: Promise<{ subject?: string }>;
+  searchParams: Promise<{ subject?: string; service?: string }>;
 };
 
 export default async function ContactPage({ searchParams }: Props) {
-  const { subject } = await Promise.resolve(searchParams);
+  const { subject, service } = await Promise.resolve(searchParams);
   const contact = await getPublicSiteContact();
+  // Servicio precargado (p. ej. desde el bloque «¿Lo quieres instalado?»
+  // de una ficha): solo se aceptan los valores del selector del
+  // formulario; cualquier otro valor se ignora.
+  const initialService: ContactServiceValue | undefined =
+    getContactServiceOption(service)?.value;
 
   return (
     <main className="relative min-h-[60vh] bg-gradient-to-b from-muted/30 via-background to-background overflow-x-hidden">
@@ -51,6 +60,7 @@ export default async function ContactPage({ searchParams }: Props) {
         <ContactPageClient
           contact={contact}
           initialSubject={subject?.trim() ?? ""}
+          initialService={initialService}
         />
       </div>
     </main>

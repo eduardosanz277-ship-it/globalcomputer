@@ -57,6 +57,7 @@ const CONTACT_MAP_GOOGLE_MAPS_URL =
 type Props = {
   contact: PublicSiteContact;
   initialSubject?: string;
+  initialService?: ContactServiceValue;
 };
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
@@ -121,7 +122,7 @@ function SmsConsentCheckbox({
   );
 }
 
-export function ContactPageClient({ contact, initialSubject = "" }: Props) {
+export function ContactPageClient({ contact, initialSubject = "", initialService }: Props) {
   const { t, locale } = useI18n();
   const turnstileRef = useRef<TurnstileInstance>(null);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
@@ -157,7 +158,7 @@ export function ContactPageClient({ contact, initialSubject = "" }: Props) {
       email: "",
       phone: "",
       subject: initialSubject,
-      service: undefined,
+      service: initialService,
       property_type: undefined,
       message: "",
       sms_consent: false,

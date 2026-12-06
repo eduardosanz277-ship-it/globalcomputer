@@ -666,6 +666,23 @@ export const en = {
       paymentHoldNotice:
         "At checkout, your card receives only a temporary hold for the amount, not a charge. The charge is made only when we confirm availability and ship your order. If your order cannot be completed, the hold is released and you pay nothing.",
       paymentHoldNoticeShort: "Hold only, no charge until shipping",
+      deliveryEstimate:
+        "Estimated delivery: 3 to 10 business days once the order is processed",
+      installTitle: "Want it installed?",
+      installIntro:
+        "Our installation team works in Florida. Enter your ZIP code to check whether we cover your area.",
+      installZipLabel: "ZIP code",
+      installZipPlaceholder: "E.g. 33170",
+      installCheck: "Check",
+      installZipInvalid: "Enter a valid 5-digit ZIP code.",
+      installAvailable:
+        "We install in your area. Request installation for this product and we will quote it separately, with no obligation.",
+      installKeyLargoNote:
+        "In Key Largo we install systems with 8 or more cameras.",
+      installRequestCta: "Request installation",
+      installNotAvailable:
+        "For now we only install in Florida. This product ships anywhere in the United States: you can buy it here and have it delivered to you.",
+      installSubjectPrefix: "Installation of",
       priceByProfile:
         "Price based on your profile ({tier}). Includes any applicable discount.",
       colorLabel: "Color",
