@@ -73,6 +73,13 @@ export type ChatCatalogContext = {
    * y niega lo que el contexto sí trae) no puede vetarlo.
    */
   verified?: boolean;
+  /**
+   * La familia del resultado la fijó la interpretación por
+   * significado (el cliente dijo «servidor» y la familia es
+   * grabadores): el servicio lo usa para que el texto no niegue el
+   * nombre coloquial sobre las tarjetas correctas.
+   */
+  interpretedFamily?: boolean;
 };
 
 const MAX_CARDS = 6;
@@ -2719,7 +2726,14 @@ async function attributeSearch(
       : []),
   ].join("\n");
 
-  return { cards, contextText, topScore: bestScore, topRescue, topHardOk };
+  return {
+    cards,
+    contextText,
+    topScore: bestScore,
+    topRescue,
+    topHardOk,
+    interpretedFamily: attrs.interpretedFamily,
+  };
 }
 
 /**
@@ -3174,6 +3188,7 @@ async function conceptSearch(
   return {
     cards,
     contextText,
+    interpretedFamily: effectiveAttrs.interpretedFamily,
     topNameHits: Math.max(0, ...top.map((s) => s.nameHits)),
   };
 }

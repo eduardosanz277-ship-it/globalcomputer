@@ -108,6 +108,22 @@ const VERIFIED_DERIVATION_RE =
   /whatsapp|asesor|advisor|agente humano|human agent/;
 
 /**
+ * Negación de disponibilidad a secas («no tengo un servidor…», «no
+ * hay…», «no tenemos…») al frente de la respuesta. Para un resultado
+ * de familia INTERPRETADA (el cliente nombró el producto en
+ * coloquial y la familia la fijó el significado: «servidor» =
+ * grabador), el modelo a veces niega el nombre coloquial aunque las
+ * tarjetas de abajo sean exactamente el producto pedido: esa
+ * negación no es un hecho del catálogo, es el modelo desconociendo
+ * el coloquialismo, y contradice el resultado validado igual que la
+ * negación de un atributo verificado. Se mira solo el arranque de
+ * la respuesta (donde vive la negación que manda al cliente a otra
+ * parte), no una matización posterior legítima.
+ */
+const AVAILABILITY_DENIAL_RE =
+  /no tengo|no hay|no tenemos|no contamos|no vendemos|no existe\b|don['’]?t have|we don['’]?t (have|carry)/;
+
+/**
  * Portón del resultado VERIFICADO (cierre de texto, 2026-12-06): si la
  * vía determinista verificó los atributos duros contra la ficha
  * (precedencia 1 de catalog-context), el resultado es un hecho del
@@ -312,14 +328,25 @@ export async function handleChatMessage(
   // (replyContradictsVerifiedResult: negación O derivación, sin las
   // exenciones de replyDeniesResults), no solo por la negación seca.
   const deniedResults = reply ? replyDeniesResults(reply) : false;
-  const verifiedResult = catalog.verified === true && catalog.cards.length > 0;
+  // Resultado de familia interpretada: las tarjetas validaron contra
+  // el catálogo con la familia que fijó el significado, así que
+  // comparte el portón del resultado verificado — una negación del
+  // nombre coloquial no puede vetarlo ni quedar como texto sobre
+  // las tarjetas correctas.
+  const interpretedResult =
+    catalog.interpretedFamily === true && catalog.cards.length > 0;
+  const verifiedResult =
+    (catalog.verified === true || interpretedResult) &&
+    catalog.cards.length > 0;
   const effectiveCards =
     catalog.contextText && (!deniedResults || verifiedResult)
       ? catalog.cards
       : [];
   const verifiedTextConflict =
     reply !== null && verifiedResult
-      ? replyContradictsVerifiedResult(reply)
+      ? replyContradictsVerifiedResult(reply) ||
+        (interpretedResult &&
+          AVAILABILITY_DENIAL_RE.test(normalizeText(reply).slice(0, 160)))
       : false;
   if (reply && verifiedResult && (deniedResults || verifiedTextConflict)) {
     const priceLabel = locale === "en" ? "public price" : "precio público";
