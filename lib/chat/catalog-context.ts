@@ -52,6 +52,8 @@ export type ChatCatalogContext = {
   contextText: string;
   /** Atributos pedidos que cumple el mejor candidato (vía atributos). */
   topScore?: number;
+  /** El mejor candidato cumple todos los atributos duros pedidos. */
+  topHardOk?: boolean;
   /** Peso del rescate por nombre del mejor candidato (vía atributos). */
   topRescue?: number;
   /** Conceptos que el mejor candidato lleva en su nombre (vía conceptos). */
@@ -305,6 +307,19 @@ type DetectedAttributes = {
   colorNight: boolean;
   audio: boolean;
   autoTracking: boolean;
+  /**
+   * Atributos documentados en la ficha que el cliente pide en
+   * lenguaje llano y que la interpretación LLM nombraba solo a
+   * veces: energía solar, respaldo de energía (UPS) y cable de red
+   * a granel (rollo/bobina). Como los demás atributos, se detectan
+   * determinísticamente en el mensaje, traen al pool a TODO
+   * producto cuyo registro los documenta y se verifican contra el
+   * registro: el producto correcto entra y valida SIEMPRE, sin
+   * depender de la frase que el intérprete emita ese turno.
+   */
+  solar: boolean;
+  powerBackup: boolean;
+  bulkCable: boolean;
   format: ProductFormat | null;
   kind: ProductKind | null;
   alarmDevice: AlarmDevice | null;
@@ -334,6 +349,9 @@ function emptyPartial(): PartialAttributes {
     colorNight: false,
     audio: false,
     autoTracking: false,
+    solar: false,
+    powerBackup: false,
+    bulkCable: false,
     format: null,
     kind: null,
     alarmDevice: null,
@@ -389,7 +407,7 @@ const ALARM_DEVICE_INTENT_RES: Record<AlarmDevice, RegExp> = {
   motion:
     /motion ?protect|sensor de movimiento|detector de movimiento|sensores de movimiento|motion (sensor|detector)|sensor pir|detector pir/,
   smoke:
-    /fire ?protect|sensor de humo|detector de humo|sensores de humo|sensor de incendio|detector de incendio|smoke (sensor|detector|alarm)|detector de calor|sensor de calor|monoxido|carbon monoxide/,
+    /fire ?protect|sensor de humo|detector de humo|sensores de humo|sensor de incendio|detector de incendio|smoke (sensor|detector|alarm)|detector de calor|sensor de calor|monoxido|carbon monoxide|sensor de temperatura|detector de temperatura|temperature (sensor|detector)|heat (sensor|detector)|temperatura(?! de color| de funcionamiento| de operacion| ambiente)/,
   flood:
     /leaks ?protect|sensor de inundacion|detector de inundacion|sensores de inundacion|inundacion|fuga de agua|water leak|leak (sensor|detector)|sensor de agua|detector de agua/,
   siren: /sirenas?|\bsiren\b|home ?siren|street ?siren/,
@@ -566,6 +584,28 @@ function parseAttributesFromText(text: string): PartialAttributes {
     /seguimiento automatico/.test(t) ||
     /smart tracking/.test(t) ||
     /seguimiento inteligente/.test(t);
+
+  // Energía solar: el cliente la nombra tal cual («con panel
+  // solar», «que funcione con el sol») y la ficha la documenta con
+  // la misma palabra; sin atributo determinista, la cámara solar
+  // real dependía de que el intérprete emitiera el concepto exacto
+  // y la respuesta salía con cámaras genéricas.
+  attrs.solar = /\bsolar\b/.test(t) || /panel solar|solar panel/.test(t);
+  // Respaldo de energía: «un ups», «batería de respaldo pa que no
+  // se apague el grabador». El UPS real (OCB-BKR3000UPS) se quedaba
+  // fuera porque ninguna familia determinista lo nombraba y el
+  // intérprete lo clasificaba como tema de energía, no de producto.
+  attrs.powerBackup =
+    /\bups\b/.test(t) ||
+    /bateria de respaldo|respaldo de energia|battery backup|fuente ininterrumpida|alimentacion ininterrumpida|no se apague/.test(
+      t,
+    );
+  // Cable de red a granel: «por rollo», «por bobina», «solo por
+  // pedazos». Los rollos reales documentan su formato en la ficha
+  // (305 m, 1000 ft, plenum), nunca con la palabra del cliente.
+  attrs.bulkCable =
+    /\bcables?\b/.test(t) &&
+    /rollo|bobina|carrete|granel|por pedazos|bulk/.test(t);
 
   // Tecnología: «la quiero IP» frente a análoga/Turbo HD. El token suelto
   // «ip» no choca con «ip67» (sin frontera de palabra) ni con «equipo».
@@ -791,6 +831,9 @@ async function detectAttributes(
         colorNight: current.colorNight || fromHistory.colorNight,
         audio: current.audio || fromHistory.audio,
         autoTracking: current.autoTracking || fromHistory.autoTracking,
+        solar: current.solar || fromHistory.solar,
+        powerBackup: current.powerBackup || fromHistory.powerBackup,
+        bulkCable: current.bulkCable || fromHistory.bulkCable,
         format: current.format ?? fromHistory.format,
         kind: current.kind ?? fromHistory.kind,
         alarmDevice: current.alarmDevice ?? fromHistory.alarmDevice,
@@ -849,6 +892,9 @@ async function detectAttributes(
     merged.colorNight ||
     merged.audio ||
     merged.autoTracking ||
+    merged.solar ||
+    merged.powerBackup ||
+    merged.bulkCable ||
     merged.format !== null ||
     merged.kind !== null ||
     merged.alarmDevice !== null ||
@@ -960,16 +1006,24 @@ const POOL_SELECT =
 function orIlike(terms: string[]): string {
   const parts: string[] = [];
   for (const term of terms) {
-    // El término va ENTRE COMILLAS: dentro de un or() de PostgREST,
-    // un valor con espacios sin comillas («range extender», «fuga
-    // de agua», «contacto magnético») devuelve HTTP 400 y el grupo
-    // ENTERO se perdía en silencio. Era la causa de que la
-    // evidencia de frases completas nunca entrara al pool: solo
-    // sobrevivían los términos de una palabra, y consultas enteras
-    // (el repetidor ReX, la cámara solar cuando el intérprete solo
-    // daba frases) fallaban de forma intermitente según la frase
-    // que tocara.
-    const safe = term.replace(/"/g, "");
+    // El término va SIN COMILLAS, aunque sea una frase con espacios.
+    // Evidencia medida el 2026-12-06 contra la API real a través de
+    // supabase-js (el cliente que usa esta app): con comillas
+    // dobles, el cliente las codifica (%22) DENTRO del patrón y
+    // PostgREST las busca como caracteres literales: TODOS los
+    // grupos devolvían 0 filas («operador», «solar» y «range
+    // extender» con comillas = 0; sin comillas = filas reales). El
+    // HTTP 400 que se atribuyó a las frases sin comillas venía de
+    // probar con curl y la URL sin codificar, no del cliente JS,
+    // que codifica los espacios y las frases funcionan. Con las
+    // comillas, la recuperación entera (evidencia y conceptos)
+    // quedó muerta en silencio y el chat sobrevivió solo con los
+    // grupos por tipo de catálogo y el universo por marca: de ahí
+    // la intermitencia residual (solar, UPS, cable por rollo, el
+    // operador CAME de 400 kg). Se retiran también comas y
+    // paréntesis del término, que sí romperían la gramática del
+    // or() sin comillas.
+    const safe = term.replace(/["(),]/g, "");
     for (const column of [
       "name",
       "name_en",
@@ -1056,6 +1110,7 @@ async function fetchTypeGroupIds(
       .select("id")
       .eq("active", true)
       .in("brand_type_id", typeIds)
+      .order("id")
       .limit(120);
     if (attrs.brandIds.length > 0) {
       query = query.in("brand_id", attrs.brandIds);
@@ -1128,6 +1183,31 @@ async function fetchEvidenceIds(
         "seguimiento automatico",
         "smart tracking",
         "seguimiento inteligente",
+      ]),
+    );
+  }
+  if (attrs.solar) {
+    // Todo producto cuyo registro documenta energía solar entra al
+    // pool: la cámara solar real se nombra «Solar» en su propio
+    // título y su ficha («40 W solar panel»).
+    groups.push(orIlike(["solar"]));
+  }
+  if (attrs.powerBackup) {
+    groups.push(orIlike(["ups", "battery backup", "respaldo"]));
+  }
+  if (attrs.bulkCable) {
+    // El formato a granel se documenta por su medida o su
+    // presentación (305 m, 1000 ft, plenum, bobina), no por la
+    // palabra «rollo» del cliente.
+    groups.push(
+      orIlike([
+        "1000 ft",
+        "1000ft",
+        "1000 feet",
+        "305 m",
+        "plenum",
+        "bobina",
+        "rollo",
       ]),
     );
   }
@@ -1205,14 +1285,27 @@ async function fetchEvidenceIds(
   // latencia acumulada (cada grupo por nombre y por registro)
   // dejaba pools a medias cuando una consulta tardaba, y la
   // recuperación fallaba de forma intermitente.
-  const fetchGroup = async (variant: string): Promise<string[]> => {
+  // Orden estable por id y tope mayor para las variantes de
+  // NOMBRE: sin ORDER BY, PostgREST devuelve las filas en orden
+  // arbitrario que cambia entre llamadas (escaneos paralelos) y la
+  // pertenencia al grupo con tope era una moneda al aire entre
+  // corridas (el operador 801MS-0020 entraba o no según la corrida,
+  // con pools finales de 276 o 356 filas para la misma consulta).
+  // El grupo de nombre «motor/operador…» tiene 229 productos: con
+  // el tope viejo de 120 el producto pedido quedaba fuera por
+  // posición; con 200 y orden estable entra siempre.
+  const fetchGroup = async (
+    variant: string,
+    isName: boolean,
+  ): Promise<string[]> => {
     try {
       let query = admin
         .from("products")
         .select("id")
         .eq("active", true)
         .or(variant)
-        .limit(120);
+        .order("id")
+        .limit(isName ? 200 : 120);
       if (attrs.brandIds.length > 0) {
         query = query.in("brand_id", attrs.brandIds);
       }
@@ -1244,7 +1337,7 @@ async function fetchEvidenceIds(
     ];
   });
   const groupLists: string[][] = await Promise.all(
-    variantsInOrder.map((v) => fetchGroup(v.variant)),
+    variantsInOrder.map((v) => fetchGroup(v.variant, v.isName)),
   );
   // Fusión: primero TODAS las listas de nombre (cortas: los
   // productos que NOMBRAN lo buscado nunca quedan fuera por
@@ -1350,7 +1443,7 @@ async function fetchConceptIds(
     conceptVariants.push({ variant: fullGroup, isName: false });
   }
   const fetchedLists = await Promise.all(
-    conceptVariants.map(async ({ variant }) => {
+    conceptVariants.map(async ({ variant, isName }) => {
       try {
         const query = applyBrandFilters(
           admin
@@ -1358,7 +1451,8 @@ async function fetchConceptIds(
             .select("id")
             .eq("active", true)
             .or(variant)
-            .limit(80),
+            .order("id")
+            .limit(isName ? 200 : 80),
         );
         const { data, error } = await query;
         if (error) {
@@ -1403,6 +1497,7 @@ async function fetchConceptIds(
           .select("id")
           .eq("active", true)
           .in("brand_type_id", typeIds)
+          .order("id")
           .limit(120),
       );
       const { data, error } = await query;
@@ -1488,6 +1583,11 @@ const AUDIO_RE =
   /microfono|microphone|built in mic|mic integrado|con audio|audio integrado|incluye audio/;
 const AUTO_TRACKING_RE =
   /auto ?tracking|autotracking|seguimiento automatico|smart tracking|seguimiento inteligente/;
+const SOLAR_RE = /solar/;
+const POWER_BACKUP_RE =
+  /\bups\b|battery backup|uninterruptible|ininterrumpida/;
+const BULK_CABLE_RE =
+  /\b1000 ?ft\b|1000 ?feet|\b305 ?m\b|plenum|bobina|carrete|\brollo\b/;
 
 type ScoredProduct = {
   card: ChatProductCard;
@@ -1495,6 +1595,14 @@ type ScoredProduct = {
   missing: string[];
   score: number;
   nameHits: number;
+  /**
+   * Cumple TODOS los atributos «duros» pedidos (capacidad en kg,
+   * canales, solar, UPS, cable a granel): los que el cliente nombró
+   * como requisito y cuyo cumplimiento la ficha verifica de forma
+   * binaria. Cuando el mejor candidato los cumple, la vía por
+   * atributos manda sobre la interpretación (precedencia 1).
+   */
+  hardOk: boolean;
   /** Exceso de capacidad sobre lo pedido (0 si no se pidió capacidad). */
   capacityDelta: number;
   /**
@@ -1520,10 +1628,17 @@ type ScoredProduct = {
 function isGateProduct(nameText: string, typeText: string): boolean {
   const strong =
     /operador|automatismo|automatizacion|motorreductor|\breductor\b/;
-  if (strong.test(nameText) || strong.test(typeText)) return true;
+  // El sustantivo manda en la CABEZA del nombre: lo que va tras
+  // «para» / «for» es el complemento (el producto es un accesorio
+  // DE un operador, no el operador). Sin este corte, la «Cadena #40
+  // para operador de portón corredizo» validaba como motor y salía
+  // primera ante «motor para portón corredizo de 400 kg» porque su
+  // descripción heredaba la capacidad del operador al que sirve.
+  const head = nameText.split(/\s+(?:para|for)\s+/)[0];
+  if (strong.test(head) || strong.test(typeText)) return true;
   // «Motor» a secas también vale, pero una barrera de estacionamiento no
   // es un motor de portón aunque lleve motor.
-  if (/\bmotor\b/.test(nameText) && !/barrera|barrier/.test(nameText)) {
+  if (/\bmotor\b/.test(head) && !/barrera|barrier/.test(nameText)) {
     return true;
   }
   return false;
@@ -1578,11 +1693,29 @@ function isCameraAccessoryName(nameText: string): boolean {
   );
 }
 
-/** Capacidades en kg declaradas en un texto («hasta 400 kg», «600kg»). */
+/**
+ * Capacidades en kg declaradas en un texto. La forma corrida
+ * («hasta 400 kg», «600kg») no es la única: las fichas en tabla
+ * guardan la capacidad como CELDA con la unidad en la etiqueta y el
+ * valor después («Max. weight of leaf (kg) 400», «Peso máximo (kg):
+ * 400») o con la unidad entre paréntesis tras el valor («400
+ * (kg)»). Sin leer esas formas, el operador CAME 801MS-0020 —cuya
+ * capacidad vive solo en la celda de su ficha y en su descripción—
+ * no verificaba nunca los 400 kg pedidos.
+ */
 function extractKgValues(text: string): number[] {
-  return [...text.matchAll(/(\d{2,4})\s*kg\b/g)].map((m) =>
+  const values = [...text.matchAll(/(\d{2,4})\s*kg\b/g)].map((m) =>
     parseInt(m[1], 10),
   );
+  for (const match of text.matchAll(
+    /(?:kg|kilogramos?|kilograms?)\s*[)\].:;,\-–—]*\s*(\d{2,4})\b/g,
+  )) {
+    values.push(parseInt(match[1], 10));
+  }
+  for (const match of text.matchAll(/(\d{2,4})\s*\(\s*kg\s*\)/g)) {
+    values.push(parseInt(match[1], 10));
+  }
+  return values;
 }
 
 function scoreRow(
@@ -1696,6 +1829,11 @@ function scoreRow(
     format: attrs.format ?? "",
     channels:
       locale === "en" ? `${attrs.channels} channels` : `${attrs.channels} canales`,
+    solar: locale === "en" ? "solar power (solar panel)" : "energía solar (panel solar)",
+    powerBackup:
+      locale === "en" ? "battery backup (UPS)" : "respaldo de energía (UPS)",
+    bulkCable:
+      locale === "en" ? "bulk cable (roll/spool)" : "cable por rollo/bobina",
     poe: "PoE",
     technology:
       attrs.technology === "ip"
@@ -1739,12 +1877,32 @@ function scoreRow(
       true,
     );
   }
+  let channelsOk = false;
   if (attrs.channels !== null) {
     const channelNumbers = new Set<number>();
     for (const match of nameText.matchAll(/(\d{1,2})\s*(?:camaras|canales|channels?|ch)\b/g)) {
       channelNumbers.add(parseInt(match[1], 10));
     }
-    track(channelNumbers.has(attrs.channels), L.channels, channelNumbers.has(attrs.channels), true);
+    channelsOk = channelNumbers.has(attrs.channels);
+    track(channelsOk, L.channels, channelsOk, true);
+  }
+  let solarOk = false;
+  if (attrs.solar) {
+    solarOk = SOLAR_RE.test(fullText);
+    track(solarOk, L.solar, SOLAR_RE.test(nameText), true);
+  }
+  let powerBackupOk = false;
+  if (attrs.powerBackup) {
+    powerBackupOk = POWER_BACKUP_RE.test(fullText);
+    track(powerBackupOk, L.powerBackup, POWER_BACKUP_RE.test(nameText), true);
+  }
+  let bulkCableOk = false;
+  if (attrs.bulkCable) {
+    // A granel de verdad: el registro documenta la medida o la
+    // presentación de rollo Y el producto ES un cable (la palabra
+    // en su nombre), no un equipo que menciona un rollo de pasada.
+    bulkCableOk = BULK_CABLE_RE.test(fullText) && /cable/.test(nameText);
+    track(bulkCableOk, L.bulkCable, BULK_CABLE_RE.test(nameText), true);
   }
   if (attrs.poe) {
     const poeOk = /\bpoe\b/.test(fullText) && !/no poe|sin poe|non poe/.test(nameText);
@@ -1763,11 +1921,13 @@ function scoreRow(
   // declarada alcanza o supera lo pedido; entre los que cumplen manda
   // el más justo (menor exceso), no el más grande.
   let capacityDelta = 0;
+  let capacityOk = false;
   if (attrs.capacityKg !== null) {
     const capable = extractKgValues(fullText).filter(
       (v) => v >= (attrs.capacityKg as number),
     );
     const ok = capable.length > 0;
+    capacityOk = ok;
     capacityDelta = ok
       ? Math.min(...capable) - attrs.capacityKg
       : Number.POSITIVE_INFINITY;
@@ -1812,12 +1972,20 @@ function scoreRow(
                 ? INTERCOM_PRODUCT_RE.test(nameText)
                 : isAlarmProduct(nameText, "", attrs.alarmDevice);
 
+  const hardOk =
+    (attrs.capacityKg === null || capacityOk) &&
+    (attrs.channels === null || channelsOk) &&
+    (!attrs.solar || solarOk) &&
+    (!attrs.powerBackup || powerBackupOk) &&
+    (!attrs.bulkCable || bulkCableOk);
+
   const images = [...(row.product_images ?? [])].sort((a, b) => {
     if (a.is_primary !== b.is_primary) return a.is_primary ? -1 : 1;
     return (a.sort_order ?? 0) - (b.sort_order ?? 0);
   });
 
   return {
+    hardOk,
     card: {
       id: row.id,
       name: storefrontLocalizedText(locale, row.name, row.name_en),
@@ -1848,6 +2016,9 @@ async function attributeSearch(
     (attrs.colorNight ? 1 : 0) +
     (attrs.audio ? 1 : 0) +
     (attrs.autoTracking ? 1 : 0) +
+    (attrs.solar ? 1 : 0) +
+    (attrs.powerBackup ? 1 : 0) +
+    (attrs.bulkCable ? 1 : 0) +
     (attrs.format ? 1 : 0) +
     (attrs.channels !== null ? 1 : 0) +
     (attrs.poe ? 1 : 0) +
@@ -1925,6 +2096,10 @@ async function attributeSearch(
   scored.sort(
     (a, b) =>
       b.rescue - a.rescue ||
+      // Quien cumple los atributos duros pedidos va primero: entre
+      // los operadores que «mueven» 400 kg y los que solo mencionan
+      // la corredera, manda el que la ficha verifica capaz.
+      Number(b.result.hardOk) - Number(a.result.hardOk) ||
       b.result.score - a.result.score ||
       a.result.capacityDelta - b.result.capacityDelta ||
       Number(b.result.familyNameMatch) - Number(a.result.familyNameMatch) ||
@@ -1932,6 +2107,7 @@ async function attributeSearch(
       a.result.card.price - b.result.card.price,
   );
   const topRescue = scored[0]?.rescue ?? 0;
+  const topHardOk = scored[0]?.result.hardOk ?? false;
   const top = scored.slice(0, MAX_CARDS).map((s) => s.result);
   const cards = top.map((s) => s.card);
 
@@ -1945,6 +2121,12 @@ async function attributeSearch(
     requested.push(
       locale === "en" ? "auto tracking" : "auto tracking (seguimiento automático)",
     );
+  if (attrs.solar)
+    requested.push(locale === "en" ? "solar power" : "energía solar");
+  if (attrs.powerBackup)
+    requested.push(locale === "en" ? "battery backup (UPS)" : "respaldo de energía (UPS)");
+  if (attrs.bulkCable)
+    requested.push(locale === "en" ? "bulk cable (roll)" : "cable por rollo/bobina");
   if (attrs.format) requested.push(attrs.format);
   if (attrs.channels !== null)
     requested.push(
@@ -2019,7 +2201,7 @@ async function attributeSearch(
       : []),
   ].join("\n");
 
-  return { cards, contextText, topScore: bestScore, topRescue };
+  return { cards, contextText, topScore: bestScore, topRescue, topHardOk };
 }
 
 /**
@@ -2300,15 +2482,27 @@ async function conceptSearch(
       fullHits >= 4;
     let tokenScore = 0;
     let matchedTokens = 0;
+    let distinctiveMatched = 0;
     if (!phraseValid && conceptTokens.length >= 4) {
       for (const token of conceptTokens) {
         if (conceptMatchesText(token, fullText)) {
           matchedTokens += 1;
-          tokenScore += tokenIdf.get(token) ?? 0;
+          const idf = tokenIdf.get(token) ?? 0;
+          tokenScore += idf;
+          if (idf >= 1.0) distinctiveMatched += 1;
         }
       }
     }
-    const tokenValid = matchedTokens >= 3 && tokenScore >= 3.2;
+    // El rescate por cobertura exige además DOS palabras
+    // DISTINTIVAS (raras en el pool, IDF alto) entre las
+    // coincidentes: con solo palabras ubicuas, una cámara validaba
+    // como «sensor de inundación» por su sensor CMOS y su
+    // resistencia al agua. Las palabras que nombran lo pedido
+    // (inundación, fuga, leak) son justamente las raras: si no
+    // calzan en el registro, el producto no es lo pedido y el
+    // rescate no lo salva.
+    const tokenValid =
+      matchedTokens >= 3 && tokenScore >= 3.2 && distinctiveMatched >= 2;
     if (!phraseValid && !tokenValid) return;
     for (const c of rowMatched) matchedConcepts.add(c);
     scored.push({
@@ -2465,6 +2659,9 @@ function isBrandOnly(attrs: DetectedAttributes): boolean {
     !attrs.colorNight &&
     !attrs.audio &&
     !attrs.autoTracking &&
+    !attrs.solar &&
+    !attrs.powerBackup &&
+    !attrs.bulkCable &&
     attrs.format === null &&
     attrs.kind === null &&
     attrs.alarmDevice === null &&
@@ -2505,6 +2702,9 @@ function emptyDetectedAttributes(): DetectedAttributes {
     colorNight: false,
     audio: false,
     autoTracking: false,
+    solar: false,
+    powerBackup: false,
+    bulkCable: false,
     format: null,
     kind: null,
     alarmDevice: null,
@@ -2694,8 +2894,11 @@ export async function buildChatCatalogContext(
       byAttributes.cards.length > 0 &&
       (byAttributes.topScore ?? 0) >= 1;
     // Precedencia por fuerza de evidencia, de mayor a menor:
-    // 1) especificación numérica dura cumplida (capacidad en kg,
-    //    canales): la interpretación no puede verificarla;
+    // 1) atributo DURO cumplido y verificado contra la ficha
+    //    (capacidad en kg, canales, solar, UPS, cable a granel):
+    //    la interpretación no puede verificarlo ni sustituirlo, y
+    //    su cumplimiento binario no depende de la frase que el
+    //    intérprete emita ese turno;
     // 2) atributo cumplido CON validación cruzada: algún candidato
     //    de la vía por atributos lleva en su nombre uno de los dos
     //    primeros conceptos interpretados. Sin la cruzada, una
@@ -2707,11 +2910,13 @@ export async function buildChatCatalogContext(
     //    dispositivo ni formato; marca y exclusiones intactas);
     // 5) rescate por nombre de la vía por atributos («hub»);
     // 6) lo que haya: conceptos, vista semántica, atributos.
-    if (
-      attrStrong &&
-      byAttributes &&
-      (attrs.capacityKg !== null || attrs.channels !== null)
-    ) {
+    const hardRequested =
+      attrs.capacityKg !== null ||
+      attrs.channels !== null ||
+      attrs.solar ||
+      attrs.powerBackup ||
+      attrs.bulkCable;
+    if (attrStrong && byAttributes && hardRequested && byAttributes.topHardOk) {
       return byAttributes;
     }
     if (attrStrong && byAttributes) {
@@ -2732,11 +2937,19 @@ export async function buildChatCatalogContext(
     let semantic: ChatCatalogContext | null = null;
     if (intent && intent.concepts.length > 0 && attrs.kind !== null) {
       try {
-        semantic = await conceptSearch(
-          { ...attrs, kind: null, alarmDevice: null, format: null },
-          intent,
-          locale,
-        );
+        // La vista semántica suelta la familia determinista para
+        // escapar de un secuestro por palabra de propósito, pero
+        // NUNCA suelta un dispositivo de alarma que el cliente
+        // nombró en ESTE mensaje: eso no es un secuestro, es el
+        // pedido mismo. Soltarlo dejaba validar cámaras para
+        // «sensor de inundación Hikvision» (no existe tal sensor:
+        // la respuesta honesta es cero tarjetas) porque la vista
+        // sin familia validaba por sopa de tokens («sensor» CMOS
+        // y «agua» de la resistencia IP de las fichas de cámara).
+        const semanticAttrs: DetectedAttributes = attrs.currentAlarmDevice
+          ? { ...attrs, kind: "alarm", format: null }
+          : { ...attrs, kind: null, alarmDevice: null, format: null };
+        semantic = await conceptSearch(semanticAttrs, intent, locale);
       } catch (error) {
         console.error("[chat] fallo la vista semántica:", error);
       }
