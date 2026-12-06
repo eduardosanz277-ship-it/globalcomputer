@@ -867,8 +867,15 @@ function parseAttributesFromText(text: string): PartialAttributes {
   // «fuente de poder pa las camaras» la familia cámara salió de la
   // mención de propósito, no del producto pedido; si se queda, el
   // filtro de familia expulsa del pool a todas las fuentes. El
-  // disco y la fuente se buscan por su clase, sin familia.
-  if ((attrs.storageDevice || attrs.powerDevice) && attrs.kind === "camera") {
+  // disco y la fuente se buscan por su clase, sin familia. El
+  // respaldo (UPS) igual: ninguna cámara ES un UPS, así que «ups
+  // pa que no se apague el sistema de camaras» pide el UPS y la
+  // familia cámara solo expulsaba al UPS real del pool dejando
+  // kits de alarma como «respaldo verificado».
+  if (
+    (attrs.storageDevice || attrs.powerDevice || attrs.powerBackup) &&
+    attrs.kind === "camera"
+  ) {
     attrs.kind = null;
   }
 
@@ -2408,7 +2415,9 @@ function scoreRow(
               : attrs.kind === "gate"
                 ? attrs.barrier
                   ? /barrera|barrier/.test(nameText)
-                  : isGateProduct(nameText, typeText)
+                  : attrs.photocell
+                    ? /fotocelda|fotocelula|photocell/.test(nameText)
+                    : isGateProduct(nameText, typeText)
                 : attrs.kind === "intercom"
                   ? INTERCOM_PRODUCT_RE.test(nameText) ||
                     INTERCOM_PRODUCT_RE.test(typeText)
@@ -3316,6 +3325,12 @@ async function conceptSearch(
       // Los validados por frase siempre delante de los rescatados por
       // cobertura de palabras.
       Number(b.phraseValid) - Number(a.phraseValid) ||
+      // La validación determinista de atributos duros manda sobre
+      // la sopa de conceptos: sin este corte, el operador «de
+      // portón» ganaba a la fotocelda pedida por cobertura de
+      // tokens. Sin atributos duros pedidos, hardOk es vacuo en
+      // todos y el criterio no mueve nada.
+      Number(b.base.hardOk) - Number(a.base.hardOk) ||
       b.conceptScore - a.conceptScore ||
       b.tokenScore - a.tokenScore ||
       Number(b.base.primaryChannelExact) -
