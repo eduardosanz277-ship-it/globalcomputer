@@ -3,6 +3,7 @@ import "server-only";
 import type { Locale } from "@/components/i18n/translations";
 import { createSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import {
+  buildWeakViews,
   embedImage,
   isImageEmbedConfigured,
 } from "@/lib/chat/image-embed";
@@ -33,18 +34,23 @@ import {
  *   cambios.
  * - MODO DÉBIL: si la imagen completa no llega a 0.90, la foto es de la
  *   clase «cliente real» (la caja del producto en un estante, un
- *   pantallazo de una ficha, una escena cargada): el embedding completo
- *   queda dominado por el entorno (medido: caja PTZ 0.77, pantallazo de
- *   kit 0.64, con la familia correcta arriba pero bajo el umbral). Se
- *   embeben además los recortes centrales que genera el navegador (80%
- *   y 65% del encuadre, donde el cliente centra el producto) y se
- *   fusiona por MÁXIMO por producto entre todas las vistas, con un
- *   suelo de parecidos de 0.70. Con datos: el pantallazo del kit
- *   KIT-IPC-D3683WD-RB-N encuentra su producto exacto primero con el
- *   recorte del 65% (0.8389), y la caja PTZ devuelve PTZ Hikvision
- *   speed dome arriba (0.77). Los recortes cerrados (50%/35%) se
- *   midieron y se descartaron: inflan parecidos de otra unidad (0.90
- *   contra el kit equivocado) y degradan las fotos limpias.
+ *   pantallazo de una ficha, una escena cargada, el producto en la
+ *   mano): el embedding completo queda dominado por el entorno
+ *   (medido: caja PTZ 0.77, pantallazo de kit 0.64, caja turret en la
+ *   mano 0.63–0.70 según el encuadre, con la familia correcta arriba
+ *   pero bajo el umbral). El SERVIDOR genera las vistas desde la foto
+ *   completa (recortes centrales 80%/65% y cuadrantes del 62%, donde
+ *   cae el producto cuando no está centrado) y se fusiona por MÁXIMO
+ *   por producto entre todas las vistas, con un suelo de parecidos de
+ *   0.65. Con datos: el pantallazo del kit KIT-IPC-D3683WD-RB-N
+ *   encuentra su producto exacto primero con el recorte del 65%
+ *   (0.8389; el mejor cuadrante contra un kit equivocado llega a
+ *   0.787, por debajo), la caja PTZ devuelve PTZ Hikvision speed dome
+ *   arriba (0.77) y la caja turret en la mano devuelve su familia
+ *   turret (0.72 en encuadre cerrado, 0.67 vía cuadrante en el
+ *   alejado). Los recortes cerrados (50%/35%) se midieron y se
+ *   descartaron: inflan parecidos de otra unidad (0.90 contra el kit
+ *   equivocado) y degradan las fotos limpias.
  * - VACÍO HONESTO: una foto de algo que la tienda no vende puntúa como
  *   máximo 0.37 en cualquier vista (medido con una foto de un perro),
  *   muy por debajo del suelo débil de 0.70: sigue devolviendo vacío.
@@ -124,12 +130,17 @@ function minSimilarity(): number {
 
 function weakMinSimilarity(): number {
   const raw = Number(process.env.IMAGE_SEARCH_WEAK_MIN_SIMILARITY);
-  // 0.70: suelo del modo débil (fotos de caja/pantallazo/escena). La
-  // familia correcta de esas consultas puntúa 0.76–0.84 fusionando
-  // vistas; una foto de algo que la tienda no vende llega como máximo a
-  // 0.37 en cualquier vista. La banda 0.37–0.70 está vacía en las
-  // mediciones: el suelo cae en medio con margen a ambos lados.
-  return Number.isFinite(raw) && raw > 0 && raw < 1 ? raw : 0.7;
+  // 0.65: suelo del modo débil (fotos de caja/pantallazo/escena/en la
+  // mano). Mediciones del 2026-12-06 con las vistas del servidor: la
+  // familia correcta de las consultas reales puntúa 0.71–0.84 en
+  // encuadres normales (caja PTZ 0.77, pantallazo del kit 0.84,
+  // videoportero en la mano 0.73) y 0.66–0.67 en el encuadre más duro
+  // medido (la caja turret alejada, rescatada por el cuadrante donde
+  // cae el producto); una foto de algo que la tienda no vende llega
+  // como máximo a 0.37 en cualquier vista (perro: ≤0.11 en completa y
+  // recortes, 0.26 en su peor cuadrante). La banda 0.37–0.62 está
+  // vacía: el suelo admite la familia real sin acercarse al ruido.
+  return Number.isFinite(raw) && raw > 0 && raw < 1 ? raw : 0.65;
 }
 
 const HIGHLIGHT_GENERAL_RE =
@@ -254,8 +265,9 @@ export async function searchProductsByImage(
   input: {
     base64: string;
     mimeType: string;
-    /** Recortes centrales de la misma foto (80% y 65%) generados por el
-     * navegador; se usan solo en el modo débil. */
+    /** Recortes centrales de la misma foto (80% y 65%) que puede
+     * mandar el navegador; en el modo débil se fusionan como vistas
+     * extra, pero las vistas principales las genera el servidor. */
     variants?: Array<{ base64: string; mimeType: string }>;
   },
   locale: Locale,
@@ -316,10 +328,15 @@ export async function searchProductsByImage(
       .slice(0, MAX_MATCHES);
   } else {
     // MODO DÉBIL: foto de cliente real (caja, pantallazo, escena, en la
-    // mano). Se embeben los recortes centrales y se fusiona por máximo
-    // por producto: la vista que mejor encuadra el producto manda. Si
-    // la vista completa falló al embeber o al consultar, los recortes
-    // solos sostienen la búsqueda.
+    // mano). Se fusiona por máximo por producto entre TODAS las
+    // vistas: la que mejor encuadra el producto manda. Las vistas las
+    // genera el SERVIDOR desde la foto completa (recortes centrales
+    // 80%/65% y cuadrantes del 62%: lib/chat/image-embed.ts), porque
+    // los recortes del navegador son un camino frágil (si el navegador
+    // no los genera o los genera con la orientación mal aplicada, el
+    // modo débil se quedaba sin vistas); los que el navegador mande se
+    // fusionan como extra. Si la vista completa falló al embeber o al
+    // consultar, las demás vistas sostienen la búsqueda.
     const bestById = new Map<string, number>();
     const absorb = (list: MatchRow[]) => {
       for (const row of list) {
@@ -330,19 +347,34 @@ export async function searchProductsByImage(
     };
     let anyEmbedding = Boolean(fullEmbedding);
     if (fullRows) absorb(fullRows);
-    const variants = (input.variants ?? []).slice(0, 2);
-    if (variants.length > 0) {
-      const variantEmbeddings = await Promise.all(
-        variants.map((variant) =>
-          embedImage({ base64: variant.base64, mimeType: variant.mimeType }),
+    const serverViews = await buildWeakViews({
+      base64: input.base64,
+      mimeType: input.mimeType,
+    });
+    const viewInputs: Array<{ base64: string; mimeType: string }> = [
+      ...serverViews.map((view) => ({
+        base64: view.base64 ?? "",
+        mimeType: view.mimeType ?? "image/jpeg",
+      })),
+      ...(input.variants ?? []).slice(0, 2),
+    ].filter((view) => view.base64.length > 0);
+    if (viewInputs.length > 0) {
+      const viewEmbeddings = await Promise.all(
+        viewInputs.map((view) =>
+          embedImage({ base64: view.base64, mimeType: view.mimeType }),
         ),
       );
-      for (const variantEmbedding of variantEmbeddings) {
-        if (!variantEmbedding) continue;
+      const viewRowsList = await Promise.all(
+        viewEmbeddings.map((viewEmbedding) =>
+          viewEmbedding ? matchRowsSafe(viewEmbedding) : Promise.resolve(null),
+        ),
+      );
+      viewEmbeddings.forEach((viewEmbedding, i) => {
+        if (!viewEmbedding) return;
         anyEmbedding = true;
-        const variantRows = await matchRowsSafe(variantEmbedding);
-        if (variantRows) absorb(variantRows);
-      }
+        const viewRows = viewRowsList[i];
+        if (viewRows) absorb(viewRows);
+      });
     }
     if (!anyEmbedding) throw new ImageSearchProviderError();
     if (rpcAttempts > 0 && rpcFailures === rpcAttempts) {

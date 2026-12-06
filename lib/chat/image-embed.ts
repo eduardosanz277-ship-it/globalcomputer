@@ -124,6 +124,92 @@ export type EmbedImageInput = {
   url?: string;
 };
 
+/**
+ * Vistas del modo débil generadas EN EL SERVIDOR desde la foto
+ * completa (tercera corrección del 2026-12-06). Hasta aquí los
+ * recortes los generaba el navegador del cliente y el servidor solo
+ * los recibía: si el navegador no los genera, los genera mal (lienzo
+ * con la orientación EXIF mal aplicada) o no llegan, el modo débil se
+ * quedaba sin vistas sin que nadie lo notara. Ahora el servidor
+ * construye siempre sus propias vistas desde la imagen ya normalizada
+ * (orientación horneada, máximo 2048 px): recortes centrales del 80% y
+ * el 65% y cuatro cuadrantes del 62% anclados a las esquinas. Los
+ * cuadrantes cubren la clase «en la mano»: el producto o su caja no
+ * siempre quedan centrados (medido con la caja turret de Jose alejada
+ * en el encuadre: la familia correcta puntuaba 0.62–0.63 en la vista
+ * completa y en los recortes centrales, y 0.67 con el cuadrante
+ * superior derecho, donde caía la cámara impresa en la caja). Los
+ * recortes que mande el navegador se fusionan como vistas extra, pero
+ * la búsqueda ya no depende de ellos.
+ */
+const WEAK_VIEW_GEOMETRIES: Array<{
+  scale: number;
+  anchor: "center" | "tl" | "tr" | "bl" | "br";
+}> = [
+  { scale: 0.8, anchor: "center" },
+  { scale: 0.65, anchor: "center" },
+  { scale: 0.62, anchor: "tl" },
+  { scale: 0.62, anchor: "tr" },
+  { scale: 0.62, anchor: "bl" },
+  { scale: 0.62, anchor: "br" },
+];
+
+const MAX_WEAK_VIEW_DIMENSION = 1280;
+
+export async function buildWeakViews(
+  input: EmbedImageInput,
+): Promise<EmbedImageInput[]> {
+  if (!input.base64) return [];
+  try {
+    const sharp = (await import("sharp")).default;
+    const normalized = await normalizeImageForProvider(input);
+    const baseBuffer = normalized
+      ? Buffer.from(normalized.base64, "base64")
+      : Buffer.from(input.base64, "base64");
+    const meta = await sharp(baseBuffer).metadata();
+    const width = meta.width ?? 0;
+    const height = meta.height ?? 0;
+    if (!width || !height) return [];
+    const views: EmbedImageInput[] = [];
+    for (const { scale, anchor } of WEAK_VIEW_GEOMETRIES) {
+      const cropW = Math.max(1, Math.round(width * scale));
+      const cropH = Math.max(1, Math.round(height * scale));
+      const left =
+        anchor === "tr" || anchor === "br"
+          ? width - cropW
+          : anchor === "center"
+            ? Math.round((width - cropW) / 2)
+            : 0;
+      const top =
+        anchor === "bl" || anchor === "br"
+          ? height - cropH
+          : anchor === "center"
+            ? Math.round((height - cropH) / 2)
+            : 0;
+      let pipeline = sharp(baseBuffer).extract({
+        left,
+        top,
+        width: cropW,
+        height: cropH,
+      });
+      if (Math.max(cropW, cropH) > MAX_WEAK_VIEW_DIMENSION) {
+        pipeline = pipeline.resize({
+          width: MAX_WEAK_VIEW_DIMENSION,
+          height: MAX_WEAK_VIEW_DIMENSION,
+          fit: "inside",
+          withoutEnlargement: true,
+        });
+      }
+      const out = await pipeline.jpeg({ quality: 88 }).toBuffer();
+      views.push({ base64: out.toString("base64"), mimeType: "image/jpeg" });
+    }
+    return views;
+  } catch (error) {
+    console.error("[image-embed] no se pudieron generar las vistas débiles:", error);
+    return [];
+  }
+}
+
 async function embedWithVoyage(
   apiKey: string,
   model: string,
