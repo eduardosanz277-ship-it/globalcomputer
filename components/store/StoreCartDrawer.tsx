@@ -1,6 +1,5 @@
 "use client";
 
-import { GuestAccountBanner } from "@/components/store/GuestAccountBanner";
 import { StoreCartCompatibles } from "@/components/store/StoreCartCompatibles";
 import { StoreCartLineItems } from "@/components/store/StoreCartLineItems";
 import { CartProductsLoadError } from "@/components/store/CartProductsLoadError";
@@ -123,7 +122,7 @@ export function StoreCartDrawer({
             </div>
           </SlideOverFooter>
         ) : showCartReady ? (
-          <SlideOverFooter className="flex-col items-stretch gap-0 border-t-0 bg-muted/10 px-4 py-5">
+          <SlideOverFooter className="flex-col items-stretch gap-0 border-t-0 bg-background px-4 py-5">
             <StoreCartOrderSummary
               items={items}
               productsById={productsById}
@@ -132,7 +131,7 @@ export function StoreCartDrawer({
               tier={tier}
               variant="drawer"
               isGuest={isGuest}
-              showGuestBanner={false}
+              onGuestBannerNavigate={handleClose}
               panelOpen={open && step === "cart"}
               onContinueShopping={handleClose}
               onUiPendingChange={setSummaryPending}
@@ -207,9 +206,6 @@ export function StoreCartDrawer({
             dense
             onProductNavigate={handleClose}
           />
-          {isGuest ? (
-            <GuestAccountBanner onNavigate={handleClose} />
-          ) : null}
           <StoreCartCompatibles
             items={items}
             tier={tier}

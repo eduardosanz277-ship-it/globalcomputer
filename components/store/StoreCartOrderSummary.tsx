@@ -87,8 +87,8 @@ export function StoreCartOrderSummary({
   /** Sin sesión iniciada: muestra el cartel que invita a crear la cuenta. */
   isGuest?: boolean;
   /**
-   * El cajón lo oculta aquí y pinta el cartel dentro de su cuerpo con
-   * scroll, tras las sugerencias, para que no viva en el pie fijo.
+   * En el cajón el resumen vive en el pie fijo, así que el cartel queda
+   * fijo encima de los totales (Opción A aprobada por Jose, 2026-12-05).
    */
   showGuestBanner?: boolean;
   /** Al pulsar un enlace del cartel de invitado (p. ej. cerrar el cajón). */
