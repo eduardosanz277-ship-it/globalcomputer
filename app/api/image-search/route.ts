@@ -60,11 +60,32 @@ export async function POST(req: Request) {
     );
   }
 
+  // Recortes centrales opcionales (photo_c80, photo_c65) que el navegador
+  // genera de la misma foto para el modo débil de la búsqueda. Se validan
+  // igual que la foto principal; uno inválido se ignora, no bloquea.
+  const variantFiles: File[] = [];
+  for (const field of ["photo_c80", "photo_c65"]) {
+    const variant = form.get(field);
+    if (
+      variant instanceof File &&
+      ALLOWED_TYPES.has(variant.type) &&
+      variant.size <= MAX_PHOTO_BYTES
+    ) {
+      variantFiles.push(variant);
+    }
+  }
+
   try {
     const buffer = Buffer.from(await file.arrayBuffer());
+    const variants = await Promise.all(
+      variantFiles.map(async (variant) => ({
+        base64: Buffer.from(await variant.arrayBuffer()).toString("base64"),
+        mimeType: variant.type,
+      })),
+    );
     const result = await searchProductsByImage(
       req,
-      { base64: buffer.toString("base64"), mimeType: file.type },
+      { base64: buffer.toString("base64"), mimeType: file.type, variants },
       resolvedLocale,
     );
     return NextResponse.json(result);

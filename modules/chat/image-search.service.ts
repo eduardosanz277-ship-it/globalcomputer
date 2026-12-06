@@ -17,12 +17,37 @@ import {
 } from "@/modules/catalog/storefront-product.shared";
 
 /**
- * Búsqueda por foto (fase 2): embebe la foto del cliente y devuelve TODAS
- * las coincidencias del catálogo activo por encima del umbral de
- * similitud, ordenadas de mayor a menor parecido. Sin corte silencioso:
- * el total viaja en la respuesta y la interfaz pagina con «ver más».
+ * Búsqueda por foto (fase 2): embebe la foto del cliente y devuelve las
+ * coincidencias del catálogo activo ordenadas de mayor a menor parecido.
  * Solo precios públicos; la foto del cliente se procesa en memoria y
  * nunca se guarda ni se publica.
+ *
+ * MECANISMO (corregido el 2026-12-06 tras dos fallos en vivo de Jose; la
+ * versión anterior embebía solo la imagen completa con un umbral único
+ * de 0.85 y devolvía vacío ante fotos reales de cliente):
+ *
+ * - MODO FUERTE: si la imagen completa alcanza una coincidencia fuerte
+ *   (≥ 0.90; las fotos limpias, de otro ángulo o instaladas del catálogo
+ *   puntúan 0.93–1.00 contra su familia), manda la imagen completa con
+ *   el umbral fuerte histórico (0.85). Comportamiento probado, sin
+ *   cambios.
+ * - MODO DÉBIL: si la imagen completa no llega a 0.90, la foto es de la
+ *   clase «cliente real» (la caja del producto en un estante, un
+ *   pantallazo de una ficha, una escena cargada): el embedding completo
+ *   queda dominado por el entorno (medido: caja PTZ 0.77, pantallazo de
+ *   kit 0.64, con la familia correcta arriba pero bajo el umbral). Se
+ *   embeben además los recortes centrales que genera el navegador (80%
+ *   y 65% del encuadre, donde el cliente centra el producto) y se
+ *   fusiona por MÁXIMO por producto entre todas las vistas, con un
+ *   suelo de parecidos de 0.70. Con datos: el pantallazo del kit
+ *   KIT-IPC-D3683WD-RB-N encuentra su producto exacto primero con el
+ *   recorte del 65% (0.8389), y la caja PTZ devuelve PTZ Hikvision
+ *   speed dome arriba (0.77). Los recortes cerrados (50%/35%) se
+ *   midieron y se descartaron: inflan parecidos de otra unidad (0.90
+ *   contra el kit equivocado) y degradan las fotos limpias.
+ * - VACÍO HONESTO: una foto de algo que la tienda no vende puntúa como
+ *   máximo 0.37 en cualquier vista (medido con una foto de un perro),
+ *   muy por debajo del suelo débil de 0.70: sigue devolviendo vacío.
  */
 
 export class ImageSearchNotConfiguredError extends Error {
@@ -62,8 +87,40 @@ export type ImageSearchResult = {
 
 const MAX_MATCHES = 100;
 
+/** Tope de resultados del modo débil: parecidos útiles, no el catálogo. */
+const WEAK_MAX_RESULTS = 40;
+
+/**
+ * Piso de consulta al RPC: se pide la lista amplia (0.30) y el corte por
+ * modo se decide en código con los datos de todas las vistas.
+ */
+const RPC_FLOOR = 0.3;
+
+/**
+ * Si la mejor coincidencia de la imagen completa llega a 0.90, la foto
+ * es «limpia» (producto reconocible en todo el encuadre) y manda el modo
+ * fuerte. Medido 2026-12-06: fotos limpias/de otro ángulo/instaladas
+ * puntúan 0.93+ en imagen completa; caja en estante 0.77–0.81 y
+ * pantallazo 0.64 quedan por debajo y pasan al modo débil.
+ */
+const STRONG_TRIGGER_SIMILARITY = 0.9;
+
 function minSimilarity(): number {
   const raw = Number(process.env.IMAGE_SEARCH_MIN_SIMILARITY);
+  // 0.85: por debajo de ~0.85 el modelo devuelve "parecidos" débiles de otro
+  // formato (una turret real devolvía bullets a 0.79-0.80 con el índice
+  // incompleto); con el índice completo los aciertos legítimos del
+  // catálogo puntúan 0.90+ incluso con otra foto del modelo.
+  return Number.isFinite(raw) && raw > 0 && raw < 1 ? raw : 0.85;
+}
+
+function weakMinSimilarity(): number {
+  const raw = Number(process.env.IMAGE_SEARCH_WEAK_MIN_SIMILARITY);
+  // 0.70: suelo del modo débil (fotos de caja/pantallazo/escena). La
+  // familia correcta de esas consultas puntúa 0.76–0.84 fusionando
+  // vistas; una foto de algo que la tienda no vende llega como máximo a
+  // 0.37 en cualquier vista. La banda 0.37–0.70 está vacía en las
+  // mediciones: el suelo cae en medio con margen a ambos lados.
   return Number.isFinite(raw) && raw > 0 && raw < 1 ? raw : 0.7;
 }
 
@@ -164,9 +221,35 @@ function buildDistinguishingQuestion(
   return null;
 }
 
+type MatchRow = { product_id: string; similarity: number };
+
+async function matchRows(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  embedding: number[],
+): Promise<MatchRow[]> {
+  const { data, error } = await admin.rpc("match_product_images", {
+    p_embedding: `[${embedding.join(",")}]`,
+    p_min_similarity: RPC_FLOOR,
+    p_limit: MAX_MATCHES,
+  });
+  if (error) {
+    // Sin la migración aplicada (o sin embeddings indexados) la búsqueda
+    // no puede responder: se reporta como no configurada, sin inventar.
+    console.error("[image-search] RPC match_product_images falló:", error.message);
+    throw new ImageSearchNotConfiguredError();
+  }
+  return (data ?? []) as MatchRow[];
+}
+
 export async function searchProductsByImage(
   req: Request,
-  input: { base64: string; mimeType: string },
+  input: {
+    base64: string;
+    mimeType: string;
+    /** Recortes centrales de la misma foto (80% y 65%) generados por el
+     * navegador; se usan solo en el modo débil. */
+    variants?: Array<{ base64: string; mimeType: string }>;
+  },
   locale: Locale,
 ): Promise<ImageSearchResult> {
   const ip = getClientIp(req);
@@ -184,22 +267,53 @@ export async function searchProductsByImage(
   if (!embedding) throw new ImageSearchProviderError();
 
   const admin = createSupabaseAdminClient();
-  const { data, error } = await admin.rpc("match_product_images", {
-    p_embedding: `[${embedding.join(",")}]`,
-    p_min_similarity: minSimilarity(),
-    p_limit: MAX_MATCHES,
-  });
-  if (error) {
-    // Sin la migración aplicada (o sin embeddings indexados) la búsqueda
-    // no puede responder: se reporta como no configurada, sin inventar.
-    console.error("[image-search] RPC match_product_images falló:", error.message);
-    throw new ImageSearchNotConfiguredError();
+  const fullRows = await matchRows(admin, embedding);
+  const fullTop = fullRows.reduce(
+    (max, row) => Math.max(max, Number(row.similarity)),
+    0,
+  );
+
+  let rows: MatchRow[];
+  if (fullTop >= STRONG_TRIGGER_SIMILARITY) {
+    // MODO FUERTE: la imagen completa reconoce el producto; manda su
+    // ranking con el umbral histórico.
+    const strong = minSimilarity();
+    rows = fullRows
+      .filter((row) => Number(row.similarity) >= strong)
+      .slice(0, MAX_MATCHES);
+  } else {
+    // MODO DÉBIL: foto de cliente real (caja, pantallazo, escena). Se
+    // embeben los recortes centrales y se fusiona por máximo por
+    // producto: la vista que mejor encuadra el producto manda.
+    const bestById = new Map<string, number>();
+    const absorb = (list: MatchRow[]) => {
+      for (const row of list) {
+        const id = String(row.product_id);
+        const sim = Number(row.similarity);
+        if (sim > (bestById.get(id) ?? 0)) bestById.set(id, sim);
+      }
+    };
+    absorb(fullRows);
+    const variants = (input.variants ?? []).slice(0, 2);
+    if (variants.length > 0) {
+      const variantEmbeddings = await Promise.all(
+        variants.map((variant) =>
+          embedImage({ base64: variant.base64, mimeType: variant.mimeType }),
+        ),
+      );
+      for (const variantEmbedding of variantEmbeddings) {
+        if (!variantEmbedding) continue;
+        absorb(await matchRows(admin, variantEmbedding));
+      }
+    }
+    const weak = weakMinSimilarity();
+    rows = [...bestById.entries()]
+      .map(([product_id, similarity]) => ({ product_id, similarity }))
+      .filter((row) => row.similarity >= weak)
+      .sort((a, b) => b.similarity - a.similarity)
+      .slice(0, WEAK_MAX_RESULTS);
   }
 
-  const rows = (data ?? []) as Array<{
-    product_id: string;
-    similarity: number;
-  }>;
   if (rows.length === 0) {
     return { results: [], total: 0, distinguishingQuestion: null };
   }

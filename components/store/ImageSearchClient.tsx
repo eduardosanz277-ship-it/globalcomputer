@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useI18n } from "@/components/i18n/I18nProvider";
 import { formatUsd } from "@/components/store/store-cart-format";
+import { appendPhotoWithCenterCrops } from "@/lib/chat/image-variants";
 
 /**
  * Búsqueda por foto: el cliente toma la foto con la cámara o la sube de
@@ -63,7 +64,7 @@ export function ImageSearchClient() {
     setSearching(true);
     try {
       const form = new FormData();
-      form.append("photo", file);
+      await appendPhotoWithCenterCrops(form, file);
       const response = await fetch("/api/image-search", {
         method: "POST",
         body: form,
