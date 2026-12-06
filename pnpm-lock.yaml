@@ -137,6 +137,9 @@ importers:
       sanitize-html:
         specifier: ^2.18.2
         version: 2.18.2
+      sharp:
+        specifier: ^0.34.5
+        version: 0.34.5
       stripe:
         specifier: ^22.0.1
         version: 22.0.1(@types/node@22.19.15)
