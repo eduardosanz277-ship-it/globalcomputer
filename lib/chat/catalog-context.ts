@@ -2268,8 +2268,15 @@ async function conceptSearch(
   // digital» en unas cerraduras que son de teclado) no puede
   // presentarse como cumplido: se avisa para que la respuesta lo
   // diga y ofrezca los productos solo como alternativas cercanas.
+  // Solo conceptos cortos (≤3 palabras): una paráfrasis larga que no
+  // calza entera es normal y no significa que falte el producto (el
+  // aviso hacía decir «no tenemos detector de humo» presentando el
+  // detector de humo exacto).
   const absentConcepts = concepts.filter(
-    (c) => !matchedConcepts.has(c) && !conceptWeak.has(c),
+    (c) =>
+      !matchedConcepts.has(c) &&
+      !conceptWeak.has(c) &&
+      c.split(/\s+/).length <= 3,
   );
   const headerLines = [
     `INTERPRETACIÓN DE LA CONSULTA: el cliente pide ${intent.productType ?? intent.concepts.join(", ")}. Los productos de abajo son los que el catálogo real tiene para eso: preséntalos como la respuesta a su pedido, con sus precios.`,
@@ -2469,6 +2476,18 @@ export async function buildChatCatalogContext(
       locale,
     });
   }
+  console.info(
+    "[chat-diag4] entry",
+    JSON.stringify({
+      msg: message.slice(0, 80),
+      attrs: attrs
+        ? { kind: attrs.kind, brand: attrs.brandLabels, device: attrs.alarmDevice }
+        : null,
+      intent: intent
+        ? { concepts: intent.concepts, productType: intent.productType }
+        : null,
+    }),
+  );
   // ANÁFORA: el mensaje no trae un pedido nuevo («cuanto sale ese?»,
   // «y en negro?», «y ese?»): reacciona a los productos que la
   // respuesta anterior presentó, y el contexto correcto son ESOS
