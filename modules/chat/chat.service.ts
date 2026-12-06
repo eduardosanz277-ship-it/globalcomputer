@@ -77,18 +77,31 @@ function detectHandoff(message: string): boolean {
 const NO_RESULTS_RE =
   /no tengo informacion|no hay informacion|no se encontr|no encontre ningun|no contamos con|no tenemos (ese|esa|esos|esas|ningun)|no hay (ningun|ninguna) (producto|camara|modelo)|no tengo[^.]{0,90}catalogo|no tenemos[^.]{0,90}catalogo|no hay[^.]{0,90}en el catalogo|no veo[^.]{0,60}(en el catalogo|ese producto|esa camara|ese modelo)|don['’]?t have information|no information about|don['’]?t have[^.]{0,80}catalog|we don['’]?t (have|carry)[^.]{0,80}catalog|couldn['’]?t find|could not find|no results found|not (available|found) in (the|our) catalog/;
 const CONTRAST_RE = /\bpero\b|sin embargo|alternativ|\bbut\b|however|aunque/;
+/**
+ * Afirmación de disponibilidad en la misma respuesta: quien niega
+ * lo pedido ANTES pero afirma tener lo pedido AHORA («No tengo
+ * información sobre las análogas. Puedo ofrecerte cámaras IP de
+ * 5 MP…») está PRESENTANDO el resultado, no negándolo: la negación
+ * seca es solo la que no afirma ningún producto. Las fórmulas de
+ * cortesía hacia WhatsApp («te recomiendo pasar a WhatsApp», «te
+ * ofrezco pasar a WhatsApp») NO son afirmación de producto.
+ */
+const AFFIRM_RE =
+  /puedo ofrecerte|te puedo ofrecer|te ofrezco (camaras|modelos|opciones|estas|estos|las|los|una|un)|si tenemos|tenemos (camaras|modelos|opciones|disponibles?)|aqui tienes|te recomiendo (las|los|estas|estos|una|un|camaras|modelos|opciones|el|la)|we (do )?have|i can offer you/;
 
 /**
  * Coherencia texto-tarjetas: si la respuesta del modelo niega tener
  * resultados («No tengo información sobre…»), no puede llevar tarjetas
  * pegadas debajo. Una negación con contraste («no hay uno que cumpla
  * todo, pero estas alternativas…») NO es una negación seca: el modelo
- * está presentando opciones reales y las tarjetas se quedan.
+ * está presentando opciones reales y las tarjetas se quedan. Tampoco
+ * lo es la que afirma el resultado actual aunque niegue el anterior.
  */
 function replyDeniesResults(reply: string): boolean {
   const text = normalizeText(reply);
   if (!NO_RESULTS_RE.test(text)) return false;
-  return !CONTRAST_RE.test(text);
+  if (CONTRAST_RE.test(text)) return false;
+  return !AFFIRM_RE.test(text);
 }
 
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
@@ -259,9 +272,35 @@ export async function handleChatMessage(
   // respuesta dice que no hay información) pega tarjetas ajenas a la
   // pregunta, como los grabadores tras una consulta de motores de portón
   // o los soportes Hikvision tras pedir PTZ que no fueran Hikvision.
+  // EXCEPCIÓN VERIFICADA: si la vía determinista verificó los atributos
+  // duros contra la ficha (precedencia 1), el resultado es un hecho del
+  // catálogo y la negación del modelo —que a veces se ancla en lo que
+  // el cliente pidió en turnos anteriores y niega lo que el contexto
+  // sí trae, como el «no tengo cámaras análogas» tras el «5 no
+  // análoga» de Jose— no lo veta: las tarjetas se quedan y el texto
+  // se sustituye por su presentación factual.
   const deniedResults = reply ? replyDeniesResults(reply) : false;
+  const verifiedResult = catalog.verified === true && catalog.cards.length > 0;
   const effectiveCards =
-    catalog.contextText && !deniedResults ? catalog.cards : [];
+    catalog.contextText && (!deniedResults || verifiedResult)
+      ? catalog.cards
+      : [];
+  if (reply && deniedResults && verifiedResult) {
+    const priceLabel = locale === "en" ? "public price" : "precio público";
+    const lines = effectiveCards
+      .slice(0, 4)
+      .map(
+        (c) =>
+          `- ${c.name} (SKU ${c.sku}, ${c.brand}) — ${priceLabel} $${c.price.toFixed(2)}`,
+      )
+      .join("\n");
+    reply = [
+      locale === "en"
+        ? "Here are the catalog options that match what you asked for:"
+        : "Aquí tienes las opciones del catálogo que cumplen lo que pediste:",
+      lines,
+    ].join("\n");
+  }
 
   if (!reply) {
     // Respaldo amable (sin proveedor LLM o con fallo): no se fingen

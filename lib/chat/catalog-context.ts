@@ -65,6 +65,14 @@ export type ChatCatalogContext = {
    * cuando la respuesta se queda sin resultado útil.
    */
   productSearch?: boolean;
+  /**
+   * El resultado salió de la precedencia 1: el mejor candidato
+   * cumple TODOS los atributos duros pedidos, verificados contra
+   * su registro. Es un resultado determinista: una negación del
+   * modelo (que a veces se ancla en lo pedido en turnos anteriores
+   * y niega lo que el contexto sí trae) no puede vetarlo.
+   */
+  verified?: boolean;
 };
 
 const MAX_CARDS = 6;
@@ -2315,6 +2323,7 @@ async function attributeSearch(
   const bestScore = top[0]?.score ?? 0;
   const headerLines = [
     `ATRIBUTOS QUE PIDIÓ EL CLIENTE: ${requested.join(", ")}.`,
+    "Es el pedido ACTUAL del cliente y SUSTITUYE lo que haya pedido en turnos anteriores (si antes pidió otra tecnología, otra resolución u otra marca, eso ya no es lo que busca): presenta estos productos como la respuesta a lo que pide AHORA, sin decir que no tienes lo que pidió antes ni lo que pide ahora.",
     ...(attrs.excludedBrandLabels.length > 0
       ? [
           `MARCA EXCLUIDA POR EL CLIENTE: ${attrs.excludedBrandLabels.join(" / ")}. No presentes ni menciones productos de esa marca como opción.`,
@@ -3111,7 +3120,7 @@ export async function buildChatCatalogContext(
       attrs.resolutionMp !== null ||
       attrs.technology !== null;
     if (attrStrong && byAttributes && hardRequested && byAttributes.topHardOk) {
-      return byAttributes;
+      return { ...byAttributes, verified: true };
     }
     if (attrStrong && byAttributes) {
       const crossOk =
