@@ -82,7 +82,12 @@ export function GuestAccountBanner({
         <Link
           href="/register"
           onClick={handleAuthNavigate}
-          className="inline-flex h-7 w-fit items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-primary/30 bg-white/85 px-3 text-xs font-medium text-primary shadow-sm transition hover:border-primary/55 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className={cn(
+            "inline-flex w-fit items-center justify-center gap-1.5 whitespace-nowrap rounded-full border font-medium text-primary transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            compact
+              ? "h-6 border-primary/25 bg-white/60 px-2.5 text-[11px] hover:border-primary/40 hover:bg-white/80"
+              : "h-7 border-primary/30 bg-white/85 px-3 text-xs shadow-sm hover:border-primary/55 hover:bg-white",
+          )}
         >
           {t("storefront.cart.guestBannerCta")}
           <ArrowRight className="h-3 w-3" strokeWidth={2} aria-hidden />
