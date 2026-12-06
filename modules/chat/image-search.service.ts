@@ -487,7 +487,11 @@ async function fuzzyModelCandidates(
   }
   const scored: Array<{ id: string; distance: number; brandMatch: boolean }> = [];
   for (const row of rows) {
-    const skuKey = normalizeModelKey(String(row.sku ?? ""));
+    const rawKey = normalizeModelKey(String(row.sku ?? ""));
+    // Los kits llevan el modelo raíz en el SKU con prefijo (KIT-…):
+    // se compara también sin el prefijo, porque la lectura suele
+    // traer el modelo raíz de la ficha o de la caja.
+    const skuKey = rawKey.startsWith("KIT") ? rawKey.slice(3) : rawKey;
     if (Math.abs(skuKey.length - target.length) > maxDistance) continue;
     const distance = levenshtein(skuKey, target);
     if (distance > maxDistance) continue;
@@ -902,15 +906,17 @@ async function selectDisplayRows(
       familyMatch: match.familyMatch,
     }))
     .sort((a, b) => {
+      // La familia fotografiada manda también ENTRE clases de
+      // coincidencia: el texto leído suele nombrar la raíz del
+      // componente (la cámara) cuando lo fotografiado es el conjunto
+      // (su kit), y un nombre dentro de la familia vale más que un
+      // modelo fuera de ella (medido en el pantallazo del kit IPC-D:
+      // la cámara entraba por modelo y el kit por nombre, y la cámara
+      // quedaba por encima del producto fotografiado).
+      if (a.familyMatch !== b.familyMatch) return a.familyMatch ? -1 : 1;
       if (kindOrder[a.kind] !== kindOrder[b.kind]) {
         return kindOrder[a.kind] - kindOrder[b.kind];
       }
-      // El texto del modelo suele nombrar la raíz compartida por el
-      // producto y sus variantes (la cámara y su kit): la familia
-      // fotografiada desempata antes que la igualdad de SKU (medido:
-      // el pantallazo de la ficha del kit IPC-D dejaba la cámara
-      // suelta por encima del kit fotografiado).
-      if (a.familyMatch !== b.familyMatch) return a.familyMatch ? -1 : 1;
       if (a.exactSku !== b.exactSku) return a.exactSku ? -1 : 1;
       return (b.similarity ?? -1) - (a.similarity ?? -1);
     })
