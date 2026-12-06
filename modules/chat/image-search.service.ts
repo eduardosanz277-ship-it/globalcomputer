@@ -1245,6 +1245,15 @@ async function selectDisplayRows(
   };
   const brandRankOf = (id: string) =>
     brandKey && meta.get(id)?.brandKey === brandKey ? 0 : 1;
+  // En MODO FUERTE la foto ES prácticamente la foto del catálogo
+  // (parecido ≥0.90): manda el parecido puro y la concordancia de
+  // atributos NO puede degradar la coincidencia casi idéntica — el
+  // switch fotografiado (0.9555 contra su propio producto) quedaba
+  // cuarto porque otros switches con «gigabit» en el nombre sumaban
+  // un atributo que el suyo no trae escrito. La concordancia es una
+  // herramienta del modo débil, donde el parecido no discrimina.
+  const attrOf = (candidate: CandidateMeta | undefined) =>
+    fusion.strong || !candidate ? 0 : attrScorer(candidate);
   const poolRows: PoolRow[] = [];
   for (const match of textMatches) {
     poolRows.push({
@@ -1258,7 +1267,7 @@ async function selectDisplayRows(
           : match.familyMatch
             ? 1
             : 2,
-      attr: attrScorer(meta.get(match.id) ?? ({} as CandidateMeta)),
+      attr: attrOf(meta.get(match.id)),
       brandRank: brandRankOf(match.id),
       src: "text",
     });
@@ -1268,12 +1277,11 @@ async function selectDisplayRows(
     [tierB, "tierB"],
   ] as const) {
     for (const row of rows) {
-      const candidate = meta.get(row.product_id);
       poolRows.push({
         product_id: row.product_id,
         similarity: row.similarity,
         group: 1,
-        attr: candidate ? attrScorer(candidate) : 0,
+        attr: attrOf(meta.get(row.product_id)),
         brandRank: brandRankOf(row.product_id),
         src,
       });
