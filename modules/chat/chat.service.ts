@@ -74,6 +74,23 @@ function detectHandoff(message: string): boolean {
   return HANDOFF_KEYWORDS.some((keyword) => text.includes(keyword));
 }
 
+const NO_RESULTS_RE =
+  /no tengo informacion|no hay informacion|no se encontr|no encontre ningun|no contamos con|no tenemos (ese|esa|esos|esas|ningun)|no hay (ningun|ninguna) (producto|camara|modelo)|don['’]?t have information|no information about|couldn['’]?t find|could not find|no results found|not (available|found) in (the|our) catalog/;
+const CONTRAST_RE = /\bpero\b|sin embargo|alternativ|\bbut\b|however|aunque/;
+
+/**
+ * Coherencia texto-tarjetas: si la respuesta del modelo niega tener
+ * resultados («No tengo información sobre…»), no puede llevar tarjetas
+ * pegadas debajo. Una negación con contraste («no hay uno que cumpla
+ * todo, pero estas alternativas…») NO es una negación seca: el modelo
+ * está presentando opciones reales y las tarjetas se quedan.
+ */
+function replyDeniesResults(reply: string): boolean {
+  const text = normalizeText(reply);
+  if (!NO_RESULTS_RE.test(text)) return false;
+  return !CONTRAST_RE.test(text);
+}
+
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
 const PHONE_RE = /(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b/;
 
@@ -232,12 +249,16 @@ export async function handleChatMessage(
     });
   }
 
-  // Coherencia texto-tarjetas: sin contexto de catálogo no hay tarjetas.
-  // Adjuntar productos cuando la búsqueda no encontró nada relacionado
-  // (o cuando la respuesta dice que no hay información) pega tarjetas
-  // ajenas a la pregunta, como los grabadores tras una consulta de
-  // motores de portón.
-  const effectiveCards = catalog.contextText ? catalog.cards : [];
+  // Coherencia texto-tarjetas: sin contexto de catálogo no hay tarjetas,
+  // y si la respuesta niega tener resultados tampoco. Adjuntar productos
+  // cuando la búsqueda no encontró nada relacionado (o cuando la
+  // respuesta dice que no hay información) pega tarjetas ajenas a la
+  // pregunta, como los grabadores tras una consulta de motores de portón
+  // o los soportes Hikvision tras pedir PTZ que no fueran Hikvision.
+  const effectiveCards =
+    catalog.contextText && !(reply && replyDeniesResults(reply))
+      ? catalog.cards
+      : [];
 
   if (!reply) {
     // Respaldo amable (sin proveedor LLM o con fallo): no se fingen

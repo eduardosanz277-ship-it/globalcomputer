@@ -263,16 +263,20 @@ async function buildContextFromCards(
 /* ------------------------------------------------------------------ */
 
 type ProductFormat = "bullet" | "turret" | "dome" | "ptz";
-type ProductKind = "camera" | "kit" | "nvr" | "dvr" | "gate";
+type ProductKind = "camera" | "kit" | "nvr" | "dvr" | "gate" | "intercom";
 type Technology = "ip" | "analog";
 type GateType = "sliding" | "swing";
 
 type DetectedAttributes = {
   brandIds: string[];
   brandLabels: string[];
+  /** Marcas que el cliente EXCLUYÓ («que no sea X»): filtro duro negativo. */
+  excludedBrandIds: string[];
+  excludedBrandLabels: string[];
   resolutionMp: number | null;
   colorNight: boolean;
   audio: boolean;
+  autoTracking: boolean;
   format: ProductFormat | null;
   kind: ProductKind | null;
   channels: number | null;
@@ -282,7 +286,10 @@ type DetectedAttributes = {
   gateType: GateType | null;
 };
 
-type PartialAttributes = Omit<DetectedAttributes, "brandIds" | "brandLabels"> & {
+type PartialAttributes = Omit<
+  DetectedAttributes,
+  "brandIds" | "brandLabels" | "excludedBrandIds" | "excludedBrandLabels"
+> & {
   brandNames: string[];
 };
 
@@ -292,6 +299,7 @@ function emptyPartial(): PartialAttributes {
     resolutionMp: null,
     colorNight: false,
     audio: false,
+    autoTracking: false,
     format: null,
     kind: null,
     channels: null,
@@ -311,6 +319,21 @@ function emptyPartial(): PartialAttributes {
  */
 const GATE_KIND_RE =
   /\bmotor(?:es)?\b|motorreductor|operador|automatismo|porton|corredera|corrediz|batiente|abatible|deslizante|\bgate\b|\bopener\b/;
+
+/**
+ * Familia de videoporteros: el cliente dice «video portero», «frente de
+ * calle» o «intercomunicador» y el catálogo los agrupa como
+ * «Intercomunicadores» / «Videoporteros» (estaciones de puerta, estaciones
+ * interiores/monitores y kits de intercomunicación). Sin esta familia, una
+ * consulta de videoporteros caía al respaldo por palabras clave y pegaba
+ * tarjetas de cualquier otra familia de la misma marca.
+ */
+const INTERCOM_KIND_RE =
+  /video ?portero|videoportero|intercomunicador|intercom|frente de calle|door ?station|door ?phone|video ?doorbell|\bportero\b|estacion de puerta|estacion interior|indoor station/;
+
+/** ¿El producto pertenece a la familia de videoporteros/intercomunicación? */
+const INTERCOM_PRODUCT_RE =
+  /intercom|video ?portero|videoportero|frente de calle|door ?station|door ?phone|doorbell|estacion de puerta|estacion interior|indoor station|kit de intercom/;
 const GATE_TYPE_RES: Record<GateType, RegExp> = {
   sliding: /corredera|corrediz|deslizante|sliding/,
   swing: /batiente|abatible|swing/,
@@ -353,6 +376,16 @@ function parseAttributesFromText(text: string): PartialAttributes {
     /night vision in color/.test(t);
   attrs.audio = /\baudio\b/.test(t) || /microfono/.test(t) || /microphone/.test(t);
   attrs.poe = /\bpoe\b/.test(t);
+  // Seguimiento automático de personas/vehículos en PTZ: el cliente lo
+  // escribe «auto tracking», «autotracking» o «seguimiento automático» y
+  // las fichas lo documentan también como «Smart Tracking» (Hikvision) o
+  // «seguimiento inteligente».
+  attrs.autoTracking =
+    /auto ?tracking/.test(t) ||
+    /autotracking/.test(t) ||
+    /seguimiento automatico/.test(t) ||
+    /smart tracking/.test(t) ||
+    /seguimiento inteligente/.test(t);
 
   // Tecnología: «la quiero IP» frente a análoga/Turbo HD. El token suelto
   // «ip» no choca con «ip67» (sin frontera de palabra) ni con «equipo».
@@ -367,7 +400,11 @@ function parseAttributesFromText(text: string): PartialAttributes {
   else if (/\bturret\b/.test(t) || /\btorreta\b/.test(t)) attrs.format = "turret";
   else if (/\bdomo\b/.test(t) || /\bdome\b/.test(t)) attrs.format = "dome";
 
-  if (GATE_KIND_RE.test(t)) {
+  if (INTERCOM_KIND_RE.test(t)) {
+    // Videoporteros antes que portones: «video portero» no es un motor de
+    // portón aunque comparta la raíz «port-».
+    attrs.kind = "intercom";
+  } else if (GATE_KIND_RE.test(t)) {
     // Familia portones primero: «motor para portón» no debe caer en las
     // ramas de video aunque el historial venga hablando de cámaras.
     attrs.kind = "gate";
@@ -412,27 +449,129 @@ async function listStoreBrands(): Promise<BrandRow[]> {
   return rows;
 }
 
-function detectBrands(
-  text: string,
-  brands: BrandRow[],
-): { ids: string[]; labels: string[] } {
-  const t = scoringText(text);
-  const compact = t.replace(/\s+/g, "");
-  const ids: string[] = [];
-  const labels: string[] = [];
-  for (const brand of brands) {
-    const candidates = [brand.name, brand.name_en ?? ""]
-      .map((n) => scoringText(n))
-      .filter((n) => n.length >= 3);
-    const hit = candidates.some(
-      (n) => t.includes(n) || compact.includes(n.replace(/\s+/g, "")),
-    );
-    if (hit) {
-      ids.push(brand.id);
-      labels.push(brand.name);
+/**
+ * Alias del oficio con los que el cliente nombra una marca sin escribir
+ * su nombre completo: «UNV» es como todo el sector llama a Uniview (es
+ * el logo de la propia marca). Clave: alias normalizado; valor: nombre
+ * normalizado de la marca.
+ */
+const BRAND_ALIASES: Record<string, string> = {
+  unv: "uniview",
+};
+
+/** Primeras palabras de marca demasiado genéricas para valer solas. */
+const BRAND_FIRST_TOKEN_STOPLIST = new Set(["system", "fire"]);
+
+/** Frases (en tokens) con las que un texto puede mencionar una marca. */
+function brandPhrases(brand: BrandRow): string[][] {
+  const phrases: string[][] = [];
+  const seen = new Set<string>();
+  const push = (raw: string) => {
+    const tokens = scoringText(raw)
+      .replace(/[^a-z0-9\s]/g, " ")
+      .split(/\s+/)
+      .filter(Boolean);
+    if (tokens.length === 0) return;
+    const key = tokens.join(" ");
+    if (!seen.has(key)) {
+      seen.add(key);
+      phrases.push(tokens);
+    }
+  };
+  push(brand.name);
+  if (brand.name_en) push(brand.name_en);
+  // La primera palabra de un nombre compuesto también nombra la marca en
+  // el habla del cliente («Ajax» por Ajax Sys), salvo que sea genérica.
+  for (const name of [brand.name, brand.name_en ?? ""]) {
+    const first = scoringText(name)
+      .replace(/[^a-z0-9\s]/g, " ")
+      .split(/\s+/)
+      .filter(Boolean)[0];
+    if (first && first.length >= 4 && !BRAND_FIRST_TOKEN_STOPLIST.has(first)) {
+      push(first);
     }
   }
-  return { ids, labels };
+  // Alias que apuntan a esta marca.
+  const names = [brand.name, brand.name_en ?? ""].map((n) => scoringText(n));
+  for (const [alias, target] of Object.entries(BRAND_ALIASES)) {
+    if (names.includes(target)) push(alias);
+  }
+  return phrases;
+}
+
+/**
+ * ¿La mención de marca que empieza en el token `start` viene negada?
+ * El cliente excluye con «que no sea X», «no quiero X», «sin X»,
+ * «menos/excepto X» y en inglés «not X», «no X», «anything but X»; el
+ * dictado además deforma («q no se sea» por «que no sea»), así que la
+ * negación se busca en una ventana de tokens previos, no en la frase
+ * exacta.
+ */
+function mentionIsNegated(tokens: string[], start: number): boolean {
+  const before = tokens.slice(Math.max(0, start - 5), start);
+  if (before.length === 0) return false;
+  const last = before[before.length - 1];
+  // Pegados a la marca: «no hikvision», «not hikvision», «anything but X».
+  if (last === "no" || last === "not" || last === "but") return true;
+  // «sin / menos / excepto / except» a 1-2 tokens de la marca.
+  if (
+    before
+      .slice(-2)
+      .some((w) => ["sin", "menos", "excepto", "except"].includes(w))
+  ) {
+    return true;
+  }
+  // «no … sea/quiero» dentro de la ventana («que no sea», «q no se sea»,
+  // «no quiero», «que no quiero»).
+  const noIdx = before.lastIndexOf("no");
+  if (noIdx >= 0) {
+    const after = before.slice(noIdx + 1);
+    if (after.some((w) => w === "sea" || w === "quiero" || w === "quieras")) {
+      return true;
+    }
+  }
+  return false;
+}
+
+type BrandMentions = {
+  positive: { ids: string[]; labels: string[] };
+  excluded: { ids: string[]; labels: string[] };
+};
+
+/**
+ * Menciones de marca en un texto, separadas en pedidas y EXCLUIDAS. Una
+ * marca mencionada bajo negación («que no sea Hikvision») es un filtro
+ * duro negativo, nunca una marca pedida: leerla como positiva fue lo que
+ * devolvió productos Hikvision a quien pidió justamente lo contrario.
+ * Si una marca aparece negada y también afirmada, manda la negación.
+ */
+function detectBrandMentions(text: string, brands: BrandRow[]): BrandMentions {
+  const tokens = scoringText(text)
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  const positive: BrandMentions["positive"] = { ids: [], labels: [] };
+  const excluded: BrandMentions["excluded"] = { ids: [], labels: [] };
+  for (const brand of brands) {
+    let mentioned = false;
+    let negated = false;
+    for (const phrase of brandPhrases(brand)) {
+      for (let i = 0; i + phrase.length <= tokens.length; i++) {
+        if (!phrase.every((tok, j) => tokens[i + j] === tok)) continue;
+        mentioned = true;
+        if (mentionIsNegated(tokens, i)) negated = true;
+      }
+    }
+    if (!mentioned) continue;
+    if (negated) {
+      excluded.ids.push(brand.id);
+      excluded.labels.push(brand.name);
+    } else {
+      positive.ids.push(brand.id);
+      positive.labels.push(brand.name);
+    }
+  }
+  return { positive, excluded };
 }
 
 async function detectAttributes(
@@ -456,6 +595,7 @@ async function detectAttributes(
         resolutionMp: current.resolutionMp ?? fromHistory.resolutionMp,
         colorNight: current.colorNight || fromHistory.colorNight,
         audio: current.audio || fromHistory.audio,
+        autoTracking: current.autoTracking || fromHistory.autoTracking,
         format: current.format ?? fromHistory.format,
         kind: current.kind ?? fromHistory.kind,
         channels: current.channels ?? fromHistory.channels,
@@ -467,27 +607,52 @@ async function detectAttributes(
 
   let brandIds: string[] = [];
   let brandLabels: string[] = [];
+  let excludedBrandIds: string[] = [];
+  let excludedBrandLabels: string[] = [];
   try {
     const brands = await listStoreBrands();
-    const inCurrent = detectBrands(message, brands);
-    const inHistory = detectBrands(historyTexts.join(" "), brands);
+    const inCurrent = detectBrandMentions(message, brands);
+    const inHistory = detectBrandMentions(historyTexts.join(" "), brands);
     // Con cambio de tema, la marca también se reinicia: heredar la marca
     // del tema anterior (Hikvision tras hablar de cámaras) acotaba la
     // evidencia de portones a una marca que no vende portones y dejaba
     // la búsqueda nueva sin ningún candidato.
     const picked =
-      topicReset || inCurrent.ids.length > 0 ? inCurrent : inHistory;
-    brandIds = picked.ids;
-    brandLabels = picked.labels;
+      topicReset || inCurrent.positive.ids.length > 0
+        ? inCurrent.positive
+        : inHistory.positive;
+    // Las exclusiones se heredan como los demás atributos mientras no
+    // cambie el tema: «que no sea Hikvision» sigue vigente cuando el
+    // cliente corrige o precisa en el turno siguiente.
+    const excludedPicked = topicReset
+      ? inCurrent.excluded
+      : {
+          ids: [...new Set([...inCurrent.excluded.ids, ...inHistory.excluded.ids])],
+          labels: [
+            ...new Set([
+              ...inCurrent.excluded.labels,
+              ...inHistory.excluded.labels,
+            ]),
+          ],
+        };
+    excludedBrandIds = excludedPicked.ids;
+    excludedBrandLabels = excludedPicked.labels;
+    // Una marca excluida jamás puede quedar como pedida.
+    brandIds = picked.ids.filter((id) => !excludedBrandIds.includes(id));
+    brandLabels = picked.labels.filter(
+      (_, idx) => !excludedBrandIds.includes(picked.ids[idx]),
+    );
   } catch (error) {
     console.error("[chat] fallo cargando marcas para atributos:", error);
   }
 
   const hasAny =
     brandIds.length > 0 ||
+    excludedBrandIds.length > 0 ||
     merged.resolutionMp !== null ||
     merged.colorNight ||
     merged.audio ||
+    merged.autoTracking ||
     merged.format !== null ||
     merged.kind !== null ||
     merged.channels !== null ||
@@ -497,7 +662,7 @@ async function detectAttributes(
     merged.gateType !== null;
   if (!hasAny) return null;
 
-  return { ...merged, brandIds, brandLabels };
+  return { ...merged, brandIds, brandLabels, excludedBrandIds, excludedBrandLabels };
 }
 
 /* ------------------------------------------------------------------ */
@@ -604,6 +769,78 @@ function orIlike(terms: string[]): string {
   return parts.join(",");
 }
 
+/** Tipos de producto de la tienda (por marca), con caché corta. */
+type TypeRow = { id: string; name: string; name_en: string | null };
+let typesCache: { at: number; rows: TypeRow[] } | null = null;
+
+async function listStoreTypes(): Promise<TypeRow[]> {
+  if (typesCache && Date.now() - typesCache.at < BRANDS_CACHE_MS) {
+    return typesCache.rows;
+  }
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin
+    .from("brand_types")
+    .select("id, name, name_en")
+    .limit(500);
+  if (error) throw error;
+  const rows = (data ?? []) as TypeRow[];
+  typesCache = { at: Date.now(), rows };
+  return rows;
+}
+
+/**
+ * Ids de productos cuyo TIPO de catálogo corresponde a la familia o al
+ * formato pedidos (tipos «Cámaras PTZ», «Intercomunicadores»,
+ * «Videoporteros»): la clasificación oficial de la tienda también es
+ * evidencia, y atrapa productos cuyo nombre no trae la palabra de la
+ * familia (una estación DS-KV titulada solo «Estación de Puerta»).
+ */
+async function fetchTypeGroupIds(
+  attrs: DetectedAttributes,
+): Promise<string[]> {
+  const patterns: RegExp[] = [];
+  if (attrs.format === "ptz") patterns.push(/ptz/);
+  if (attrs.kind === "intercom") patterns.push(/intercom|video ?portero/);
+  if (patterns.length === 0) return [];
+  try {
+    const types = await listStoreTypes();
+    const typeIds = types
+      .filter((t) =>
+        patterns.some((p) =>
+          p.test(scoringText(`${t.name} ${t.name_en ?? ""}`)),
+        ),
+      )
+      .map((t) => t.id);
+    if (typeIds.length === 0) return [];
+    const admin = createSupabaseAdminClient();
+    let query = admin
+      .from("products")
+      .select("id")
+      .eq("active", true)
+      .in("brand_type_id", typeIds)
+      .limit(120);
+    if (attrs.brandIds.length > 0) {
+      query = query.in("brand_id", attrs.brandIds);
+    }
+    if (attrs.excludedBrandIds.length > 0) {
+      query = query.not(
+        "brand_id",
+        "in",
+        `("${attrs.excludedBrandIds.join('","')}")`,
+      );
+    }
+    const { data, error } = await query;
+    if (error) {
+      console.error("[chat] fallo en consulta por tipo:", error);
+      return [];
+    }
+    return ((data ?? []) as Array<{ id: string }>).map((r) => r.id);
+  } catch (error) {
+    console.error("[chat] fallo en consulta por tipo:", error);
+    return [];
+  }
+}
+
 async function fetchEvidenceIds(
   attrs: DetectedAttributes,
 ): Promise<Set<string>> {
@@ -640,6 +877,35 @@ async function fetchEvidenceIds(
         "con audio",
         "audio integrado",
         "built-in mic",
+      ]),
+    );
+  }
+  if (attrs.autoTracking) {
+    groups.push(
+      orIlike([
+        "auto tracking",
+        "autotracking",
+        "auto-tracking",
+        "seguimiento automático",
+        "seguimiento automatico",
+        "smart tracking",
+        "seguimiento inteligente",
+      ]),
+    );
+  }
+  if (attrs.kind === "intercom") {
+    groups.push(
+      orIlike([
+        "intercomunicador",
+        "intercom",
+        "videoportero",
+        "video portero",
+        "frente de calle",
+        "door station",
+        "estación de puerta",
+        "estacion de puerta",
+        "estación interior",
+        "estacion interior",
       ]),
     );
   }
@@ -701,6 +967,13 @@ async function fetchEvidenceIds(
       if (attrs.brandIds.length > 0) {
         query = query.in("brand_id", attrs.brandIds);
       }
+      if (attrs.excludedBrandIds.length > 0) {
+        query = query.not(
+          "brand_id",
+          "in",
+          `("${attrs.excludedBrandIds.join('","')}")`,
+        );
+      }
       const { data, error } = await query;
       if (error) {
         console.error("[chat] fallo en consulta de evidencia:", error);
@@ -713,6 +986,10 @@ async function fetchEvidenceIds(
       console.error("[chat] fallo en consulta de evidencia:", error);
     }
   }
+  // Grupo por tipo de catálogo (PTZ / intercomunicadores): entra en la
+  // misma fusión round-robin que los grupos de texto.
+  const typeGroupIds = await fetchTypeGroupIds(attrs);
+  if (typeGroupIds.length > 0) groupLists.push(typeGroupIds);
   const maxLen = Math.max(0, ...groupLists.map((list) => list.length));
   for (let i = 0; i < maxLen && ids.size < MAX_POOL_IDS; i++) {
     for (const list of groupLists) {
@@ -789,6 +1066,8 @@ const COLOR_NIGHT_RE =
   /colorvu|full color|color 24 7|24 7 color|smart hybrid light|vision a color|imagen a color/;
 const AUDIO_RE =
   /microfono|microphone|built in mic|mic integrado|con audio|audio integrado|incluye audio/;
+const AUTO_TRACKING_RE =
+  /auto ?tracking|autotracking|seguimiento automatico|smart tracking|seguimiento inteligente/;
 
 type ScoredProduct = {
   card: ChatProductCard;
@@ -829,6 +1108,11 @@ function scoreRow(
   if (attrs.brandIds.length > 0) {
     if (!row.brand_id || !attrs.brandIds.includes(row.brand_id)) return null;
   }
+  // Filtro duro negativo: un producto de la marca que el cliente excluyó
+  // («que no sea Hikvision») jamás puntúa, venga del grupo que venga.
+  if (row.brand_id && attrs.excludedBrandIds.includes(row.brand_id)) {
+    return null;
+  }
 
   const nameText = scoringText(`${row.name} ${row.name_en ?? ""}`);
   const typeText = scoringText(
@@ -856,7 +1140,10 @@ function scoreRow(
             ? /\bnvr\b/.test(nameText)
             : attrs.kind === "gate"
               ? isGateProduct(nameText, typeText)
-              : /\bdvr\b|\bxvr\b/.test(nameText);
+              : attrs.kind === "intercom"
+                ? INTERCOM_PRODUCT_RE.test(nameText) ||
+                  INTERCOM_PRODUCT_RE.test(typeText)
+                : /\bdvr\b|\bxvr\b/.test(nameText);
     if (!kindOk) return null;
   }
 
@@ -894,6 +1181,10 @@ function scoreRow(
     colorNight:
       locale === "en" ? "color night vision (ColorVu)" : "visión nocturna a color (ColorVu)",
     audio: locale === "en" ? "audio/microphone" : "audio/micrófono",
+    autoTracking:
+      locale === "en"
+        ? "auto tracking"
+        : "auto tracking (seguimiento automático)",
     format: attrs.format ?? "",
     channels:
       locale === "en" ? `${attrs.channels} channels` : `${attrs.channels} canales`,
@@ -915,6 +1206,14 @@ function scoreRow(
   }
   if (attrs.audio) {
     track(AUDIO_RE.test(fullText), L.audio, AUDIO_RE.test(nameText), true);
+  }
+  if (attrs.autoTracking) {
+    track(
+      AUTO_TRACKING_RE.test(fullText),
+      L.autoTracking,
+      AUTO_TRACKING_RE.test(nameText),
+      true,
+    );
   }
   if (attrs.format) {
     const formatRe =
@@ -1015,17 +1314,14 @@ function scoreRow(
 }
 
 async function attributeSearch(
-  message: string,
-  historyTexts: string[],
+  attrs: DetectedAttributes,
   locale: Locale,
 ): Promise<ChatCatalogContext | null> {
-  const attrs = await detectAttributes(message, historyTexts);
-  if (!attrs) return null;
-
   const softCount =
     (attrs.resolutionMp !== null ? 1 : 0) +
     (attrs.colorNight ? 1 : 0) +
     (attrs.audio ? 1 : 0) +
+    (attrs.autoTracking ? 1 : 0) +
     (attrs.format ? 1 : 0) +
     (attrs.channels !== null ? 1 : 0) +
     (attrs.poe ? 1 : 0) +
@@ -1077,6 +1373,10 @@ async function attributeSearch(
   if (attrs.colorNight)
     requested.push(locale === "en" ? "color night vision" : "visión nocturna a color");
   if (attrs.audio) requested.push(locale === "en" ? "audio" : "audio/micrófono");
+  if (attrs.autoTracking)
+    requested.push(
+      locale === "en" ? "auto tracking" : "auto tracking (seguimiento automático)",
+    );
   if (attrs.format) requested.push(attrs.format);
   if (attrs.channels !== null)
     requested.push(
@@ -1092,6 +1392,12 @@ async function attributeSearch(
         ? "electric gate motor/operator"
         : "motor/operador para portón eléctrico",
     );
+  if (attrs.kind === "intercom")
+    requested.push(
+      locale === "en"
+        ? "video door phone / intercom"
+        : "video portero / intercomunicador",
+    );
   if (attrs.gateType === "sliding")
     requested.push(locale === "en" ? "sliding" : "corredera");
   if (attrs.gateType === "swing")
@@ -1101,6 +1407,11 @@ async function attributeSearch(
   const bestScore = top[0]?.score ?? 0;
   const headerLines = [
     `ATRIBUTOS QUE PIDIÓ EL CLIENTE: ${requested.join(", ")}.`,
+    ...(attrs.excludedBrandLabels.length > 0
+      ? [
+          `MARCA EXCLUIDA POR EL CLIENTE: ${attrs.excludedBrandLabels.join(" / ")}. No presentes ni menciones productos de esa marca como opción.`,
+        ]
+      : []),
     ...(softCount > 0 && bestScore < softCount
       ? [
           "IMPORTANTE: ningún producto del catálogo cumple TODOS los atributos a la vez. Los productos de abajo son las alternativas REALES más cercanas: presenta las mejores opciones y di con honestidad qué cumple y qué NO cumple cada una (según las anotaciones «Cumple / No consta»). NO digas que no hay productos ni que no tienes información.",
@@ -1135,27 +1446,76 @@ async function attributeSearch(
   return { cards, contextText };
 }
 
+/** ¿La intención detectada es SOLO una marca, sin familia ni atributos? */
+function isBrandOnly(attrs: DetectedAttributes): boolean {
+  return (
+    attrs.brandIds.length > 0 &&
+    attrs.excludedBrandIds.length === 0 &&
+    attrs.resolutionMp === null &&
+    !attrs.colorNight &&
+    !attrs.audio &&
+    !attrs.autoTracking &&
+    attrs.format === null &&
+    attrs.kind === null &&
+    attrs.channels === null &&
+    !attrs.poe &&
+    attrs.technology === null &&
+    attrs.capacityKg === null &&
+    attrs.gateType === null
+  );
+}
+
 /**
  * Busca en el catálogo vivo lo relacionado con el mensaje y devuelve las
  * tarjetas (para el widget) y el texto de contexto (para el modelo).
- * Primero intenta la recuperación por atributos; si no hay atributos o no
- * produce resultados, cae a la búsqueda por palabras clave de siempre.
+ *
+ * DISCIPLINA DE TARJETAS: las tarjetas adjuntas son EXACTAMENTE los
+ * candidatos que pasaron los filtros duros de la intención interpretada
+ * (marca pedida, marca excluida, familia, formato, tecnología). Si el
+ * cliente pidió con restricciones y ningún candidato las pasa, van CERO
+ * tarjetas: el respaldo por palabras clave NO rellena con productos que
+ * solo coinciden por la marca o por una palabra suelta (ese relleno era
+ * el que pegaba siempre el mismo puñado de soportes Hikvision tras
+ * cualquier consulta que la vía de atributos no resolvía). El respaldo
+ * por palabras clave queda solo para consultas sin intención detectable
+ * (un modelo suelto, un nombre de producto) y para la mención de marca
+ * sin más, donde además se valida la marca de cada tarjeta.
  */
 export async function buildChatCatalogContext(
   message: string,
   locale: Locale,
   historyTexts: string[] = [],
 ): Promise<ChatCatalogContext> {
+  let attrs: DetectedAttributes | null = null;
   try {
-    const byAttributes = await attributeSearch(message, historyTexts, locale);
-    if (byAttributes && byAttributes.cards.length > 0) return byAttributes;
+    attrs = await detectAttributes(message, historyTexts);
   } catch (error) {
-    console.error("[chat] fallo la búsqueda por atributos:", error);
+    console.error("[chat] fallo detectando atributos:", error);
+  }
+
+  if (attrs && !isBrandOnly(attrs)) {
+    try {
+      const byAttributes = await attributeSearch(attrs, locale);
+      if (byAttributes && byAttributes.cards.length > 0) return byAttributes;
+    } catch (error) {
+      console.error("[chat] fallo la búsqueda por atributos:", error);
+    }
+    // Hubo intención con restricciones y ningún candidato las cumple:
+    // cero tarjetas, sin relleno.
+    return { cards: [], contextText: "" };
   }
 
   const cards = await searchCards(message, locale);
-  if (cards.length === 0) {
-    return { cards, contextText: "" };
+  const validated =
+    attrs && attrs.brandIds.length > 0
+      ? cards.filter((card) =>
+          attrs.brandLabels.some(
+            (label) => scoringText(label) === scoringText(card.brand),
+          ),
+        )
+      : cards;
+  if (validated.length === 0) {
+    return { cards: [], contextText: "" };
   }
-  return buildContextFromCards(cards, locale);
+  return buildContextFromCards(validated, locale);
 }
