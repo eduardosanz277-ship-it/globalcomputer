@@ -431,7 +431,7 @@ export function StoreCartOrderSummary({
   return (
     <div
       className={cn(
-        variant === "drawer" ? "space-y-3 px-0" : "space-y-4",
+        variant === "drawer" ? "space-y-2 px-0" : "space-y-4",
         variant === "page" &&
           "lg:rounded-2xl lg:border lg:border-border/60 lg:bg-card lg:p-6 lg:shadow-soft",
       )}

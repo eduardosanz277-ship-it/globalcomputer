@@ -52,13 +52,13 @@ export function GuestAccountBanner({
         <div
           className={cn(
             "min-w-0 flex-1",
-            compact ? "space-y-0.5" : "space-y-1",
+            compact ? "space-y-0" : "space-y-1",
           )}
         >
           <p
             className={cn(
-              "font-semibold leading-snug text-primary",
-              compact ? "text-[13px]" : "text-sm",
+              "font-semibold text-primary",
+              compact ? "text-[13px] leading-tight" : "text-sm leading-snug",
             )}
           >
             {t("storefront.cart.guestBannerTitle")}
@@ -66,7 +66,7 @@ export function GuestAccountBanner({
           <p
             className={cn(
               "text-primary/85",
-              compact ? "text-[11px] leading-snug" : "text-xs leading-relaxed",
+              compact ? "text-[11px] leading-tight" : "text-xs leading-relaxed",
             )}
           >
             {t("storefront.cart.guestBannerDescription")}

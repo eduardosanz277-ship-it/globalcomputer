@@ -90,7 +90,7 @@ export function StoreCartDrawer({
           ? t("storefront.cart.quoteAddressTitle")
           : t("storefront.cart.drawerContentAria")
       }
-      contentClassName="bg-muted/90"
+      contentClassName="bg-muted/90 py-3"
       footer={
         isCartEmpty || productsLoadFailed || showCartLoading ? null : showAddressStep ? (
           <SlideOverFooter className="flex-col items-stretch gap-0 border-t-0 bg-muted/10 px-4 pb-5 pt-4">
@@ -122,7 +122,7 @@ export function StoreCartDrawer({
             </div>
           </SlideOverFooter>
         ) : showCartReady ? (
-          <SlideOverFooter className="flex-col items-stretch gap-0 border-t-0 bg-background px-4 py-3.5">
+          <SlideOverFooter className="flex-col items-stretch gap-0 border-t-0 bg-background px-4 py-2.5">
             <StoreCartOrderSummary
               items={items}
               productsById={productsById}
