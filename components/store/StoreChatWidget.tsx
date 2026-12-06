@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -97,6 +97,138 @@ function OwlChatIcon({ className }: { className?: string }) {
       <path d="M29.9 32.5 H34.1 L32 36.1 Z" fill="#f5a623" />
     </svg>
   );
+}
+
+/**
+ * Render seguro del texto de los mensajes: el modelo puede emitir algo
+ * de markdown y antes se mostraba crudo (asteriscos y URLs escritas).
+ * Aquí se convierte a nodos React (nunca HTML inyectado): negrita real,
+ * enlaces tappables sin imprimir la URL, y las URLs sueltas de producto
+ * se convierten en un enlace «Ver producto» porque la tarjeta ya lleva
+ * el destino. El globo usa overflow-wrap:anywhere, así ninguna cadena
+ * larga sin espacios puede salirse del cuadro.
+ */
+const INLINE_RE =
+  /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*|(https?:\/\/[^\s<]+)/g;
+
+function isProductUrl(url: string): boolean {
+  try {
+    return new URL(url).pathname.startsWith("/products/");
+  } catch {
+    return false;
+  }
+}
+
+function renderInline(
+  text: string,
+  keyPrefix: string,
+  productLinkLabel: string,
+  fromUser: boolean,
+): ReactNode[] {
+  const linkClass = fromUser
+    ? "font-semibold underline underline-offset-2"
+    : "font-semibold text-primary underline underline-offset-2 transition hover:text-primary/80";
+  const nodes: ReactNode[] = [];
+  let lastIndex = 0;
+  let counter = 0;
+  let match: RegExpExecArray | null;
+  INLINE_RE.lastIndex = 0;
+  while ((match = INLINE_RE.exec(text)) !== null) {
+    if (match.index > lastIndex) nodes.push(text.slice(lastIndex, match.index));
+    const key = `${keyPrefix}-${counter++}`;
+    if (match[1] !== undefined && match[2] !== undefined) {
+      nodes.push(
+        <a
+          key={key}
+          href={match[2]}
+          target="_blank"
+          rel="noreferrer"
+          className={linkClass}
+        >
+          {match[1]}
+        </a>,
+      );
+    } else if (match[3] !== undefined) {
+      nodes.push(
+        <strong key={key} className="font-semibold">
+          {match[3]}
+        </strong>,
+      );
+    } else if (match[4] !== undefined) {
+      nodes.push(<em key={key}>{match[4]}</em>);
+    } else if (match[5] !== undefined) {
+      const url = match[5].replace(/[).,;:]+$/, "");
+      const trailing = match[5].slice(url.length);
+      nodes.push(
+        <a
+          key={key}
+          href={url}
+          target="_blank"
+          rel="noreferrer"
+          className={linkClass}
+        >
+          {isProductUrl(url) ? productLinkLabel : url}
+        </a>,
+      );
+      if (trailing) nodes.push(trailing);
+    }
+    lastIndex = match.index + match[0].length;
+  }
+  if (lastIndex < text.length) nodes.push(text.slice(lastIndex));
+  return nodes;
+}
+
+function RichText({
+  content,
+  productLinkLabel,
+  fromUser,
+}: {
+  content: string;
+  productLinkLabel: string;
+  fromUser: boolean;
+}) {
+  const blocks: ReactNode[] = [];
+  let listItems: string[] = [];
+  const flushList = (key: string) => {
+    if (listItems.length === 0) return;
+    const items = listItems;
+    listItems = [];
+    blocks.push(
+      <ul key={key} className="list-disc space-y-1 pl-5">
+        {items.map((item, i) => (
+          <li key={i}>
+            {renderInline(item, `${key}-${i}`, productLinkLabel, fromUser)}
+          </li>
+        ))}
+      </ul>,
+    );
+  };
+  content.split("\n").forEach((rawLine, index) => {
+    const line = rawLine.trim();
+    const listMatch = line.match(/^[-•]\s+(.*)$/);
+    if (listMatch) {
+      listItems.push(listMatch[1]);
+      return;
+    }
+    flushList(`list-${index}`);
+    if (!line) return;
+    // Formato viejo: una línea «Enlace: …» se queda solo con el enlace.
+    const labelMatch = line.match(/^(?:enlace|link)\s*:\s*(.*)$/i);
+    const text = labelMatch ? labelMatch[1] : line;
+    if (!text) return;
+    // «[Ver producto]» sin URL (quedó en otra línea): texto plano, la
+    // tarjeta que sigue al mensaje ya lleva el enlace real.
+    const bracketOnly = text.match(/^\[([^\]]+)\]$/);
+    blocks.push(
+      <p key={`p-${index}`}>
+        {bracketOnly
+          ? bracketOnly[1]
+          : renderInline(text, `p-${index}`, productLinkLabel, fromUser)}
+      </p>,
+    );
+  });
+  flushList("list-end");
+  return <div className="space-y-2">{blocks}</div>;
 }
 
 function ProductCards({
@@ -356,6 +488,8 @@ export function StoreChatWidget() {
     if (file) void sendPhoto(file);
   };
 
+  const productLinkLabel =
+    locale === "en" ? "View product" : "Ver producto";
   const chips = [
     t("storefront.chat.chipShipping"),
     t("storefront.chat.chipCameras"),
@@ -380,9 +514,9 @@ export function StoreChatWidget() {
       {open ? (
         <section
           aria-label={t("storefront.chat.title")}
-          className="fixed inset-x-3 bottom-3 top-16 z-[9000] flex flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-2xl sm:inset-x-auto sm:bottom-6 sm:right-6 sm:top-auto sm:h-[min(600px,calc(100dvh-7rem))] sm:w-[380px]"
+          className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] top-[calc(3.25rem+env(safe-area-inset-top))] z-[9000] flex max-h-[100dvh] flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-2xl sm:inset-x-auto sm:bottom-6 sm:right-6 sm:top-auto sm:h-[min(600px,calc(100dvh-7rem))] sm:w-[380px]"
         >
-          <header className="flex items-center gap-3 bg-primary px-4 py-3 text-primary-foreground">
+          <header className="flex shrink-0 items-center gap-2 bg-primary px-3 py-3 text-primary-foreground sm:gap-3 sm:px-4">
             <OwlChatIcon className="h-8 w-8 shrink-0" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-bold leading-tight">
@@ -396,9 +530,14 @@ export function StoreChatWidget() {
               href={WHATSAPP_BASE}
               target="_blank"
               rel="noreferrer"
-              className="shrink-0 rounded-full bg-white/15 px-3 py-1.5 text-xs font-semibold transition hover:bg-white/25"
+              className="shrink-0 whitespace-nowrap rounded-full bg-white/15 px-3 py-1.5 text-xs font-semibold transition hover:bg-white/25"
             >
-              {t("storefront.chat.whatsapp")}
+              <span className="hidden min-[420px]:inline">
+                {t("storefront.chat.whatsapp")}
+              </span>
+              <span className="min-[420px]:hidden">
+                {t("storefront.chat.whatsappShort")}
+              </span>
             </a>
             <button
               type="button"
@@ -412,13 +551,13 @@ export function StoreChatWidget() {
 
           <div
             ref={scrollRef}
-            className="flex-1 space-y-3 overflow-y-auto overscroll-contain bg-muted/40 px-3 py-3"
+            className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-muted/40 px-3 py-3"
           >
             {messages.map((message, index) => (
               <div
                 key={index}
                 className={cn(
-                  "max-w-[88%] rounded-2xl px-3 py-2 text-sm leading-relaxed shadow-sm",
+                  "min-w-0 max-w-[88%] rounded-2xl px-3 py-2 text-sm leading-relaxed shadow-sm [overflow-wrap:anywhere]",
                   message.role === "user"
                     ? "ml-auto bg-primary text-primary-foreground"
                     : "mr-auto bg-card text-foreground",
@@ -433,7 +572,11 @@ export function StoreChatWidget() {
                   />
                 ) : null}
                 {message.content ? (
-                  <p className="whitespace-pre-wrap">{message.content}</p>
+                  <RichText
+                    content={message.content}
+                    productLinkLabel={productLinkLabel}
+                    fromUser={message.role === "user"}
+                  />
                 ) : null}
                 {message.products && message.products.length > 0 ? (
                   <ProductCards
@@ -479,7 +622,7 @@ export function StoreChatWidget() {
             ) : null}
           </div>
 
-          <div className="relative border-t border-border bg-background px-3 py-2.5">
+          <div className="relative shrink-0 border-t border-border bg-background px-3 pb-[max(0.625rem,env(safe-area-inset-bottom))] pt-2.5">
             {photoMenuOpen ? (
               <div className="absolute bottom-full left-3 mb-2 w-56 overflow-hidden rounded-xl border border-border bg-card shadow-xl">
                 <button

@@ -24,6 +24,16 @@ import {
  * para que al modelo le lleguen candidatas válidas y no palabras sueltas.
  * Si no se detecta ningún atributo, se usa la búsqueda por palabras clave
  * de siempre.
+ *
+ * UNIVERSO Y EVIDENCIA (regla de Jose: «debe saber todos los datos de la
+ * tienda»): la búsqueda cubre TODOS los productos activos, sin exclusiones
+ * por marca (la marca solo acota cuando el cliente la pide), y la
+ * puntuación de cada candidato se hace contra su registro COMPLETO:
+ * nombre ES/EN, marca, tipo, descripción ES y EN íntegras, ficha técnica
+ * completa (specifications y specifications_en, sin truncar), precio
+ * público y los nombres de sus compatibilidades/accesorios documentados.
+ * Lo único recortado es el texto que se le pasa al modelo de los pocos
+ * candidatos ya elegidos, nunca la evidencia con la que se puntúa.
  */
 
 export type ChatProductCard = {
@@ -99,6 +109,46 @@ function candidateQueries(message: string): string[] {
   return queries.slice(0, 7);
 }
 
+/**
+ * Relevancia mínima de una sugerencia del buscador frente a la consulta
+ * que la trajo: el nombre, el SKU, la marca o la categoría del producto
+ * deben compartir al menos una palabra con contenido de la consulta.
+ * Sin esta puerta, el buscador devuelve relleno genérico (grabadores
+ * para una pregunta de motores de portón) y el widget lo pega como
+ * tarjetas aunque la respuesta diga que no hay información.
+ */
+function suggestionMatchesQuery(
+  query: string,
+  product: { title: string; sku: string; brand: string; category: string | null },
+): boolean {
+  const haystack = scoringText(
+    `${product.title} ${product.sku} ${product.brand} ${product.category ?? ""}`,
+  );
+  const words = haystack.split(/\s+/);
+  const normalizedQuery = scoringText(query);
+  // Frase completa (solo si la consulta trae más de una palabra).
+  if (
+    normalizedQuery.includes(" ") &&
+    normalizedQuery.length >= 3 &&
+    haystack.includes(normalizedQuery)
+  ) {
+    return true;
+  }
+  const tokens = normalizedQuery
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !STOPWORDS.has(w));
+  return tokens.some((token) => {
+    // Tokens tipo SKU/modelo (con dígito): coincidencia por subcadena.
+    if (/\d/.test(token)) return haystack.includes(token);
+    // Palabras: coincidencia de palabra completa o su plural. La
+    // subcadena libre aceptaba «motor» dentro de «motorizado» y pegaba
+    // cámaras de lente motorizado a una pregunta de motores de portón.
+    return words.some(
+      (w) => w === token || w === `${token}s` || w === `${token}es`,
+    );
+  });
+}
+
 async function searchCards(
   message: string,
   locale: Locale,
@@ -110,6 +160,7 @@ async function searchCards(
       const suggestions = await getCatalogSearchSuggestions(query, locale);
       for (const product of suggestions.products) {
         if (byId.has(product.id)) continue;
+        if (!suggestionMatchesQuery(query, product)) continue;
         byId.set(product.id, {
           id: product.id,
           name: product.title,
@@ -154,7 +205,7 @@ async function productDetailText(
     const lines = [
       `PRODUCTO: ${name} (SKU ${detail.sku}, marca ${brand})`,
       `Precio público: $${detail.price_client.toFixed(2)}`,
-      `Enlace: /products/${detail.slug}`,
+      "Tarjeta: el cliente ve este producto en una tarjeta con foto, precio y enlace bajo tu respuesta; no escribas su URL.",
     ];
     if (description) lines.push(`Descripción: ${description}`);
     if (specs) lines.push(`Ficha técnica oficial: ${specs}`);
@@ -165,7 +216,7 @@ async function productDetailText(
         .slice(0, 6)
         .map((acc) => {
           const accName = storefrontProductDisplayName(acc, locale);
-          return `${accName} (SKU ${acc.sku}, $${acc.price_client.toFixed(2)}, /products/${acc.slug})`;
+          return `${accName} (SKU ${acc.sku}, $${acc.price_client.toFixed(2)})`;
         })
         .join("; ");
       lines.push(`Accesorios compatibles documentados por el fabricante: ${accText}`);
@@ -212,8 +263,9 @@ async function buildContextFromCards(
 /* ------------------------------------------------------------------ */
 
 type ProductFormat = "bullet" | "turret" | "dome" | "ptz";
-type ProductKind = "camera" | "kit" | "nvr" | "dvr";
+type ProductKind = "camera" | "kit" | "nvr" | "dvr" | "gate";
 type Technology = "ip" | "analog";
+type GateType = "sliding" | "swing";
 
 type DetectedAttributes = {
   brandIds: string[];
@@ -226,6 +278,8 @@ type DetectedAttributes = {
   channels: number | null;
   poe: boolean;
   technology: Technology | null;
+  capacityKg: number | null;
+  gateType: GateType | null;
 };
 
 type PartialAttributes = Omit<DetectedAttributes, "brandIds" | "brandLabels"> & {
@@ -243,7 +297,30 @@ function emptyPartial(): PartialAttributes {
     channels: null,
     poe: false,
     technology: null,
+    capacityKg: null,
+    gateType: null,
   };
+}
+
+/**
+ * Vocabulario del oficio para automatización de accesos: el cliente dice
+ * «motor» y «portón», pero el catálogo (CAME y otros) nombra los mismos
+ * productos «operador», «automatismo» o «motorreductor», y distingue
+ * corredera/deslizante frente a batiente/abatible. Sin esta expansión la
+ * familia entera quedaba invisible para el chat.
+ */
+const GATE_KIND_RE =
+  /\bmotor(?:es)?\b|motorreductor|operador|automatismo|porton|corredera|corrediz|batiente|abatible|deslizante|\bgate\b|\bopener\b/;
+const GATE_TYPE_RES: Record<GateType, RegExp> = {
+  sliding: /corredera|corrediz|deslizante|sliding/,
+  swing: /batiente|abatible|swing/,
+};
+
+function parseCapacityKg(text: string): number | null {
+  const match = text.match(/(\d{2,4})\s*(?:kg|kilos?|kilogramos?)\b/);
+  if (!match) return null;
+  const value = parseInt(match[1], 10);
+  return Number.isFinite(value) && value > 0 ? value : null;
 }
 
 function parseResolutionMp(text: string): number | null {
@@ -290,7 +367,14 @@ function parseAttributesFromText(text: string): PartialAttributes {
   else if (/\bturret\b/.test(t) || /\btorreta\b/.test(t)) attrs.format = "turret";
   else if (/\bdomo\b/.test(t) || /\bdome\b/.test(t)) attrs.format = "dome";
 
-  if (/\bkit\b/.test(t) || /sistema de camaras/.test(t) || /paquete de camaras/.test(t)) {
+  if (GATE_KIND_RE.test(t)) {
+    // Familia portones primero: «motor para portón» no debe caer en las
+    // ramas de video aunque el historial venga hablando de cámaras.
+    attrs.kind = "gate";
+    if (GATE_TYPE_RES.sliding.test(t)) attrs.gateType = "sliding";
+    else if (GATE_TYPE_RES.swing.test(t)) attrs.gateType = "swing";
+    attrs.capacityKg = parseCapacityKg(t);
+  } else if (/\bkit\b/.test(t) || /sistema de camaras/.test(t) || /paquete de camaras/.test(t)) {
     attrs.kind = "kit";
   } else if (/\bnvr\b/.test(t)) {
     attrs.kind = "nvr";
@@ -358,18 +442,28 @@ async function detectAttributes(
   const current = parseAttributesFromText(message);
   const fromHistory = parseAttributesFromText(historyTexts.join(" \n "));
 
-  // El mensaje actual manda; el historial solo rellena lo que falta.
-  const merged: PartialAttributes = {
-    brandNames: [],
-    resolutionMp: current.resolutionMp ?? fromHistory.resolutionMp,
-    colorNight: current.colorNight || fromHistory.colorNight,
-    audio: current.audio || fromHistory.audio,
-    format: current.format ?? fromHistory.format,
-    kind: current.kind ?? fromHistory.kind,
-    channels: current.channels ?? fromHistory.channels,
-    poe: current.poe || fromHistory.poe,
-    technology: current.technology ?? fromHistory.technology,
-  };
+  // Si el mensaje actual abre un tema nuevo (pide explícitamente una
+  // familia: portones, un kit, un grabador…), los atributos del historial
+  // pertenecen al tema anterior y NO se heredan: heredarlos fue lo que
+  // hizo que «un motor para portón» se buscara como si fuera una cámara.
+  // Sin familia explícita en el mensaje, el historial rellena lo que
+  // falta (seguimientos tipo «la quiero IP», «¿y la más barata?»).
+  const topicReset = current.kind !== null;
+  const merged: PartialAttributes = topicReset
+    ? { ...current, brandNames: [] }
+    : {
+        brandNames: [],
+        resolutionMp: current.resolutionMp ?? fromHistory.resolutionMp,
+        colorNight: current.colorNight || fromHistory.colorNight,
+        audio: current.audio || fromHistory.audio,
+        format: current.format ?? fromHistory.format,
+        kind: current.kind ?? fromHistory.kind,
+        channels: current.channels ?? fromHistory.channels,
+        poe: current.poe || fromHistory.poe,
+        technology: current.technology ?? fromHistory.technology,
+        capacityKg: current.capacityKg ?? fromHistory.capacityKg,
+        gateType: current.gateType ?? fromHistory.gateType,
+      };
 
   let brandIds: string[] = [];
   let brandLabels: string[] = [];
@@ -377,7 +471,12 @@ async function detectAttributes(
     const brands = await listStoreBrands();
     const inCurrent = detectBrands(message, brands);
     const inHistory = detectBrands(historyTexts.join(" "), brands);
-    const picked = inCurrent.ids.length > 0 ? inCurrent : inHistory;
+    // Con cambio de tema, la marca también se reinicia: heredar la marca
+    // del tema anterior (Hikvision tras hablar de cámaras) acotaba la
+    // evidencia de portones a una marca que no vende portones y dejaba
+    // la búsqueda nueva sin ningún candidato.
+    const picked =
+      topicReset || inCurrent.ids.length > 0 ? inCurrent : inHistory;
     brandIds = picked.ids;
     brandLabels = picked.labels;
   } catch (error) {
@@ -393,7 +492,9 @@ async function detectAttributes(
     merged.kind !== null ||
     merged.channels !== null ||
     merged.poe ||
-    merged.technology !== null;
+    merged.technology !== null ||
+    merged.capacityKg !== null ||
+    merged.gateType !== null;
   if (!hasAny) return null;
 
   return { ...merged, brandIds, brandLabels };
@@ -420,16 +521,83 @@ type PoolRow = {
   product_images:
     | Array<{ url: string; is_primary: boolean; sort_order: number | null }>
     | null;
+  /** Nombres de compatibilidades/accesorios documentados (evidencia). */
+  accessoryNames?: string;
 };
+
+/**
+ * Carga en bloque las compatibilidades documentadas de todo el pool y
+ * deja sus nombres como evidencia puntuable en cada fila: un atributo
+ * puede constar solo porque el accesorio documentado lo aporta.
+ */
+async function attachAccessoryNames(rows: PoolRow[]): Promise<void> {
+  if (rows.length === 0) return;
+  try {
+    const admin = createSupabaseAdminClient();
+    const { data: links } = await admin
+      .from("product_accessories")
+      .select("product_id, accessory_product_id")
+      .in(
+        "product_id",
+        rows.map((r) => r.id),
+      )
+      .limit(2000);
+    if (!links || links.length === 0) return;
+    const accessoryIds = [
+      ...new Set(
+        (links as Array<{ accessory_product_id: string }>).map((l) =>
+          String(l.accessory_product_id),
+        ),
+      ),
+    ];
+    const { data: accProducts } = await admin
+      .from("products")
+      .select("id, name, name_en")
+      .in("id", accessoryIds);
+    const nameById = new Map<string, string>(
+      ((accProducts ?? []) as Array<{ id: string; name: string; name_en: string | null }>).map(
+        (p) => [String(p.id), `${p.name} ${p.name_en ?? ""}`],
+      ),
+    );
+    const byProduct = new Map<string, string[]>();
+    for (const link of links as Array<{
+      product_id: string;
+      accessory_product_id: string;
+    }>) {
+      const name = nameById.get(String(link.accessory_product_id));
+      if (!name) continue;
+      const list = byProduct.get(String(link.product_id)) ?? [];
+      list.push(name);
+      byProduct.set(String(link.product_id), list);
+    }
+    for (const row of rows) {
+      const names = byProduct.get(row.id);
+      if (names && names.length > 0) row.accessoryNames = names.join(" ");
+    }
+  } catch (error) {
+    console.error("[chat] fallo cargando compatibilidades del pool:", error);
+  }
+}
 
 const POOL_SELECT =
   "id, sku, name, name_en, slug, price_client, description, description_en, specifications, specifications_en, brand_id, brands ( name, name_en ), brand_types ( name, name_en ), product_images ( url, is_primary, sort_order )";
 
-/** Filtro OR de ilike sobre nombre/descripción/ficha para un grupo de términos. */
+/**
+ * Filtro OR de ilike sobre el registro completo (nombre, descripción y
+ * ficha, en español E inglés) para un grupo de términos: la evidencia no
+ * puede depender de en qué idioma quedó escrita la ficha del producto.
+ */
 function orIlike(terms: string[]): string {
   const parts: string[] = [];
   for (const term of terms) {
-    for (const column of ["name", "description", "specifications"]) {
+    for (const column of [
+      "name",
+      "name_en",
+      "description",
+      "description_en",
+      "specifications",
+      "specifications_en",
+    ]) {
       parts.push(`${column}.ilike.%${term}%`);
     }
   }
@@ -497,6 +665,26 @@ async function fetchEvidenceIds(
   }
   if (attrs.kind === "kit") {
     groups.push("name.ilike.%kit%");
+  }
+  if (attrs.kind === "gate") {
+    // Sinónimos del oficio: el cliente dice «motor» y el catálogo dice
+    // «operador» / «automatismo» / «motorreductor».
+    groups.push(
+      orIlike(["operador", "automatismo", "motorreductor", "motor"]),
+    );
+    if (attrs.gateType === "sliding") {
+      groups.push(orIlike(["corredera", "corrediz", "deslizante"]));
+    }
+    if (attrs.gateType === "swing") {
+      groups.push(orIlike(["batiente", "abatible"]));
+    }
+  }
+  if (attrs.capacityKg !== null) {
+    // La capacidad vive en el nombre, la descripción o la ficha
+    // («hojas de hasta 3 m que pesen hasta 400 kg»).
+    groups.push(
+      orIlike([`${attrs.capacityKg} kg`, `${attrs.capacityKg}kg`]),
+    );
   }
 
   // Se recoge la lista de cada grupo y se fusiona en round-robin para que
@@ -608,7 +796,29 @@ type ScoredProduct = {
   missing: string[];
   score: number;
   nameHits: number;
+  /** Exceso de capacidad sobre lo pedido (0 si no se pidió capacidad). */
+  capacityDelta: number;
 };
+
+/** ¿El producto es de la familia de automatización de portones? */
+function isGateProduct(nameText: string, typeText: string): boolean {
+  const strong =
+    /operador|automatismo|motorreductor|porton|corredera|corrediz|batiente|abatible|deslizante/;
+  if (strong.test(nameText) || strong.test(typeText)) return true;
+  // «Motor» a secas también vale, pero una barrera de estacionamiento no
+  // es un motor de portón aunque lleve motor.
+  if (/\bmotor\b/.test(nameText) && !/barrera|barrier/.test(nameText)) {
+    return true;
+  }
+  return false;
+}
+
+/** Capacidades en kg declaradas en un texto («hasta 400 kg», «600kg»). */
+function extractKgValues(text: string): number[] {
+  return [...text.matchAll(/(\d{2,4})\s*kg\b/g)].map((m) =>
+    parseInt(m[1], 10),
+  );
+}
 
 function scoreRow(
   row: PoolRow,
@@ -632,6 +842,7 @@ function scoreRow(
       plainTextFromHtml(row.description_en ?? ""),
       plainTextFromHtml(row.specifications ?? ""),
       plainTextFromHtml(row.specifications_en ?? ""),
+      row.accessoryNames ?? "",
     ].join(" "),
   );
 
@@ -643,7 +854,9 @@ function scoreRow(
           ? /\bkit\b/.test(nameText) || /\bkit\b/.test(typeText)
           : attrs.kind === "nvr"
             ? /\bnvr\b/.test(nameText)
-            : /\bdvr\b|\bxvr\b/.test(nameText);
+            : attrs.kind === "gate"
+              ? isGateProduct(nameText, typeText)
+              : /\bdvr\b|\bxvr\b/.test(nameText);
     if (!kindOk) return null;
   }
 
@@ -739,6 +952,43 @@ function scoreRow(
     );
   }
 
+  // Capacidad de carga (portones): cumple el operador cuya capacidad
+  // declarada alcanza o supera lo pedido; entre los que cumplen manda
+  // el más justo (menor exceso), no el más grande.
+  let capacityDelta = 0;
+  if (attrs.capacityKg !== null) {
+    const capable = extractKgValues(fullText).filter(
+      (v) => v >= (attrs.capacityKg as number),
+    );
+    const ok = capable.length > 0;
+    capacityDelta = ok
+      ? Math.min(...capable) - attrs.capacityKg
+      : Number.POSITIVE_INFINITY;
+    track(
+      ok,
+      locale === "en"
+        ? `${attrs.capacityKg} kg capacity`
+        : `capacidad de ${attrs.capacityKg} kg`,
+      extractKgValues(nameText).includes(attrs.capacityKg),
+      true,
+    );
+  }
+  if (attrs.gateType) {
+    const typeRe = GATE_TYPE_RES[attrs.gateType];
+    track(
+      typeRe.test(fullText),
+      attrs.gateType === "sliding"
+        ? locale === "en"
+          ? "sliding"
+          : "corredera"
+        : locale === "en"
+          ? "swing"
+          : "batiente",
+      typeRe.test(nameText) || typeRe.test(typeText),
+      true,
+    );
+  }
+
   const images = [...(row.product_images ?? [])].sort((a, b) => {
     if (a.is_primary !== b.is_primary) return a.is_primary ? -1 : 1;
     return (a.sort_order ?? 0) - (b.sort_order ?? 0);
@@ -760,6 +1010,7 @@ function scoreRow(
     missing,
     score: matched.length,
     nameHits,
+    capacityDelta,
   };
 }
 
@@ -778,7 +1029,9 @@ async function attributeSearch(
     (attrs.format ? 1 : 0) +
     (attrs.channels !== null ? 1 : 0) +
     (attrs.poe ? 1 : 0) +
-    (attrs.technology ? 1 : 0);
+    (attrs.technology ? 1 : 0) +
+    (attrs.capacityKg !== null ? 1 : 0) +
+    (attrs.gateType ? 1 : 0);
 
   const poolIds = await fetchEvidenceIds(attrs);
   if (poolIds.size === 0) return null;
@@ -794,8 +1047,11 @@ async function attributeSearch(
     return null;
   }
 
+  const poolRows = data as unknown as PoolRow[];
+  await attachAccessoryNames(poolRows);
+
   const scored: ScoredProduct[] = [];
-  for (const row of data as unknown as PoolRow[]) {
+  for (const row of poolRows) {
     const result = scoreRow(row, attrs, locale);
     if (!result) continue;
     // Con atributos de detalle pedidos, un producto que no cumple ninguno
@@ -807,7 +1063,10 @@ async function attributeSearch(
 
   scored.sort(
     (a, b) =>
-      b.score - a.score || b.nameHits - a.nameHits || a.card.price - b.card.price,
+      b.score - a.score ||
+      a.capacityDelta - b.capacityDelta ||
+      b.nameHits - a.nameHits ||
+      a.card.price - b.card.price,
   );
   const top = scored.slice(0, MAX_CARDS);
   const cards = top.map((s) => s.card);
@@ -827,6 +1086,17 @@ async function attributeSearch(
   if (attrs.technology === "ip") requested.push("IP");
   if (attrs.technology === "analog")
     requested.push(locale === "en" ? "analog (Turbo HD)" : "análoga (Turbo HD)");
+  if (attrs.kind === "gate")
+    requested.push(
+      locale === "en"
+        ? "electric gate motor/operator"
+        : "motor/operador para portón eléctrico",
+    );
+  if (attrs.gateType === "sliding")
+    requested.push(locale === "en" ? "sliding" : "corredera");
+  if (attrs.gateType === "swing")
+    requested.push(locale === "en" ? "swing" : "batiente");
+  if (attrs.capacityKg !== null) requested.push(`${attrs.capacityKg} kg`);
 
   const bestScore = top[0]?.score ?? 0;
   const headerLines = [

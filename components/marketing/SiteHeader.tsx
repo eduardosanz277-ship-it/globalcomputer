@@ -1072,7 +1072,7 @@ export function SiteHeader({ user }: Props) {
                   >
                     <UserRound
                       className="h-7 w-7"
-                      strokeWidth={1.35}
+                      strokeWidth={2}
                       aria-hidden
                     />
                   </Link>
@@ -1334,7 +1334,7 @@ export function SiteHeader({ user }: Props) {
                       >
                         <UserRound
                           className="h-7 w-7"
-                          strokeWidth={1.35}
+                          strokeWidth={2}
                           aria-hidden
                         />
                         <span>{t("header.account")}</span>

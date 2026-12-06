@@ -516,6 +516,7 @@ export const en = {
       placeholder: "Type your message…",
       send: "Send",
       whatsapp: "Chat on WhatsApp",
+      whatsappShort: "WhatsApp",
       fallback:
         "Thanks for reaching out. I can't answer automatically right now, but an advisor will help you right away on WhatsApp or by phone at 786-395-1076 (Mon–Fri 8 AM–5 PM).",
       fallbackWithResults:

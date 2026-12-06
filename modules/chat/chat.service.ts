@@ -232,12 +232,19 @@ export async function handleChatMessage(
     });
   }
 
+  // Coherencia texto-tarjetas: sin contexto de catálogo no hay tarjetas.
+  // Adjuntar productos cuando la búsqueda no encontró nada relacionado
+  // (o cuando la respuesta dice que no hay información) pega tarjetas
+  // ajenas a la pregunta, como los grabadores tras una consulta de
+  // motores de portón.
+  const effectiveCards = catalog.contextText ? catalog.cards : [];
+
   if (!reply) {
     // Respaldo amable (sin proveedor LLM o con fallo): no se fingen
     // respuestas; se muestran los resultados reales de la búsqueda del
     // sitio cuando existen y se ofrece el canal humano.
     const parts = [translate(locale, "storefront.chat.fallback")];
-    if (catalog.cards.length > 0) {
+    if (effectiveCards.length > 0) {
       parts.push(translate(locale, "storefront.chat.fallbackWithResults"));
     }
     reply = parts.join("\n\n");
@@ -252,7 +259,7 @@ export async function handleChatMessage(
 
   return {
     reply,
-    products: catalog.cards,
+    products: effectiveCards,
     whatsappUrl,
     handoff,
     llmConfigured,
