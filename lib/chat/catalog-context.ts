@@ -1460,7 +1460,7 @@ function isAlarmProduct(
   return (
     /alarma|alarm/.test(typeText) ||
     ALARM_ANY_DEVICE_RE.test(nameText) ||
-    /\bhub\b|keypad|teclado|panel de control|space ?control|control remoto|llavero|key ?fob|mando a distancia/.test(
+    /\bhub\b|keypad|teclado|panel de control|space ?control|control remoto|llavero|key ?fob|mando a distancia|repetidor|range extender|\brex\b|extensor/.test(
       nameText,
     )
   );
@@ -1929,19 +1929,6 @@ async function attributeSearch(
       : []),
   ].join("\n");
 
-  console.info(
-    "[chat-diag3] attr",
-    JSON.stringify({
-      kind: attrs.kind,
-      brand: attrs.brandLabels,
-      device: attrs.alarmDevice,
-      fmt: attrs.format,
-      tech: attrs.technology,
-      topScore: bestScore,
-      topRescue,
-      top: top.map((s) => s.card.sku),
-    }),
-  );
   return { cards, contextText, topScore: bestScore, topRescue };
 }
 
@@ -2086,9 +2073,42 @@ async function conceptSearch(
     ...effectiveAttrs.excludedBrandLabels.map((l) => scoringText(l)),
     ...(effectiveAttrs.kind ? (kindWords[effectiveAttrs.kind] ?? []) : []),
   ]);
+  // Higiene de conceptos: el intérprete a veces devuelve fragmentos
+  // de la frase del cliente («con camara», «frente de casa») o la
+  // marca pegada a la frase («repetidor ajax»): como conceptos de
+  // búsqueda son ruido — el fragmento calza en nombres ajenos («con
+  // camaras» validaba cada kit) y la marca dentro de la frase no
+  // encuentra nada. Se quitan las palabras de marca de cada frase y
+  // se descartan los conceptos sin ninguna palabra de contenido.
+  const brandTokens = new Set(
+    [...effectiveAttrs.brandLabels, ...effectiveAttrs.excludedBrandLabels]
+      .flatMap((l) => scoringText(l).split(/\s+/))
+      .filter(Boolean),
+  );
+  const GENERIC_TOKENS = new Set([
+    "de", "la", "el", "en", "con", "para", "por", "un", "una", "unos",
+    "unas", "del", "los", "las", "y", "o", "a", "al", "mi", "su",
+    "casa", "frente", "que", "se", "lo", "es", "pa",
+  ]);
+  const STOP_FIRST = new Set([
+    "con", "de", "del", "en", "para", "por", "a", "al", "conectar",
+    "poner", "usar",
+  ]);
   const concepts = intent.concepts
     .map((c) => scoringText(c))
-    .filter((c) => c.length >= 2 && !nonEvidence.has(c));
+    .map((c) =>
+      c
+        .split(/\s+/)
+        .filter((t) => t && !brandTokens.has(t))
+        .join(" ")
+        .trim(),
+    )
+    .filter((c) => {
+      if (c.length < 2 || nonEvidence.has(c)) return false;
+      const tokens = c.split(/\s+/);
+      if (STOP_FIRST.has(tokens[0])) return false;
+      return tokens.some((t) => !GENERIC_TOKENS.has(t));
+    });
   if (concepts.length === 0) return null;
 
   // Red de seguridad semántica para consultas puramente descriptivas
@@ -2147,6 +2167,7 @@ async function conceptSearch(
     nameHits: number;
   };
   const scored: ConceptScored[] = [];
+  const matchedConcepts = new Set<string>();
   poolRows.forEach((row, rowIdx) => {
     const base = scoreRow(row, effectiveAttrs, locale);
     if (!base) return;
@@ -2154,6 +2175,7 @@ async function conceptSearch(
     let nameTypeHits = 0;
     let fullHits = 0;
     let strongFullHits = 0;
+    const rowMatched: string[] = [];
     for (const concept of concepts) {
       // Evidencia fuerte: el concepto está en el NOMBRE del producto.
       // Que esté solo en el nombre del TIPO («Alarmas») no distingue
@@ -2161,12 +2183,15 @@ async function conceptSearch(
       // el registro (corroboración), nunca como acierto de nombre —
       // si no, pedir «hub de alarma» validaba igual a cada sensor
       // del tipo Alarmas y el hub de verdad quedaba enterrado.
-      if (conceptMatchesText(concept, nameText)) nameTypeHits += 1;
-      else if (
+      if (conceptMatchesText(concept, nameText)) {
+        nameTypeHits += 1;
+        rowMatched.push(concept);
+      } else if (
         conceptMatchesText(concept, typeText) ||
         conceptMatchesText(concept, fullText)
       ) {
         fullHits += 1;
+        rowMatched.push(concept);
         if (!conceptWeak.has(concept)) strongFullHits += 1;
       }
     }
@@ -2191,6 +2216,7 @@ async function conceptSearch(
     }
     const tokenValid = matchedTokens >= 3 && tokenScore >= 3.2;
     if (!phraseValid && !tokenValid) return;
+    for (const c of rowMatched) matchedConcepts.add(c);
     scored.push({
       base,
       // Cobertura del nombre: un producto cuyo nombre/tipo cubre DOS o
@@ -2210,20 +2236,6 @@ async function conceptSearch(
       nameHits: nameTypeHits,
     });
   });
-  console.info(
-    "[chat-diag3] concept-scored",
-    JSON.stringify({
-      kind: effectiveAttrs.kind,
-      brand: effectiveAttrs.brandLabels,
-      n: scored.length,
-      sample: scored.slice(0, 8).map((s) => ({
-        sku: s.base.card.sku,
-        nh: s.nameHits,
-        cs: s.conceptScore,
-        pv: s.phraseValid,
-      })),
-    }),
-  );
   if (scored.length === 0) return null;
   const finalScored = scored;
 
@@ -2251,8 +2263,21 @@ async function conceptSearch(
   const top = finalScored.slice(0, MAX_CARDS);
   const cards = top.map((s) => s.base.card);
 
+  // Honestidad sobre lo no cubierto: un concepto pedido que no
+  // aparece en el registro de NINGÚN candidato validado (la «huella
+  // digital» en unas cerraduras que son de teclado) no puede
+  // presentarse como cumplido: se avisa para que la respuesta lo
+  // diga y ofrezca los productos solo como alternativas cercanas.
+  const absentConcepts = concepts.filter(
+    (c) => !matchedConcepts.has(c) && !conceptWeak.has(c),
+  );
   const headerLines = [
     `INTERPRETACIÓN DE LA CONSULTA: el cliente pide ${intent.productType ?? intent.concepts.join(", ")}. Los productos de abajo son los que el catálogo real tiene para eso: preséntalos como la respuesta a su pedido, con sus precios.`,
+    ...(absentConcepts.length > 0
+      ? [
+          `OJO: de lo pedido, esto NO consta en el registro de ninguno de los productos de abajo: ${absentConcepts.slice(0, 3).join(", ")}. Dilo con honestidad (no afirmes que los productos lo tienen) y ofrécelos solo como las alternativas más cercanas.`,
+        ]
+      : []),
     ...(effectiveAttrs.excludedBrandLabels.length > 0
       ? [
           `MARCA EXCLUIDA POR EL CLIENTE: ${effectiveAttrs.excludedBrandLabels.join(" / ")}. No presentes ni menciones productos de esa marca como opción.`,
@@ -2286,15 +2311,6 @@ async function conceptSearch(
       : []),
   ].join("\n");
 
-  console.info(
-    "[chat-diag3] concept",
-    JSON.stringify({
-      concepts,
-      weak: [...conceptWeak],
-      topNameHits: Math.max(0, ...top.map((s) => s.nameHits)),
-      top: top.map((s) => s.base.card.sku),
-    }),
-  );
   return {
     cards,
     contextText,
@@ -2362,10 +2378,72 @@ function emptyDetectedAttributes(): DetectedAttributes {
   };
 }
 
+/**
+ * Productos que un texto (la respuesta anterior del asistente) nombró,
+ * resueltos contra el catálogo por sus modelos/SKU. Sirve a la
+ * anáfora: el seguimiento habla de ESTOS productos, no de una
+ * búsqueda nueva.
+ */
+async function productsNamedInText(
+  text: string,
+  locale: Locale,
+): Promise<ChatCatalogContext | null> {
+  const tokens: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of text.match(/[A-Za-z0-9][A-Za-z0-9\-/.]{2,}/g) ?? []) {
+    const token = raw.replace(/[.\-/]+$/, "");
+    if (token.length < 5) continue;
+    if (!/\d/.test(token) || !/[A-Za-z]/.test(token)) continue;
+    if (!/[-/]/.test(token) && token.length < 7) continue;
+    const key = token.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    tokens.push(token);
+    if (tokens.length >= 8) break;
+  }
+  if (tokens.length === 0) return null;
+  const admin = createSupabaseAdminClient();
+  const cards: ChatProductCard[] = [];
+  const usedIds = new Set<string>();
+  for (const token of tokens) {
+    if (cards.length >= MAX_CARDS) break;
+    const { data } = await admin
+      .from("products")
+      .select(
+        "id, sku, name, name_en, price_client, slug, brands(name, name_en), product_images(url, is_primary, sort_order)",
+      )
+      .eq("active", true)
+      .or(`sku.eq.${token},name.ilike.%${token}%,name_en.ilike.%${token}%`)
+      .limit(3);
+    for (const row of (data ?? []) as unknown as PoolRow[]) {
+      if (usedIds.has(row.id) || cards.length >= MAX_CARDS) continue;
+      usedIds.add(row.id);
+      const images = [...(row.product_images ?? [])].sort((a, b) => {
+        if (a.is_primary !== b.is_primary) return a.is_primary ? -1 : 1;
+        return (a.sort_order ?? 0) - (b.sort_order ?? 0);
+      });
+      cards.push({
+        id: row.id,
+        name: storefrontLocalizedText(locale, row.name, row.name_en),
+        sku: row.sku,
+        brand: row.brands
+          ? storefrontLocalizedText(locale, row.brands.name, row.brands.name_en)
+          : "",
+        price: row.price_client,
+        url: `/products/${row.slug}`,
+        imageUrl: images[0]?.url ?? null,
+      });
+    }
+  }
+  if (cards.length === 0) return null;
+  return buildContextFromCards(cards, locale);
+}
+
 export async function buildChatCatalogContext(
   message: string,
   locale: Locale,
   historyTexts: string[] = [],
+  lastAssistantText?: string,
 ): Promise<ChatCatalogContext> {
   let attrs: DetectedAttributes | null = null;
   try {
@@ -2391,25 +2469,31 @@ export async function buildChatCatalogContext(
       locale,
     });
   }
-  console.info(
-    "[chat-diag3] entry",
-    JSON.stringify({
-      msg: message.slice(0, 80),
-      attrs: attrs
-        ? {
-            kind: attrs.kind,
-            brand: attrs.brandLabels,
-            device: attrs.alarmDevice,
-            poe: attrs.poe,
-            tech: attrs.technology,
-            fmt: attrs.format,
-          }
-        : null,
-      intent: intent
-        ? { concepts: intent.concepts, productType: intent.productType }
-        : null,
-    }),
-  );
+  // ANÁFORA: el mensaje no trae un pedido nuevo («cuanto sale ese?»,
+  // «y en negro?», «y ese?»): reacciona a los productos que la
+  // respuesta anterior presentó, y el contexto correcto son ESOS
+  // productos, resueltos contra el catálogo por los modelos que la
+  // respuesta anterior nombró. Sin esto, el seguimiento re-buscaba
+  // con los atributos heredados y las tarjetas volvían de otro
+  // producto (el precio del detector de CO llegaba con la tarjeta
+  // del detector de humo).
+  if (lastAssistantText) {
+    let currentAttrs: DetectedAttributes | null = null;
+    try {
+      currentAttrs = await detectAttributes(message, []);
+    } catch {
+      currentAttrs = null;
+    }
+    const anaphora =
+      /cuanto|cuesta|vale|precio|sale|en negro|en blanco|otro color|ese modelo|ese mismo|el primero|la primera|y ese/.test(
+        scoringText(message),
+      );
+    if (!currentAttrs && anaphora) {
+      const reused = await productsNamedInText(lastAssistantText, locale);
+      if (reused) return reused;
+    }
+  }
+
   if (attrs && !isBrandOnly(attrs)) {
     const messageWords = scoringText(message)
       .split(/\s+/)
@@ -2420,26 +2504,6 @@ export async function buildChatCatalogContext(
     } catch (error) {
       console.error("[chat] fallo la búsqueda por atributos:", error);
     }
-    // Precedencia por fuerza de evidencia, de mayor a menor:
-    // 1) la vía por atributos con al menos un atributo pedido CUMPLIDO
-    //    (capacidad en kg, formato, tecnología, megapíxeles, canales):
-    //    condiciones verificables que la validación por conceptos no
-    //    puede garantizar (un motor de 400 kg no lo decide una
-    //    coincidencia de palabras);
-    // 2) la interpretación semántica cuando algún candidato lleva lo
-    //    pedido en su NOMBRE (evidencia semántica fuerte);
-    // 3) la vía por atributos con rescate por nombre (el cliente
-    //    nombró el producto con una palabra que la capa determinista
-    //    no mapea a un dispositivo: «hub»);
-    // 4) lo que haya: conceptos sin acierto de nombre, o lo genérico
-    //    por atributos.
-    if (
-      byAttributes &&
-      byAttributes.cards.length > 0 &&
-      (byAttributes.topScore ?? 0) >= 1
-    ) {
-      return byAttributes;
-    }
     let byConcepts: ChatCatalogContext | null = null;
     if (intent && intent.concepts.length > 0) {
       try {
@@ -2448,12 +2512,71 @@ export async function buildChatCatalogContext(
         console.error("[chat] fallo la búsqueda por conceptos:", error);
       }
     }
+    const attrStrong =
+      byAttributes !== null &&
+      byAttributes.cards.length > 0 &&
+      (byAttributes.topScore ?? 0) >= 1;
+    // Precedencia por fuerza de evidencia, de mayor a menor:
+    // 1) especificación numérica dura cumplida (capacidad en kg,
+    //    canales): la interpretación no puede verificarla;
+    // 2) atributo cumplido CON validación cruzada: algún candidato
+    //    de la vía por atributos lleva en su nombre uno de los dos
+    //    primeros conceptos interpretados. Sin la cruzada, una
+    //    palabra de propósito secuestraba la familia («un switch poe
+    //    pa conectar camaras» detectaba familia cámara por «camaras»
+    //    y devolvía cámaras cumpliendo PoE);
+    // 3) conceptos con acierto de nombre;
+    // 4) vista semántica sin la familia determinista (sin kind,
+    //    dispositivo ni formato; marca y exclusiones intactas);
+    // 5) rescate por nombre de la vía por atributos («hub»);
+    // 6) lo que haya: conceptos, vista semántica, atributos.
+    if (
+      attrStrong &&
+      byAttributes &&
+      (attrs.capacityKg !== null || attrs.channels !== null)
+    ) {
+      return byAttributes;
+    }
+    if (attrStrong && byAttributes) {
+      const crossOk =
+        !intent ||
+        intent.concepts.length === 0 ||
+        byAttributes.cards
+          .slice(0, 3)
+          .some((card) =>
+            intent.concepts
+              .slice(0, 2)
+              .some((c) =>
+                conceptMatchesText(scoringText(c), scoringText(card.name)),
+              ),
+          );
+      if (crossOk) return byAttributes;
+    }
     if (
       byConcepts &&
       byConcepts.cards.length > 0 &&
       (byConcepts.topNameHits ?? 0) >= 1
     ) {
       return byConcepts;
+    }
+    let semantic: ChatCatalogContext | null = null;
+    if (intent && intent.concepts.length > 0 && attrs.kind !== null) {
+      try {
+        semantic = await conceptSearch(
+          { ...attrs, kind: null, alarmDevice: null, format: null },
+          intent,
+          locale,
+        );
+      } catch (error) {
+        console.error("[chat] fallo la vista semántica:", error);
+      }
+      if (
+        semantic &&
+        semantic.cards.length > 0 &&
+        (semantic.topNameHits ?? 0) >= 1
+      ) {
+        return semantic;
+      }
     }
     if (
       byAttributes &&
@@ -2463,6 +2586,7 @@ export async function buildChatCatalogContext(
       return byAttributes;
     }
     if (byConcepts && byConcepts.cards.length > 0) return byConcepts;
+    if (semantic && semantic.cards.length > 0) return semantic;
     if (byAttributes && byAttributes.cards.length > 0) return byAttributes;
     // Hubo intención con restricciones y ningún candidato las cumple:
     // cero tarjetas, sin relleno.

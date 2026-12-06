@@ -217,6 +217,10 @@ export async function handleChatMessage(
       .filter((m) => m.role === "user")
       .slice(-3)
       .map((m) => m.content),
+    history
+      .filter((m) => m.role === "assistant")
+      .slice(-1)
+      .map((m) => m.content)[0],
   );
 
   const whatsappUrl = buildChatWhatsappUrl(
