@@ -2391,6 +2391,25 @@ export async function buildChatCatalogContext(
       locale,
     });
   }
+  console.info(
+    "[chat-diag3] entry",
+    JSON.stringify({
+      msg: message.slice(0, 80),
+      attrs: attrs
+        ? {
+            kind: attrs.kind,
+            brand: attrs.brandLabels,
+            device: attrs.alarmDevice,
+            poe: attrs.poe,
+            tech: attrs.technology,
+            fmt: attrs.format,
+          }
+        : null,
+      intent: intent
+        ? { concepts: intent.concepts, productType: intent.productType }
+        : null,
+    }),
+  );
   if (attrs && !isBrandOnly(attrs)) {
     const messageWords = scoringText(message)
       .split(/\s+/)
