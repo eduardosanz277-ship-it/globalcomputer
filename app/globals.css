@@ -9,8 +9,34 @@
   --app-scrollbar-track: transparent;
   --app-scrollbar-thumb: rgba(42, 44, 48, 0.22);
   --app-scrollbar-thumb-hover: rgba(53, 127, 210, 0.5);
-  /** Altura del header sticky; SiteHeader la actualiza en runtime. */
-  --site-header-height: 8rem;
+  /**
+   * Altura EXACTA del header sticky, por breakpoint. Las filas del header
+   * tienen alturas fijas en `SiteHeader` (repisa móvil 104px, repisa sm
+   * 60px, repisa de escritorio 92px + fila de navegación 40px, más los
+   * bordes de 1px), así que esta compensación —la usan la banda «Volver»,
+   * la barra del catálogo y la ficha— es correcta desde el primer
+   * pintado y ningún runtime tiene que corregirla. Antes el valor era
+   * 8rem (128px) y un efecto lo corregía tras montar: mientras tanto la
+   * banda «Volver» nacía desplazada sobre la fila de migas, y en iOS el
+   * sticky no siempre se reubica cuando la variable cambia sin scroll,
+   * así que las migas quedaban tapadas hasta desplazar la página
+   * (reporte de Jose, 2026-12-06, página de marca). Si una fila del
+   * header cambia de altura, actualizar aquí y en `SiteHeader` a la vez;
+   * la medición en runtime queda solo como red de seguridad.
+   */
+  --site-header-height: 105px;
+}
+
+@media (min-width: 640px) {
+  :root {
+    --site-header-height: 61px;
+  }
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --site-header-height: 134px;
+  }
 }
 
 .dark {

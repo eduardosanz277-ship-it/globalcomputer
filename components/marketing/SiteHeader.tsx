@@ -845,6 +845,17 @@ export function SiteHeader({ user }: Props) {
     };
   }, [mobileNavOpen]);
 
+  /**
+   * Red de seguridad: las alturas de las filas del header están FIJAS
+   * (repisa móvil 104px, sm 60px, escritorio 92px + navegación 40px) y
+   * `--site-header-height` ya nace con el valor exacto por breakpoint en
+   * `globals.css`; esta medición escribe ese mismo valor. Existe por si
+   * un cambio futuro altera una fila: si eso pasa, hay que actualizar
+   * también las constantes CSS, porque la compensación de las bandas
+   * pegajosas debe ser correcta desde el primer pintado, sin esperar a
+   * que este efecto corrija nada (las migas tapadas en la página de
+   * marca, 2026-12-06, nacieron de depender de esta corrección).
+   */
   useEffect(() => {
     const header = siteHeaderRef.current;
     if (!header) return;
@@ -884,7 +895,7 @@ export function SiteHeader({ user }: Props) {
           <div className="min-h-0 overflow-visible">
             <div
               className={cn(
-                "mx-auto grid max-w-7xl grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-1.5 gap-y-2 px-2.5 py-2 sm:min-h-[3.75rem] sm:grid-cols-[auto_auto_minmax(10rem,1fr)_auto_auto] sm:items-center sm:gap-x-2.5 sm:px-3 sm:pb-2",
+                "mx-auto grid h-[104px] max-w-7xl grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-1.5 gap-y-2 px-2.5 py-2 sm:h-[60px] sm:grid-cols-[auto_auto_minmax(10rem,1fr)_auto_auto] sm:items-center sm:gap-x-2.5 sm:px-3 sm:pb-2",
               )}
             >
               <button
@@ -1110,7 +1121,7 @@ export function SiteHeader({ user }: Props) {
           )}
         >
           <div className="min-h-0 overflow-visible">
-            <div className="mx-auto hidden min-h-[4rem] max-w-7xl grid-cols-[auto_minmax(12rem,1fr)_auto] items-center gap-x-2 px-4 py-2 sm:min-h-[4.75rem] sm:gap-x-3 sm:px-6 lg:grid lg:px-8">
+            <div className="mx-auto hidden min-h-[4rem] max-w-7xl grid-cols-[auto_minmax(12rem,1fr)_auto] items-center gap-x-2 px-4 py-2 sm:min-h-[4.75rem] sm:gap-x-3 sm:px-6 lg:grid lg:h-[92px] lg:px-8">
               <div className="flex min-w-0 justify-self-start">
                 <Link
                   href="/"
