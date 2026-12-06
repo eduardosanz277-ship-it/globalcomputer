@@ -779,7 +779,7 @@ async function findBrandId(
  * el 15.º por coseno puro. La concordancia de atributos puntúa cada
  * candidato por cuántas frases distintivas leídas aparecen en su
  * nombre oficial (ES+EN); una frase solo pesa si es DISCRIMINANTE
- * dentro de la familia (aparece en ≤30% de los candidatos: «turret»
+ * dentro de la familia (aparece en ≤15% de los candidatos: «turret»
  * o «turbo» a secas no discriminan y pesan 0). Es un mecanismo
  * general de ranking, no una regla por producto: vale para
  * cualquier atributo impreso legible en cualquier familia.
@@ -818,6 +818,13 @@ function attributePhrasesOf(read: PhotoRead): string[] {
       const token = tokens[0];
       if (token.length >= 5 || /\d/.test(token)) phrases.add(token);
     }
+    // Los tokens sueltos solo se extraen de fragmentos CORTOS
+    // (≤3 palabras: distintivos e inscripciones de la caja). Un
+    // fragmento largo es prosa o un eslogan («First Choice for
+    // Security Professionals») y sus palabras sueltas («security»)
+    // no son atributos del producto: medido en la caja PTZ, ese
+    // token bastó para coronar un speed dome equivocado.
+    if (tokens.length > 3) continue;
     for (const token of tokens) {
       if (ATTR_FILLER_TOKENS.has(token)) continue;
       if (token.length >= 5 || (token.length >= 2 && /\d/.test(token))) {
@@ -845,7 +852,11 @@ function buildAttributeScorer(
   const normalizedPool = pool.map(
     (candidate) => ` ${normalizeAttrText(candidate.combinedName)} `,
   );
-  const maxDf = Math.max(3, Math.floor(pool.length * 0.3));
+  // Una frase solo discrimina si es RARA en la familia (≤15%):
+  // «turbo hd» o «fixed» aparecen en decenas de turret y coronaban
+  // a los genéricos con la misma puntuación que el atributo real
+  // («two way audio», en 2-3 productos). Medido 2026-12-06.
+  const maxDf = Math.max(2, Math.floor(pool.length * 0.15));
   const kept: string[] = [];
   for (const phrase of phrases) {
     const needle = ` ${phrase} `;
@@ -1179,71 +1190,93 @@ async function selectDisplayRows(
   const inFamily = [...familyScores.entries()]
     .map(([product_id, similarity]) => ({ product_id, similarity }))
     .sort((a, b) => b.similarity - a.similarity);
-  const brandFirst = (a: SelectedRow & { similarity: number }, b: SelectedRow & { similarity: number }) => {
-    const aBrand = brandKey && meta.get(a.product_id)?.brandKey === brandKey ? 0 : 1;
-    const bBrand = brandKey && meta.get(b.product_id)?.brandKey === brandKey ? 0 : 1;
-    if (aBrand !== bBrand) return aBrand - bBrand;
-    // Dentro de la marca, la concordancia con los atributos
-    // impresos leídos manda sobre el coseno crudo: es lo que pone
-    // el turret 3K con audio bidireccional de la caja por encima de
-    // los turret ColorVu que no tienen ese atributo.
-    const aMeta = meta.get(a.product_id);
-    const bMeta = meta.get(b.product_id);
-    const aAttr = aMeta ? attrScorer(aMeta) : 0;
-    const bAttr = bMeta ? attrScorer(bMeta) : 0;
-    if (aAttr !== bAttr) return bAttr - aAttr;
-    return b.similarity - a.similarity;
-  };
-  const tierA = inFamily
-    .filter((row) => row.similarity >= baseFloor && !textIds.has(row.product_id))
-    .sort(brandFirst);
-  const tierB = inFamily
-    .filter(
-      (row) =>
-        row.similarity >= RELAXED_FAMILY_FLOOR &&
-        row.similarity < baseFloor &&
-        !textIds.has(row.product_id),
-    )
-    .sort(brandFirst);
+  const tierA = inFamily.filter(
+    (row) => row.similarity >= baseFloor && !textIds.has(row.product_id),
+  );
+  const tierB = inFamily.filter(
+    (row) =>
+      row.similarity >= RELAXED_FAMILY_FLOOR &&
+      row.similarity < baseFloor &&
+      !textIds.has(row.product_id),
+  );
 
-  if (tierA.length > 0 || textRows.length > 0) {
-    const display = [...textRows, ...tierA];
-    if (display.length < 6) {
-      display.push(...tierB.slice(0, 6 - display.length));
-    }
-    const out = display.slice(0, WEAK_MAX_RESULTS);
-    if (diag) {
-      const tierAIds = new Set(tierA.map((r) => r.product_id));
-      diag.rows = out.map((r) => ({
-        id: r.product_id,
-        src: textIds.has(r.product_id)
-          ? "text"
-          : tierAIds.has(r.product_id)
-            ? "tierA"
-            : "tierB",
-        family: meta.get(r.product_id)?.family ?? null,
-        attr: (() => {
-          const candidate = meta.get(r.product_id);
-          return candidate ? attrScorer(candidate) : null;
-        })(),
-      }));
-    }
-    return out;
+  // POOL ÚNICO ORDENADO (quinta corrección): texto y familia ya no
+  // son bloques que se anteponen — se ordenan juntos por evidencia:
+  // (0) identidad por modelo impreso dentro de la familia (o SKU
+  // exacto, que no lo veta la taxonomía); (1) la familia identificada
+  // — coincidencias de nombre/serie y candidatos visuales de la
+  // familia — ordenada por marca leída, concordancia de atributos
+  // impresos y parecido; (2) coincidencias de texto fuera de la
+  // familia. Con bloques, la coincidencia de nombre «TURBO HD» (una
+  // plataforma, no un producto) quedaba fijada sobre el turret 3K
+  // con audio bidireccional de la caja aunque su concordancia de
+  // atributos fuera mayor y su parecido también.
+  type PoolRow = {
+    product_id: string;
+    similarity: number | null;
+    group: number;
+    attr: number;
+    brandRank: number;
+    src: string;
+  };
+  const brandRankOf = (id: string) =>
+    brandKey && meta.get(id)?.brandKey === brandKey ? 0 : 1;
+  const poolRows: PoolRow[] = [];
+  for (const match of textMatches) {
+    poolRows.push({
+      product_id: match.id,
+      similarity:
+        textSimilarities.get(match.id) ??
+        (fusion.fused.has(match.id) ? fusion.fused.get(match.id)! : null),
+      group:
+        match.kind === "model" && (match.familyMatch || match.exactSku)
+          ? 0
+          : match.familyMatch
+            ? 1
+            : 2,
+      attr: attrScorer(meta.get(match.id) ?? ({} as CandidateMeta)),
+      brandRank: brandRankOf(match.id),
+      src: "text",
+    });
   }
-  if (tierB.length > 0) {
-    const out = tierB.slice(0, 12);
+  for (const [rows, src] of [
+    [tierA, "tierA"],
+    [tierB, "tierB"],
+  ] as const) {
+    for (const row of rows) {
+      const candidate = meta.get(row.product_id);
+      poolRows.push({
+        product_id: row.product_id,
+        similarity: row.similarity,
+        group: 1,
+        attr: candidate ? attrScorer(candidate) : 0,
+        brandRank: brandRankOf(row.product_id),
+        src,
+      });
+    }
+  }
+  poolRows.sort(
+    (a, b) =>
+      a.group - b.group ||
+      a.brandRank - b.brandRank ||
+      b.attr - a.attr ||
+      (b.similarity ?? -1) - (a.similarity ?? -1),
+  );
+  if (poolRows.length > 0) {
+    const top = poolRows.slice(0, WEAK_MAX_RESULTS);
     if (diag) {
-      diag.rows = out.map((r) => ({
+      diag.rows = top.map((r) => ({
         id: r.product_id,
-        src: "tierB-only",
+        src: r.src,
+        group: r.group,
         family: meta.get(r.product_id)?.family ?? null,
-        attr: (() => {
-          const candidate = meta.get(r.product_id);
-          return candidate ? attrScorer(candidate) : null;
-        })(),
+        attr: r.attr,
       }));
     }
-    return out;
+    return top.map(({ product_id, similarity }) => ({
+      product_id,
+      similarity,
+    }));
   }
   // Familia identificada sin UN solo candidato en el índice: con
   // lectura segura es vacío honesto (jamás un intruso de otra
