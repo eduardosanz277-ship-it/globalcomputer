@@ -162,6 +162,11 @@ select:-webkit-autofill:active {
 .Toastify__toast {
   pointer-events: auto !important;
 }
+/* Solo el aviso «Añadido al carrito» (CartAddedToast): la barra de progreso va
+   en el azul primario del sitio (#357fd2), no en el verde success de la librería. */
+.Toastify__toast.gc-cart-added-toast .Toastify__progress-bar {
+  background: #357fd2;
+}
 
 /* —— SweetAlert2: modal de confirmación estilo SaaS (ver `utils/swal-saas.ts`) —— */
 /* Mismo overlay que `SlideOver`: `bg-black/45` + entrada tipo `animate-fade-in` (0.22s ease-out) */

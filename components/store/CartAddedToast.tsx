@@ -21,7 +21,7 @@ export function CartAddedToast() {
       toast.success(
         <div className="flex items-center gap-2.5 pr-1">
           <CheckCircle2
-            className="h-5 w-5 shrink-0 text-emerald-600"
+            className="h-5 w-5 shrink-0 text-primary"
             aria-hidden
           />
           <span className="text-sm font-medium text-foreground">
@@ -43,6 +43,9 @@ export function CartAddedToast() {
           autoClose: 4000,
           closeOnClick: false,
           icon: false,
+          // Clase propia: globals.css pinta solo en este aviso la barra de
+          // progreso en el azul primario del sitio (ver .gc-cart-added-toast).
+          className: "gc-cart-added-toast",
         },
       );
     }
