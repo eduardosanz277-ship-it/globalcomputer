@@ -85,16 +85,7 @@ export async function POST(req: Request) {
     );
     const result = await searchProductsByImage(
       req,
-      {
-        base64: buffer.toString("base64"),
-        mimeType: file.type,
-        variants,
-        // DIAG TEMPORAL (2026-12-06): se retira al cerrar la batería.
-        diagToken:
-          typeof form.get("diag") === "string"
-            ? (form.get("diag") as string)
-            : undefined,
-      },
+      { base64: buffer.toString("base64"), mimeType: file.type, variants },
       resolvedLocale,
     );
     return NextResponse.json(result);
