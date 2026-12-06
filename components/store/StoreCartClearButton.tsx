@@ -76,7 +76,7 @@ export function StoreCartClearButton({
       type="button"
       onClick={() => setConfirming(true)}
       className={cn(
-        "inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-destructive",
+        "inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-muted/60 px-3 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground",
         className,
       )}
     >
