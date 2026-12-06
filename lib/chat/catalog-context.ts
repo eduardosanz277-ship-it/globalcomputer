@@ -369,6 +369,14 @@ type DetectedAttributes = {
    * depender de la frase que el intérprete emita ese turno.
    */
   solar: boolean;
+  /**
+   * Alimentación a batería («que funcione con bateria, sin
+   * cables»): sin atributo rastreado, la capa determinista no
+   * validaba nada y el modelo negaba sobre las tarjetas según la
+   * corrida. La cámara solar documenta «Batería Integrada» en su
+   * propio registro: valida como las demás fuentes de energía.
+   */
+  batteryPowered: boolean;
   powerBackup: boolean;
   bulkCable: boolean;
   /**
@@ -433,6 +441,7 @@ function emptyPartial(): PartialAttributes {
     audio: false,
     autoTracking: false,
     solar: false,
+    batteryPowered: false,
     powerBackup: false,
     bulkCable: false,
     storageDevice: false,
@@ -789,6 +798,10 @@ function parseAttributesFromText(text: string): PartialAttributes {
   // real dependía de que el intérprete emitiera el concepto exacto
   // y la respuesta salía con cámaras genéricas.
   attrs.solar = /\bsolar\b/.test(t) || /panel solar|solar panel/.test(t);
+  attrs.batteryPowered =
+    /con bateria|a bateria|bateria recargable|battery powered|funcione con bateria/.test(
+      t,
+    );
   // Respaldo de energía: «un ups», «batería de respaldo pa que no
   // se apague el grabador». El UPS real (OCB-BKR3000UPS) se quedaba
   // fuera porque ninguna familia determinista lo nombraba y el
@@ -1092,6 +1105,7 @@ async function detectAttributes(
         audio: current.audio || fromHistory.audio,
         autoTracking: current.autoTracking || fromHistory.autoTracking,
         solar: current.solar || fromHistory.solar,
+        batteryPowered: current.batteryPowered || fromHistory.batteryPowered,
         powerBackup: current.powerBackup || fromHistory.powerBackup,
         bulkCable: current.bulkCable || fromHistory.bulkCable,
         storageDevice: current.storageDevice || fromHistory.storageDevice,
@@ -1176,6 +1190,7 @@ async function detectAttributes(
     merged.audio ||
     merged.autoTracking ||
     merged.solar ||
+    merged.batteryPowered ||
     merged.powerBackup ||
     merged.bulkCable ||
     merged.storageDevice ||
@@ -1474,6 +1489,7 @@ async function mergeIntentIntoAttrs(
     out.audio ||
     out.autoTracking ||
     out.solar ||
+    out.batteryPowered ||
     out.powerBackup ||
     out.bulkCable ||
     out.storageDevice ||
@@ -1769,6 +1785,9 @@ async function fetchEvidenceIds(
         "seguimiento inteligente",
       ]),
     );
+  }
+  if (attrs.batteryPowered) {
+    groups.push(orIlike(["batería", "bateria", "battery"]));
   }
   if (attrs.solar) {
     // Todo producto cuyo registro documenta energía solar entra al
@@ -2517,6 +2536,8 @@ function scoreRow(
     channels:
       locale === "en" ? `${attrs.channels} channels` : `${attrs.channels} canales`,
     solar: locale === "en" ? "solar power (solar panel)" : "energía solar (panel solar)",
+    batteryPowered:
+      locale === "en" ? "battery powered" : "alimentación a batería",
     powerBackup:
       locale === "en" ? "battery backup (UPS)" : "respaldo de energía (UPS)",
     bulkCable:
@@ -2589,6 +2610,11 @@ function scoreRow(
   if (attrs.solar) {
     solarOk = SOLAR_RE.test(fullText);
     track(solarOk, L.solar, SOLAR_RE.test(nameText), true);
+  }
+  let batteryOk = false;
+  if (attrs.batteryPowered) {
+    batteryOk = /bater|battery/.test(fullText);
+    track(batteryOk, L.batteryPowered, /bater|battery/.test(nameText), true);
   }
   let powerBackupOk = false;
   if (attrs.powerBackup) {
@@ -2738,6 +2764,7 @@ function scoreRow(
     (attrs.capacityKg === null || capacityOk) &&
     (attrs.channels === null || channelsOk) &&
     (!attrs.solar || solarOk) &&
+    (!attrs.batteryPowered || batteryOk) &&
     (!attrs.powerBackup || powerBackupOk) &&
     (!attrs.bulkCable || bulkCableOk) &&
     (!attrs.storageDevice || storageOk) &&
@@ -2787,6 +2814,7 @@ async function attributeSearch(
     (attrs.audio ? 1 : 0) +
     (attrs.autoTracking ? 1 : 0) +
     (attrs.solar ? 1 : 0) +
+    (attrs.batteryPowered ? 1 : 0) +
     (attrs.powerBackup ? 1 : 0) +
     (attrs.bulkCable ? 1 : 0) +
     (attrs.storageDevice ? 1 : 0) +
@@ -2903,6 +2931,8 @@ async function attributeSearch(
     );
   if (attrs.solar)
     requested.push(locale === "en" ? "solar power" : "energía solar");
+  if (attrs.batteryPowered)
+    requested.push(locale === "en" ? "battery powered" : "alimentación a batería");
   if (attrs.powerBackup)
     requested.push(locale === "en" ? "battery backup (UPS)" : "respaldo de energía (UPS)");
   if (attrs.bulkCable)
@@ -3580,6 +3610,7 @@ function emptyDetectedAttributes(): DetectedAttributes {
     audio: false,
     autoTracking: false,
     solar: false,
+    batteryPowered: false,
     powerBackup: false,
     bulkCable: false,
     storageDevice: false,
@@ -3864,6 +3895,7 @@ export async function buildChatCatalogContext(
       attrs.capacityKg !== null ||
       attrs.channels !== null ||
       attrs.solar ||
+      attrs.batteryPowered ||
       attrs.powerBackup ||
       attrs.bulkCable ||
       attrs.storageDevice ||
