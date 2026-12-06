@@ -529,7 +529,7 @@ export const es = {
       guestBannerTitle: "Estás comprando como invitado",
       guestBannerDescription:
         "Crea tu cuenta gratis para guardar tus datos, seguir tus pedidos y, si eres compañía, acceder a precios de compañía tras la aprobación.",
-      guestBannerCta: "Crear mi cuenta",
+      guestBannerCta: "Crear cuenta",
       guestBannerHaveAccount: "¿Ya tienes cuenta?",
       guestBannerSignIn: "Inicia sesión",
       compatiblesTitle: "Completa tu compra",

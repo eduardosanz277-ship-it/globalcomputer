@@ -523,7 +523,7 @@ export const en = {
       guestBannerTitle: "You are checking out as a guest",
       guestBannerDescription:
         "Create your free account to save your details, track your orders and, if you are a business, access business pricing after approval.",
-      guestBannerCta: "Create my account",
+      guestBannerCta: "Create account",
       guestBannerHaveAccount: "Already have an account?",
       guestBannerSignIn: "Sign in",
       compatiblesTitle: "Complete your purchase",
