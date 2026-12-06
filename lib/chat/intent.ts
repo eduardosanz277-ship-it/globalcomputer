@@ -107,12 +107,41 @@ export async function interpretChatIntent(input: {
     `Mensaje actual del cliente: ${input.message.slice(0, 500)}`,
   ].join("\n\n");
   try {
-    const raw = await generateChatReply({
-      systemPrompt: INTENT_SYSTEM_PROMPT,
-      messages: [{ role: "user", content: userText }],
-    });
-    if (!raw) return null;
-    return parseIntentJson(raw);
+    // Doble interpretación con unión de conceptos: una sola pasada del
+    // modelo varía entre llamadas (una vez emite la familia completa
+    // de sinónimos del oficio y otra se queda con la primera forma), y
+    // esa varianza decidía si un producto real se encontraba o se
+    // negaba. Dos pasadas independientes y la UNIÓN de sus conceptos
+    // hacen la cobertura estable sin listas alimentadas a mano: esta
+    // capa propone vocabulario; la validación contra el catálogo
+    // sigue siendo determinista y es la que decide.
+    const call = () =>
+      generateChatReply({
+        systemPrompt: INTENT_SYSTEM_PROMPT,
+        messages: [{ role: "user", content: userText }],
+      }).catch(() => null);
+    const [rawA, rawB] = await Promise.all([call(), call()]);
+    const parsed = [rawA, rawB]
+      .map((raw) => (raw ? parseIntentJson(raw) : null))
+      .filter((p): p is ChatIntent => p !== null);
+    if (parsed.length === 0) return null;
+    const seen = new Set<string>();
+    const concepts: string[] = [];
+    for (const intent of parsed) {
+      for (const concept of intent.concepts) {
+        const key = concept.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        concepts.push(concept);
+        if (concepts.length >= 10) break;
+      }
+      if (concepts.length >= 10) break;
+    }
+    return {
+      concepts,
+      productType:
+        parsed.find((p) => p.productType)?.productType ?? null,
+    };
   } catch (error) {
     console.error("[chat] fallo interpretando la intención:", error);
     return null;

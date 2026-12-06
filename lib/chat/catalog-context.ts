@@ -2077,6 +2077,21 @@ async function conceptSearch(
     ),
   ];
   const rowTexts = poolRows.map((row) => rowConceptTexts(row));
+  // Frases de plantilla: un concepto que aparece en el registro de
+  // gran parte del pool no distingue un producto de otro («control
+  // remoto y configuración» está en la descripción de cada sensor
+  // Ajax; con él como corroboración, TODA la familia validaba para
+  // «control remoto»). Esos conceptos corroboran solo acompañados.
+  const conceptWeak = new Set<string>();
+  if (poolRows.length >= 8) {
+    for (const concept of concepts) {
+      let df = 0;
+      for (const texts of rowTexts) {
+        if (conceptMatchesText(concept, texts.fullText)) df += 1;
+      }
+      if (df > poolRows.length * 0.4) conceptWeak.add(concept);
+    }
+  }
   const tokenIdf = new Map<string, number>();
   for (const token of conceptTokens) {
     let df = 0;
@@ -2104,6 +2119,7 @@ async function conceptSearch(
     const { nameText, typeText, fullText } = rowTexts[rowIdx];
     let nameTypeHits = 0;
     let fullHits = 0;
+    let strongFullHits = 0;
     for (const concept of concepts) {
       // Evidencia fuerte: el concepto está en el NOMBRE del producto.
       // Que esté solo en el nombre del TIPO («Alarmas») no distingue
@@ -2117,11 +2133,18 @@ async function conceptSearch(
         conceptMatchesText(concept, fullText)
       ) {
         fullHits += 1;
+        if (!conceptWeak.has(concept)) strongFullHits += 1;
       }
     }
-    // Validación por frase: evidencia fuerte (nombre/tipo) o
-    // corroborada (dos o más conceptos distintos en el registro).
-    const phraseValid = nameTypeHits > 0 || fullHits >= 2;
+    // Validación por frase: evidencia fuerte (el concepto en el
+    // NOMBRE) o corroborada en el registro: dos conceptos que no sean
+    // de plantilla, o uno real acompañado por al menos dos menciones
+    // más, o cuatro menciones en total.
+    const phraseValid =
+      nameTypeHits > 0 ||
+      strongFullHits >= 2 ||
+      (strongFullHits >= 1 && fullHits >= 3) ||
+      fullHits >= 4;
     let tokenScore = 0;
     let matchedTokens = 0;
     if (!phraseValid && conceptTokens.length >= 4) {
