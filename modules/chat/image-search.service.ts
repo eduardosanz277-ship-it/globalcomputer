@@ -15,6 +15,7 @@ import {
 } from "@/lib/chat/image-family";
 import {
   readPhotoMerged,
+  type PhotoFamily,
   type PhotoRead,
 } from "@/lib/chat/image-vision";
 import { checkRateLimit, getClientIp } from "@/lib/chat/rate-limit";
@@ -799,6 +800,57 @@ const ATTR_FILLER_TOKENS = new Set([
   "por", "una", "uno", "and", "with", "for", "of", "en", "y", "o",
 ]);
 
+/**
+ * Vocabulario de FORMA de cada familia fotografiada: las frases que
+ * solo repiten qué ES el producto (un «speed dome» dentro de la
+ * familia PTZ) no son atributos del modelo, aunque estadísticamente
+ * sean raras en los nombres (la mayoría de las PTZ se nombran «PTZ
+ * Camera» y solo unas pocas «Speed Dome»: la frase «ir speed dome»
+ * coronó a esas pocas sobre la caja fotografiada, cuyo producto no
+ * lleva la frase en el nombre). Una frase candidata se descarta si
+ * contiene una forma de la familia, está contenida en ella o es uno
+ * de sus tokens.
+ */
+const FAMILY_FORM_PHRASES: Partial<Record<PhotoFamily, string[]>> = {
+  turret_camera: ["turret camera", "turret", "eyeball camera", "eyeball"],
+  bullet_camera: ["bullet camera", "bullet"],
+  dome_camera: ["dome camera", "dome", "minidome", "mini dome"],
+  ptz_camera: ["speed dome", "ptz camera", "ptz", "dome camera"],
+  fisheye_camera: ["fisheye camera", "fisheye", "panoramic camera"],
+  box_camera: ["box camera"],
+  camera_kit: ["camera kit", "surveillance kit", "security kit", "kit"],
+  door_station: ["door station", "video doorbell", "doorbell", "video intercom"],
+  indoor_monitor: ["indoor monitor", "indoor station", "monitor"],
+  motion_detector: ["motion detector", "pir detector", "motion sensor"],
+  door_contact: ["door contact", "magnetic contact", "opening detector"],
+  glass_break: ["glass break detector", "glass break", "glassbreak"],
+  smoke_detector: ["smoke detector", "smoke alarm"],
+  flood_detector: ["flood detector", "leak detector", "water leak"],
+  keypad: ["keypad"],
+  remote_control: ["remote control", "remote", "keyfob"],
+  alarm_hub: ["hub", "control panel"],
+  siren: ["siren"],
+  recorder: ["nvr", "dvr", "video recorder", "recorder"],
+  gate_operator: ["gate operator", "gate motor", "operator"],
+  barrier: ["barrier", "boom barrier"],
+  camera_mount: ["wall mount", "mount", "bracket"],
+  network_device: ["poe switch", "switch", "network"],
+  access_control: ["access control"],
+};
+
+function isFamilyFormPhrase(phrase: string, family: PhotoFamily): boolean {
+  const forms = FAMILY_FORM_PHRASES[family];
+  if (!forms) return false;
+  for (const form of forms) {
+    if (phrase === form) return true;
+    if (phrase.includes(form) || form.includes(phrase)) return true;
+    if (!phrase.includes(" ") && form.split(" ").includes(phrase)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function attributePhrasesOf(read: PhotoRead): string[] {
   const brandNorm = normalizeAttrText(read.brand ?? "");
   const modelNorm = normalizeAttrText(read.modelText ?? "");
@@ -833,9 +885,12 @@ function attributePhrasesOf(read: PhotoRead): string[] {
     }
   }
   // Marca y modelo tienen sus propias vías (identidad); no son
-  // atributos de ranking.
+  // atributos de ranking. Y el vocabulario de forma de la propia
+  // familia tampoco: describe la familia, no el modelo.
   for (const phrase of [...phrases]) {
     if (phrase === brandNorm || (modelNorm && phrase === modelNorm)) {
+      phrases.delete(phrase);
+    } else if (isFamilyFormPhrase(phrase, read.family)) {
       phrases.delete(phrase);
     }
   }
