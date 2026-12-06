@@ -993,7 +993,7 @@ export function SiteHeader({ user }: Props) {
                               >
                                 <LayoutDashboard
                                   className="h-4 w-4 shrink-0"
-                                  strokeWidth={1.35}
+                                  strokeWidth={2}
                                   aria-hidden
                                 />
                                 {t("header.adminPanel")}
@@ -1017,7 +1017,7 @@ export function SiteHeader({ user }: Props) {
                               >
                                 <UserRound
                                   className="h-4 w-4 shrink-0"
-                                  strokeWidth={1.35}
+                                  strokeWidth={2}
                                   aria-hidden
                                 />
                                 {t("header.myAccount")}
@@ -1029,7 +1029,7 @@ export function SiteHeader({ user }: Props) {
                               >
                                 <Package
                                   className="h-4 w-4 shrink-0"
-                                  strokeWidth={1.35}
+                                  strokeWidth={2}
                                   aria-hidden
                                 />
                                 {t("header.orders")}
@@ -1041,7 +1041,7 @@ export function SiteHeader({ user }: Props) {
                               >
                                 <MapPin
                                   className="h-4 w-4 shrink-0"
-                                  strokeWidth={1.35}
+                                  strokeWidth={2}
                                   aria-hidden
                                 />
                                 {t("header.addresses")}
@@ -1244,7 +1244,7 @@ export function SiteHeader({ user }: Props) {
                                 >
                                   <LayoutDashboard
                                     className="h-4 w-4"
-                                    strokeWidth={1.35}
+                                    strokeWidth={2}
                                   />
                                   {t("header.adminPanel")}
                                 </Link>
@@ -1269,7 +1269,7 @@ export function SiteHeader({ user }: Props) {
                                 >
                                   <UserRound
                                     className="h-4 w-4"
-                                    strokeWidth={1.35}
+                                    strokeWidth={2}
                                   />
                                   {t("header.myAccount")}
                                 </Link>
@@ -1281,7 +1281,7 @@ export function SiteHeader({ user }: Props) {
                                 >
                                   <Package
                                     className="h-4 w-4 shrink-0"
-                                    strokeWidth={1.35}
+                                    strokeWidth={2}
                                     aria-hidden
                                   />
                                   {t("header.orders")}
@@ -1294,7 +1294,7 @@ export function SiteHeader({ user }: Props) {
                                 >
                                   <MapPin
                                     className="h-4 w-4 shrink-0"
-                                    strokeWidth={1.35}
+                                    strokeWidth={2}
                                     aria-hidden
                                   />
                                   {t("header.addresses")}
@@ -1355,7 +1355,7 @@ export function SiteHeader({ user }: Props) {
                               role="menuitem"
                               onClick={() => setAccountOpen(false)}
                             >
-                              <LogIn className="h-4 w-4" strokeWidth={1.6} />
+                              <LogIn className="h-4 w-4" strokeWidth={2} />
                               {t("header.signIn")}
                             </Link>
                             <Link
@@ -1366,7 +1366,7 @@ export function SiteHeader({ user }: Props) {
                             >
                               <UserRoundPlus
                                 className="h-4 w-4"
-                                strokeWidth={1.6}
+                                strokeWidth={2}
                               />
                               {t("header.createAccount")}
                             </Link>
@@ -1380,7 +1380,7 @@ export function SiteHeader({ user }: Props) {
                               role="menuitem"
                               onClick={() => setAccountOpen(false)}
                             >
-                              <Package className="h-4 w-4" strokeWidth={1.6} />
+                              <Package className="h-4 w-4" strokeWidth={2} />
                               {t("header.orders")}
                             </Link>
                             <Link
@@ -1391,7 +1391,7 @@ export function SiteHeader({ user }: Props) {
                             >
                               <MapPin
                                 className="h-4 w-4 shrink-0"
-                                strokeWidth={1.6}
+                                strokeWidth={2}
                                 aria-hidden
                               />
                               {t("header.addresses")}

@@ -444,6 +444,7 @@ export function SearchAutocompleteDropdown({
         </label>
         <Search
           className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground sm:right-3.5"
+          strokeWidth={2}
           aria-hidden
         />
         <Link
@@ -452,7 +453,7 @@ export function SearchAutocompleteDropdown({
           title={t("storefront.imageSearch.buttonAria")}
           className="absolute right-9 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground transition hover:text-primary sm:right-10"
         >
-          <Camera className="h-[18px] w-[18px]" aria-hidden />
+          <Camera className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden />
         </Link>
         <input
           ref={inputRef}
