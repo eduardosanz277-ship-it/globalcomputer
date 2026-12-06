@@ -2,6 +2,7 @@ import "server-only";
 
 import type { Locale } from "@/components/i18n/translations";
 import { plainTextFromHtml } from "@/lib/plainTextFromHtml";
+import { interpretChatIntent, type ChatIntent } from "@/lib/chat/intent";
 import { createSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import { getCatalogSearchSuggestions } from "@/modules/catalog/catalog-search.service";
 import { listAccessoryStorefrontProducts } from "@/modules/catalog/storefront-product-accessories.service";
@@ -286,6 +287,10 @@ type AlarmDevice =
 type DetectedAttributes = {
   brandIds: string[];
   brandLabels: string[];
+  /** Familia detectada SOLO en el mensaje actual (sin herencia). */
+  currentKind: ProductKind | null;
+  /** Dispositivo de alarma detectado SOLO en el mensaje actual. */
+  currentAlarmDevice: AlarmDevice | null;
   /** Marcas que el cliente EXCLUYÓ («que no sea X»): filtro duro negativo. */
   excludedBrandIds: string[];
   excludedBrandLabels: string[];
@@ -305,7 +310,12 @@ type DetectedAttributes = {
 
 type PartialAttributes = Omit<
   DetectedAttributes,
-  "brandIds" | "brandLabels" | "excludedBrandIds" | "excludedBrandLabels"
+  | "brandIds"
+  | "brandLabels"
+  | "excludedBrandIds"
+  | "excludedBrandLabels"
+  | "currentKind"
+  | "currentAlarmDevice"
 > & {
   brandNames: string[];
 };
@@ -833,7 +843,15 @@ async function detectAttributes(
     merged.gateType !== null;
   if (!hasAny) return null;
 
-  return { ...merged, brandIds, brandLabels, excludedBrandIds, excludedBrandLabels };
+  return {
+    ...merged,
+    brandIds,
+    brandLabels,
+    excludedBrandIds,
+    excludedBrandLabels,
+    currentKind: current.kind,
+    currentAlarmDevice: current.alarmDevice,
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1198,6 +1216,116 @@ async function fetchEvidenceIds(
     }
   }
 
+  return ids;
+}
+
+/**
+ * Ids candidatos desde los CONCEPTOS interpretados: cada concepto se
+ * busca como frase sobre el registro completo (nombre, descripción y
+ * ficha en ES y EN) y contra los nombres de tipo de catálogo. Es la
+ * vía general que sustituye a las listas de sinónimos por familia: el
+ * significado lo resuelve la interpretación, la evidencia la pone la
+ * base de datos.
+ */
+async function fetchConceptIds(
+  concepts: string[],
+  attrs: DetectedAttributes,
+): Promise<Set<string>> {
+  const admin = createSupabaseAdminClient();
+  const ids = new Set<string>();
+  const groupLists: string[][] = [];
+
+  const applyBrandFilters = <
+    Q extends {
+      in: (c: string, v: string[]) => Q;
+      not: (c: string, o: string, v: string) => Q;
+    },
+  >(
+    query: Q,
+  ): Q => {
+    let q = query;
+    if (attrs.brandIds.length > 0) q = q.in("brand_id", attrs.brandIds);
+    if (attrs.excludedBrandIds.length > 0) {
+      q = q.not(
+        "brand_id",
+        "in",
+        `("${attrs.excludedBrandIds.join('","')}")`,
+      );
+    }
+    return q;
+  };
+
+  for (const concept of concepts) {
+    const term = concept.trim();
+    if (term.length < 2) continue;
+    try {
+      const query = applyBrandFilters(
+        admin
+          .from("products")
+          .select("id")
+          .eq("active", true)
+          .or(orIlike([term]))
+          .limit(80),
+      );
+      const { data, error } = await query;
+      if (error) {
+        console.error("[chat] fallo en consulta por concepto:", error);
+        continue;
+      }
+      groupLists.push(
+        ((data ?? []) as Array<{ id: string }>).map((row) => row.id),
+      );
+    } catch (error) {
+      console.error("[chat] fallo en consulta por concepto:", error);
+    }
+  }
+
+  // Tipos de catálogo cuyo nombre coincide con un concepto («Detectores
+  // de Incendio» para «detector de humo»): la clasificación oficial de
+  // la tienda también es evidencia del significado.
+  try {
+    const types = await listStoreTypes();
+    const conceptTexts = concepts.map((c) => scoringText(c));
+    const typeIds = types
+      .filter((t) => {
+        const name = scoringText(`${t.name} ${t.name_en ?? ""}`);
+        return conceptTexts.some(
+          (c) =>
+            name.includes(c) ||
+            c
+              .split(/\s+/)
+              .filter((w) => w.length >= 4)
+              .every((w) => name.includes(w)),
+        );
+      })
+      .map((t) => t.id);
+    if (typeIds.length > 0) {
+      const query = applyBrandFilters(
+        admin
+          .from("products")
+          .select("id")
+          .eq("active", true)
+          .in("brand_type_id", typeIds)
+          .limit(120),
+      );
+      const { data, error } = await query;
+      if (!error && data) {
+        groupLists.push(
+          ((data ?? []) as Array<{ id: string }>).map((row) => row.id),
+        );
+      }
+    }
+  } catch (error) {
+    console.error("[chat] fallo en tipos por concepto:", error);
+  }
+
+  const maxLen = Math.max(0, ...groupLists.map((list) => list.length));
+  for (let i = 0; i < maxLen && ids.size < MAX_POOL_IDS; i++) {
+    for (const list of groupLists) {
+      if (i < list.length) ids.add(list[i]);
+      if (ids.size >= MAX_POOL_IDS) break;
+    }
+  }
   return ids;
 }
 
@@ -1616,6 +1744,16 @@ async function attributeSearch(
     if (softCount > 0 && result.score === 0) continue;
     scored.push(result);
   }
+  console.log(
+    "[chat-diag] attributeSearch",
+    JSON.stringify({
+      kind: attrs.kind,
+      device: attrs.alarmDevice,
+      pool: poolIds.size,
+      rows: poolRows.length,
+      scored: scored.length,
+    }),
+  );
   if (scored.length === 0) return null;
 
   scored.sort(
@@ -1715,6 +1853,181 @@ async function attributeSearch(
   return { cards, contextText };
 }
 
+/** Textos de un registro para validar conceptos (nombre+tipo y completo). */
+function rowConceptTexts(row: PoolRow): {
+  nameTypeText: string;
+  fullText: string;
+} {
+  const nameTypeText = scoringText(
+    `${row.name} ${row.name_en ?? ""} ${row.brand_types?.name ?? ""} ${row.brand_types?.name_en ?? ""}`,
+  );
+  const fullText = scoringText(
+    [
+      row.name,
+      row.name_en ?? "",
+      plainTextFromHtml(row.description ?? ""),
+      plainTextFromHtml(row.description_en ?? ""),
+      plainTextFromHtml(row.specifications ?? ""),
+      plainTextFromHtml(row.specifications_en ?? ""),
+      row.accessoryNames ?? "",
+    ].join(" "),
+  );
+  return { nameTypeText, fullText };
+}
+
+/**
+ * Cabeza de ACCESORIO en el nombre (placa frontal, soporte, holder…):
+ * un accesorio DE un dispositivo no ES el dispositivo; si el cliente
+ * pide la sirena, la placa frontal de la sirena va detrás de las
+ * sirenas de verdad en el orden, nunca delante.
+ */
+const ACCESSORY_HEAD_RE =
+  /^(placa|soporte|base|montaje|bracket|holder|carcasa|tapa|cover|plate|funda|frontal)\b/;
+
+/**
+ * Búsqueda por CONCEPTOS interpretados: el significado de lo pedido lo
+ * resolvió la interpretación (lib/chat/intent.ts) y aquí se valida
+ * contra el catálogo real. Un candidato es válido si algún concepto
+ * aparece en su nombre o en su tipo de catálogo (evidencia fuerte), o
+ * si al menos dos conceptos distintos aparecen en su registro completo
+ * (evidencia corroborada: el atributo que solo vive en la ficha, como
+ * el auto tracking). Los filtros duros de siempre (marca pedida,
+ * marca excluida, familia detectada en el turno) se aplican igual vía
+ * scoreRow: la interpretación propone, la base de datos dispone.
+ */
+async function conceptSearch(
+  attrs: DetectedAttributes,
+  intent: ChatIntent,
+  locale: Locale,
+): Promise<ChatCatalogContext | null> {
+  // Regla del turno actual: si el mensaje de AHORA entra en la familia
+  // de alarmas sin nombrar dispositivo, el dispositivo heredado del
+  // turno anterior queda sin efecto («y de humo» tras hablar de
+  // contactos cambia el dispositivo; no lo repite). Los conceptos
+  // interpretados arbitran qué dispositivo se busca en este turno.
+  const effectiveAttrs: DetectedAttributes =
+    attrs.currentKind === "alarm" &&
+    attrs.currentAlarmDevice === null &&
+    attrs.alarmDevice !== null
+      ? { ...attrs, alarmDevice: null }
+      : attrs;
+
+  const conceptIds = await fetchConceptIds(intent.concepts, effectiveAttrs);
+  const evidenceIds = await fetchEvidenceIds(effectiveAttrs);
+  const poolIds = new Set<string>();
+  for (const id of conceptIds) {
+    if (poolIds.size >= MAX_POOL_IDS) break;
+    poolIds.add(id);
+  }
+  for (const id of evidenceIds) {
+    if (poolIds.size >= MAX_POOL_IDS + 60) break;
+    poolIds.add(id);
+  }
+  if (poolIds.size === 0) return null;
+
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin
+    .from("products")
+    .select(POOL_SELECT)
+    .eq("active", true)
+    .in("id", [...poolIds]);
+  if (error || !data) {
+    if (error) console.error("[chat] fallo cargando el pool por conceptos:", error);
+    return null;
+  }
+  const poolRows = data as unknown as PoolRow[];
+  await attachAccessoryNames(poolRows);
+
+  const concepts = intent.concepts
+    .map((c) => scoringText(c))
+    .filter((c) => c.length >= 2);
+  if (concepts.length === 0) return null;
+
+  type ConceptScored = {
+    base: ScoredProduct;
+    conceptScore: number;
+    accessory: boolean;
+  };
+  const scored: ConceptScored[] = [];
+  for (const row of poolRows) {
+    const base = scoreRow(row, effectiveAttrs, locale);
+    if (!base) continue;
+    const { nameTypeText, fullText } = rowConceptTexts(row);
+    let nameTypeHits = 0;
+    let fullHits = 0;
+    for (const concept of concepts) {
+      if (nameTypeText.includes(concept)) nameTypeHits += 1;
+      else if (fullText.includes(concept)) fullHits += 1;
+    }
+    // Validación: evidencia fuerte (nombre/tipo) o corroborada (dos o
+    // más conceptos distintos en el registro completo).
+    if (nameTypeHits === 0 && fullHits < 2) continue;
+    scored.push({
+      base,
+      conceptScore: nameTypeHits * 3 + fullHits,
+      accessory: ACCESSORY_HEAD_RE.test(scoringText(base.card.name)),
+    });
+  }
+  console.log(
+    "[chat-diag] conceptSearch",
+    JSON.stringify({
+      concepts: intent.concepts,
+      pool: poolIds.size,
+      rows: poolRows.length,
+      valid: scored.length,
+    }),
+  );
+  if (scored.length === 0) return null;
+
+  scored.sort(
+    (a, b) =>
+      b.conceptScore - a.conceptScore ||
+      Number(a.accessory) - Number(b.accessory) ||
+      b.base.score - a.base.score ||
+      b.base.nameHits - a.base.nameHits ||
+      a.base.card.price - b.base.card.price,
+  );
+  const top = scored.slice(0, MAX_CARDS);
+  const cards = top.map((s) => s.base.card);
+
+  const headerLines = [
+    `INTERPRETACIÓN DE LA CONSULTA: el cliente pide ${intent.productType ?? intent.concepts.join(", ")}. Los productos de abajo son los que el catálogo real tiene para eso: preséntalos como la respuesta a su pedido, con sus precios.`,
+    ...(effectiveAttrs.excludedBrandLabels.length > 0
+      ? [
+          `MARCA EXCLUIDA POR EL CLIENTE: ${effectiveAttrs.excludedBrandLabels.join(" / ")}. No presentes ni menciones productos de esa marca como opción.`,
+        ]
+      : []),
+  ];
+
+  const detailTexts: string[] = [];
+  for (const card of cards.slice(0, MAX_CONTEXT_PRODUCTS)) {
+    const text = await productDetailText(card, locale);
+    if (text) detailTexts.push(text);
+  }
+
+  const listing = top
+    .map((s) => {
+      const notes: string[] = [];
+      if (s.base.matched.length > 0)
+        notes.push(`Cumple: ${s.base.matched.join(", ")}`);
+      if (s.base.missing.length > 0)
+        notes.push(`No consta: ${s.base.missing.join(", ")}`);
+      return `- ${s.base.card.name} (SKU ${s.base.card.sku}, ${s.base.card.brand}) — precio público $${s.base.card.price.toFixed(2)} — ${s.base.card.url}${notes.length ? ` [${notes.join(" · ")}]` : ""}`;
+    })
+    .join("\n");
+
+  const contextText = [
+    ...headerLines,
+    "PRODUCTOS DEL CATÁLOGO QUE CORRESPONDEN A LO PEDIDO (datos reales, precios públicos):",
+    listing,
+    ...(detailTexts.length
+      ? ["", "FICHAS DE LOS PRIMEROS RESULTADOS:", ...detailTexts]
+      : []),
+  ].join("\n");
+
+  return { cards, contextText };
+}
+
 /** ¿La intención detectada es SOLO una marca, sin familia ni atributos? */
 function isBrandOnly(attrs: DetectedAttributes): boolean {
   return (
@@ -1751,6 +2064,30 @@ function isBrandOnly(attrs: DetectedAttributes): boolean {
  * (un modelo suelto, un nombre de producto) y para la mención de marca
  * sin más, donde además se valida la marca de cada tarjeta.
  */
+/** Atributos vacíos para la vía de conceptos sin detección determinista. */
+function emptyDetectedAttributes(): DetectedAttributes {
+  return {
+    brandIds: [],
+    brandLabels: [],
+    excludedBrandIds: [],
+    excludedBrandLabels: [],
+    currentKind: null,
+    currentAlarmDevice: null,
+    resolutionMp: null,
+    colorNight: false,
+    audio: false,
+    autoTracking: false,
+    format: null,
+    kind: null,
+    alarmDevice: null,
+    channels: null,
+    poe: false,
+    technology: null,
+    capacityKg: null,
+    gateType: null,
+  };
+}
+
 export async function buildChatCatalogContext(
   message: string,
   locale: Locale,
@@ -1763,7 +2100,44 @@ export async function buildChatCatalogContext(
     console.error("[chat] fallo detectando atributos:", error);
   }
 
+  // INTERPRETACIÓN SEMÁNTICA (solución general, mandato 2026-12-06):
+  // el significado de lo pedido se interpreta una vez y se resuelve
+  // contra el registro completo del catálogo, en vez de depender de
+  // que cada tipo de producto tenga su lista de palabras alimentada a
+  // mano. Se interpreta cuando hay alguna señal determinista o cuando
+  // el mensaje tiene cuerpo suficiente para ser una búsqueda en
+  // lenguaje llano; si la interpretación no está disponible o no
+  // devuelve conceptos, el flujo sigue exactamente como antes.
+  let intent: ChatIntent | null = null;
+  const wordCount = message.split(/\s+/).filter(Boolean).length;
+  if (attrs !== null || wordCount >= 3) {
+    intent = await interpretChatIntent({
+      message,
+      historyUserTexts: historyTexts,
+      locale,
+    });
+  }
+  console.log(
+    "[chat-diag] buildContext",
+    JSON.stringify({
+      msg: message.slice(0, 70),
+      kind: attrs?.kind ?? null,
+      device: attrs?.alarmDevice ?? null,
+      brands: attrs?.brandLabels ?? [],
+      concepts: intent?.concepts ?? null,
+      productType: intent?.productType ?? null,
+    }),
+  );
+
   if (attrs && !isBrandOnly(attrs)) {
+    if (intent && intent.concepts.length > 0) {
+      try {
+        const byConcepts = await conceptSearch(attrs, intent, locale);
+        if (byConcepts && byConcepts.cards.length > 0) return byConcepts;
+      } catch (error) {
+        console.error("[chat] fallo la búsqueda por conceptos:", error);
+      }
+    }
     try {
       const byAttributes = await attributeSearch(attrs, locale);
       if (byAttributes && byAttributes.cards.length > 0) return byAttributes;
@@ -1773,6 +2147,22 @@ export async function buildChatCatalogContext(
     // Hubo intención con restricciones y ningún candidato las cumple:
     // cero tarjetas, sin relleno.
     return { cards: [], contextText: "" };
+  }
+
+  // Sin familia determinista (o solo marca): los conceptos interpretados
+  // también resuelven el tipo de producto en lenguaje llano antes de
+  // caer al respaldo por palabras clave.
+  if (intent && intent.concepts.length > 0) {
+    try {
+      const byConcepts = await conceptSearch(
+        attrs ?? emptyDetectedAttributes(),
+        intent,
+        locale,
+      );
+      if (byConcepts && byConcepts.cards.length > 0) return byConcepts;
+    } catch (error) {
+      console.error("[chat] fallo la búsqueda por conceptos:", error);
+    }
   }
 
   const cards = await searchCards(message, locale);
