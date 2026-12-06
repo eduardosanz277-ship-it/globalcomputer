@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreCartClearButton } from "@/components/store/StoreCartClearButton";
 import { StoreCartCompatibles } from "@/components/store/StoreCartCompatibles";
 import { StoreCartLineItems } from "@/components/store/StoreCartLineItems";
 import { CartProductsLoadError } from "@/components/store/CartProductsLoadError";
@@ -206,6 +207,9 @@ export function StoreCartDrawer({
             dense
             onProductNavigate={handleClose}
           />
+          <div className="flex justify-end px-1 pt-0.5">
+            <StoreCartClearButton runCartMutation={runCartMutation} />
+          </div>
           <StoreCartCompatibles
             items={items}
             tier={tier}

@@ -1,0 +1,87 @@
+"use client";
+
+import { useI18n } from "@/components/i18n/I18nProvider";
+import { formatClientError } from "@/lib/errors/format-client-error";
+import { gcCartClear } from "@/lib/store-cart";
+import { cn } from "@/utils/cn";
+import { Trash2 } from "lucide-react";
+import { useState } from "react";
+import { toast } from "react-toastify";
+
+/**
+ * Control discreto para vaciar todo el carrito de una vez, con confirmación
+ * en línea (sin diálogos). Peso visual bajo a propósito: nunca compite con
+ * las acciones principales del resumen (Pagar / Ver carrito). El borrado
+ * individual por artículo vive en cada línea y no se toca aquí.
+ */
+export function StoreCartClearButton({
+  runCartMutation,
+  className,
+}: {
+  runCartMutation: (fn: () => Promise<void>) => Promise<void>;
+  className?: string;
+}) {
+  const { t } = useI18n();
+  const [confirming, setConfirming] = useState(false);
+  const [clearing, setClearing] = useState(false);
+
+  async function handleConfirm() {
+    setClearing(true);
+    try {
+      await runCartMutation(() => gcCartClear());
+      setConfirming(false);
+    } catch (error) {
+      toast.error(
+        formatClientError(error, t, {
+          errorMessage: t("storefront.cart.toastUpdateError"),
+        }),
+      );
+    } finally {
+      setClearing(false);
+    }
+  }
+
+  if (confirming) {
+    return (
+      <div
+        className={cn("flex items-center gap-2.5 text-xs", className)}
+        role="group"
+        aria-label={t("storefront.cart.clearCart")}
+      >
+        <span className="text-muted-foreground">
+          {t("storefront.cart.clearCartConfirm")}
+        </span>
+        <button
+          type="button"
+          disabled={clearing}
+          onClick={() => void handleConfirm()}
+          className="font-semibold text-destructive transition-opacity hover:underline disabled:opacity-50"
+        >
+          {t("storefront.cart.clearCartConfirmAction")}
+        </button>
+        <button
+          type="button"
+          disabled={clearing}
+          onClick={() => setConfirming(false)}
+          className="font-medium text-muted-foreground transition-colors hover:text-foreground hover:underline disabled:opacity-50"
+        >
+          {t("storefront.cart.clearCartCancel")}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => setConfirming(true)}
+      className={cn(
+        "inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-destructive",
+        className,
+      )}
+    >
+      <Trash2 className="h-3.5 w-3.5" aria-hidden />
+      {t("storefront.cart.clearCart")}
+    </button>
+  );
+}

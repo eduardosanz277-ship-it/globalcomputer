@@ -2,6 +2,7 @@
 
 import { useI18n } from "@/components/i18n/I18nProvider";
 import { CartProductsLoadError } from "@/components/store/CartProductsLoadError";
+import { StoreCartClearButton } from "@/components/store/StoreCartClearButton";
 import { StoreCartCompatibles } from "@/components/store/StoreCartCompatibles";
 import { StoreCartLineItems } from "@/components/store/StoreCartLineItems";
 import { StoreCartOrderSummary } from "@/components/store/StoreCartOrderSummary";
@@ -83,6 +84,9 @@ export function StoreCartView({
   return (
     <div className="mx-auto grid max-w-7xl gap-5 px-4 py-4 sm:px-6 sm:py-6 md:gap-6 lg:grid-cols-12 lg:gap-8 lg:px-8 lg:py-10">
       <div className={cn("space-y-3 lg:col-span-8")}>
+        <div className="flex justify-end">
+          <StoreCartClearButton runCartMutation={runCartMutation} />
+        </div>
         <StoreCartLineItems
           items={items}
           productsById={productsById}

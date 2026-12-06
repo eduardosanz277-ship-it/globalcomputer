@@ -540,6 +540,10 @@ export const es = {
       emptyDescription:
         "Añade productos desde el catálogo para verlos aquí.",
       continueShopping: "Seguir comprando",
+      clearCart: "Vaciar carrito",
+      clearCartConfirm: "¿Vaciar el carrito?",
+      clearCartConfirmAction: "Vaciar",
+      clearCartCancel: "Cancelar",
       summaryTitle: "Resumen del pedido",
       subtotalPrefix: "Subtotal",
       itemOne: "artículo",
