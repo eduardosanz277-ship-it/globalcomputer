@@ -520,6 +520,12 @@ export const en = {
       drawerTitle: "Your shopping cart",
       drawerDescription: "Review added items before continuing.",
       drawerContentAria: "Cart product list",
+      guestBannerTitle: "You are checking out as a guest",
+      guestBannerDescription:
+        "Create your free account to save your details, track your orders and, if you are a business, access business pricing after approval.",
+      guestBannerCta: "Create my account",
+      guestBannerHaveAccount: "Already have an account?",
+      guestBannerSignIn: "Sign in",
       compatiblesTitle: "Complete your purchase",
       compatiblesSubtitle:
         "Compatible with your items per the manufacturer, plus more from the same category.",

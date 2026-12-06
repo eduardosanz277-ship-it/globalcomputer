@@ -1736,6 +1736,7 @@ export function SiteHeader({ user }: Props) {
         open={cartOpen}
         onClose={() => setCartOpen(false)}
         tier={storefrontPriceTier}
+        isGuest={!user}
       />
 
       {mounted &&

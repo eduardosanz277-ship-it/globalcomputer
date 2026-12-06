@@ -526,6 +526,12 @@ export const es = {
       drawerTitle: "Tu carrito de compras",
       drawerDescription: "Revisa los artículos añadidos antes de continuar.",
       drawerContentAria: "Lista de productos en el carrito",
+      guestBannerTitle: "Estás comprando como invitado",
+      guestBannerDescription:
+        "Crea tu cuenta gratis para guardar tus datos, seguir tus pedidos y, si eres compañía, acceder a precios de compañía tras la aprobación.",
+      guestBannerCta: "Crear mi cuenta",
+      guestBannerHaveAccount: "¿Ya tienes cuenta?",
+      guestBannerSignIn: "Inicia sesión",
       compatiblesTitle: "Completa tu compra",
       compatiblesSubtitle:
         "Compatibles con lo que llevas según el fabricante, y más de la misma categoría.",

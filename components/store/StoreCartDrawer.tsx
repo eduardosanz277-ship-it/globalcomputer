@@ -27,10 +27,13 @@ export function StoreCartDrawer({
   open,
   onClose,
   tier,
+  isGuest = false,
 }: {
   open: boolean;
   onClose: () => void;
   tier: StorefrontPriceTier;
+  /** Sin sesión iniciada: el resumen muestra el cartel de crear cuenta. */
+  isGuest?: boolean;
 }) {
   const { t } = useI18n();
   const items = useGcCart();
@@ -127,6 +130,8 @@ export function StoreCartDrawer({
               productsLoadFailed={false}
               tier={tier}
               variant="drawer"
+              isGuest={isGuest}
+              onGuestBannerNavigate={handleClose}
               panelOpen={open && step === "cart"}
               onContinueShopping={handleClose}
               onUiPendingChange={setSummaryPending}

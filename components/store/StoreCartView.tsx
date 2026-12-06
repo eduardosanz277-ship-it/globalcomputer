@@ -17,7 +17,14 @@ import { ShoppingBasket } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-export function StoreCartView({ tier }: { tier: StorefrontPriceTier }) {
+export function StoreCartView({
+  tier,
+  isGuest = false,
+}: {
+  tier: StorefrontPriceTier;
+  /** Sin sesión iniciada: el resumen muestra el cartel de crear cuenta. */
+  isGuest?: boolean;
+}) {
   const { t } = useI18n();
   const items = useGcCart();
   const ids = items.map((i) => i.productId);
@@ -100,6 +107,7 @@ export function StoreCartView({ tier }: { tier: StorefrontPriceTier }) {
           loading={listBusy}
           productsLoadFailed={Boolean(loadError)}
           tier={tier}
+          isGuest={isGuest}
           variant="page"
           onUiPendingChange={setSummaryPending}
           onQuoteAddressRequest={() => setAddressOpen(true)}

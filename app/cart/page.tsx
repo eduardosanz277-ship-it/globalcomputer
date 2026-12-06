@@ -59,7 +59,7 @@ export default async function CarritoPage() {
           </div>
         </div>
       </div>
-      <StoreCartView tier={tier} />
+      <StoreCartView tier={tier} isGuest={!user} />
     </div>
   );
 }

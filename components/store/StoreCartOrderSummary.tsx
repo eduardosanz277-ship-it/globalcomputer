@@ -22,6 +22,7 @@ import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { formatClientError } from "@/lib/errors/format-client-error";
 import { toast } from "react-toastify";
+import { GuestAccountBanner } from "@/components/store/GuestAccountBanner";
 import { ProductPaymentHoldNotice } from "@/components/store/ProductPaymentHoldNotice";
 import { usePickupOrderSubmit } from "@/components/store/usePickupOrderSubmit";
 
@@ -68,6 +69,8 @@ export function StoreCartOrderSummary({
   tier,
   variant,
   panelOpen,
+  isGuest = false,
+  onGuestBannerNavigate,
   onContinueShopping,
   onUiPendingChange,
   onQuoteAddressRequest,
@@ -80,6 +83,10 @@ export function StoreCartOrderSummary({
   tier: StorefrontPriceTier;
   variant: "drawer" | "page";
   panelOpen?: boolean;
+  /** Sin sesión iniciada: muestra el cartel que invita a crear la cuenta. */
+  isGuest?: boolean;
+  /** Al pulsar un enlace del cartel de invitado (p. ej. cerrar el cajón). */
+  onGuestBannerNavigate?: () => void;
   onContinueShopping?: () => void;
   /** Notifica al padre para sincronizar skeleton del listado con los importes. */
   onUiPendingChange?: (pending: boolean) => void;
@@ -424,6 +431,10 @@ export function StoreCartOrderSummary({
         variant === "drawer" && "px-0",
       )}
     >
+      {isGuest ? (
+        <GuestAccountBanner onNavigate={onGuestBannerNavigate} />
+      ) : null}
+
       {hasOffer && !offerApplies ? (
         <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-sm font-medium text-emerald-800">
           <Gift
