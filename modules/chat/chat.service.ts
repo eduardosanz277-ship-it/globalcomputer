@@ -104,6 +104,35 @@ function replyDeniesResults(reply: string): boolean {
   return !AFFIRM_RE.test(text);
 }
 
+const VERIFIED_DERIVATION_RE =
+  /whatsapp|asesor|advisor|agente humano|human agent/;
+
+/**
+ * Portón del resultado VERIFICADO (cierre de texto, 2026-12-06): si la
+ * vía determinista verificó los atributos duros contra la ficha
+ * (precedencia 1 de catalog-context), el resultado es un hecho del
+ * catálogo y el texto final NO puede contradecirlo: ni negación de
+ * disponibilidad ni derivación a WhatsApp o a un asesor. Este portón
+ * no pasa por las exenciones de replyDeniesResults, y ahí estaba la
+ * falla: AFFIRM_RE dejaba pasar «No tengo información sobre cámaras
+ * analógicas Hikvision. Puedo ofrecerte pasar a WhatsApp con un
+ * asesor…» como si afirmara un producto, porque su alternativa
+ * «puedo ofrecerte» no exige objeto — lo ofrecido era WhatsApp, no un
+ * producto — y la sustitución factual nunca se disparaba en ese
+ * camino: las tarjetas IP de 5 MP salían perfectas bajo un texto que
+ * las negaba y derivaba a WhatsApp (reproducido por Orbe tras la
+ * ronda 3; en otra corrida de la misma sesión la negación salió seca
+ * y la sustitución sí se disparó: el resultado dependía de la
+ * redacción del modelo, no del estado). La regla se ata al ESTADO
+ * verificado del resultado, no a la frase: con tarjetas verificadas,
+ * cualquier negación o derivación en el texto lo sustituye la
+ * presentación factual de las tarjetas.
+ */
+function replyContradictsVerifiedResult(reply: string): boolean {
+  const text = normalizeText(reply);
+  return NO_RESULTS_RE.test(text) || VERIFIED_DERIVATION_RE.test(text);
+}
+
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
 const PHONE_RE = /(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b/;
 
@@ -278,14 +307,21 @@ export async function handleChatMessage(
   // el cliente pidió en turnos anteriores y niega lo que el contexto
   // sí trae, como el «no tengo cámaras análogas» tras el «5 no
   // análoga» de Jose— no lo veta: las tarjetas se quedan y el texto
-  // se sustituye por su presentación factual.
+  // se sustituye por su presentación factual. La sustitución se
+  // dispara por el portón del resultado verificado
+  // (replyContradictsVerifiedResult: negación O derivación, sin las
+  // exenciones de replyDeniesResults), no solo por la negación seca.
   const deniedResults = reply ? replyDeniesResults(reply) : false;
   const verifiedResult = catalog.verified === true && catalog.cards.length > 0;
   const effectiveCards =
     catalog.contextText && (!deniedResults || verifiedResult)
       ? catalog.cards
       : [];
-  if (reply && deniedResults && verifiedResult) {
+  const verifiedTextConflict =
+    reply !== null && verifiedResult
+      ? replyContradictsVerifiedResult(reply)
+      : false;
+  if (reply && verifiedResult && (deniedResults || verifiedTextConflict)) {
     const priceLabel = locale === "en" ? "public price" : "precio público";
     const lines = effectiveCards
       .slice(0, 4)
