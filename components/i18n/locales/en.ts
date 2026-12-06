@@ -506,6 +506,58 @@ export const en = {
     grid: {
       emptySection: "No products are available in this section yet.",
     },
+    chat: {
+      openAria: "Open the help chat",
+      closeAria: "Close the chat",
+      title: "Store assistant",
+      subtitle: "Products, prices and shipping",
+      greeting:
+        "Hi, I'm the Global Computers USA assistant. I can help you find products, compare models and answer shipping and pickup questions. What are you looking for?",
+      placeholder: "Type your message…",
+      send: "Send",
+      whatsapp: "Chat on WhatsApp",
+      fallback:
+        "Thanks for reaching out. I can't answer automatically right now, but an advisor will help you right away on WhatsApp or by phone at 786-395-1076 (Mon–Fri 8 AM–5 PM).",
+      fallbackWithResults:
+        "In the meantime, here is the closest match I found in the store for your search:",
+      error:
+        "Something went wrong sending your message. Please try again or message us on WhatsApp.",
+      rateLimited:
+        "You have sent many messages in a row. Please wait a moment and try again, or message us on WhatsApp.",
+      chipShipping: "Is shipping free?",
+      chipCameras: "I need cameras for my home",
+      chipPickup: "Can I pick up in store?",
+      chipCompany: "How do I see company pricing?",
+      photoAria: "Search by photo",
+      takePhoto: "Take a photo",
+      fromGallery: "Upload from gallery",
+      photoSearching: "Looking for products similar to your photo…",
+      photoResultsTitle: "Products similar to your photo:",
+      photoError:
+        "I couldn't search with that photo. Try another image or ask me in text.",
+    },
+    imageSearch: {
+      buttonAria: "Search by photo",
+      takePhoto: "Take a photo",
+      fromGallery: "Upload from gallery",
+      orText: "or",
+      pageTitle: "Search by photo",
+      pageSubtitle:
+        "Upload a photo of a product and we will show you every similar item in our catalog, sorted by similarity.",
+      uploadCta: "Upload a photo",
+      uploadHint: "JPG, PNG or WebP, up to 5 MB. Your photo is not stored or published.",
+      searching: "Looking for similar products…",
+      resultsTitle: "Products similar to your photo",
+      resultsCountSuffix: "matches sorted by similarity",
+      noResults:
+        "We couldn't find products similar to your photo in the catalog. Try another photo or the text search.",
+      viewMore: "View more",
+      notConfigured:
+        "Photo search is not active yet. Please try the text search.",
+      errorTooBig: "The photo is over 5 MB. Try a lighter one.",
+      errorType: "That file is not a valid image (JPG, PNG or WebP).",
+      errorGeneric: "Something went wrong with the photo search. Please try again.",
+    },
     cart: {
       toastUpdateError: "Could not update the cart.",
       toastCheckoutStartError: "Could not start checkout.",

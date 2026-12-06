@@ -11,6 +11,7 @@ import { HomeBackToTopButton } from "@/components/marketing/HomeBackToTopButton"
 import { I18nProvider } from "@/components/i18n/I18nProvider";
 import { LoginSuccessToast } from "@/components/auth/LoginSuccessToast";
 import { CartAddedToast } from "@/components/store/CartAddedToast";
+import { StoreChatWidget } from "@/components/store/StoreChatWidget";
 import { PendingCheckoutReconciler } from "@/components/store/PendingCheckoutReconciler";
 import { PublicNavigationGuard } from "@/components/errors/PublicNavigationGuard";
 import { getServerLocale } from "@/lib/i18n/server-locale";
@@ -118,6 +119,7 @@ export default async function RootLayout({
           />
           <LoginSuccessToast />
           <CartAddedToast />
+          <StoreChatWidget />
         </I18nProvider>
       </body>
     </html>

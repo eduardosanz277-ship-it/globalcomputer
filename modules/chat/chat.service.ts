@@ -1,0 +1,253 @@
+import "server-only";
+
+import type { Locale } from "@/components/i18n/translations";
+import { translate } from "@/lib/i18n/get-translation";
+import { createSupabaseAdminClient } from "@/lib/supabaseAdmin";
+import { splitFullName, upsertGhlContact } from "@/lib/ghl";
+import {
+  buildChatCatalogContext,
+  type ChatProductCard,
+} from "@/lib/chat/catalog-context";
+import {
+  buildChatWhatsappUrl,
+  getChatSystemPrompt,
+} from "@/lib/chat/knowledge";
+import {
+  generateChatReply,
+  isChatLlmConfigured,
+  type ChatLlmMessage,
+} from "@/lib/chat/llm";
+import { checkRateLimit, getClientIp } from "@/lib/chat/rate-limit";
+
+/**
+ * Orquestación del chatbot de la tienda: límites, registro de la
+ * conversación, contexto real del catálogo, llamada al modelo (aislada en
+ * lib/chat/llm.ts), captura de leads al CRM y traspaso a WhatsApp.
+ * Ningún fallo auxiliar (registro, CRM) rompe la respuesta al cliente.
+ */
+
+export type ChatHistoryItem = { role: "user" | "assistant"; content: string };
+
+export type ChatServiceInput = {
+  sessionId: string;
+  locale: Locale;
+  message: string;
+  history: ChatHistoryItem[];
+};
+
+export type ChatServiceResult = {
+  reply: string;
+  products: ChatProductCard[];
+  whatsappUrl: string;
+  handoff: boolean;
+  llmConfigured: boolean;
+};
+
+export class ChatRateLimitError extends Error {
+  readonly code = "RATE_LIMIT" as const;
+  constructor() {
+    super("RATE_LIMIT");
+    this.name = "ChatRateLimitError";
+  }
+}
+
+const MAX_HISTORY_FOR_MODEL = 12;
+const MAX_MESSAGE_CHARS = 1000;
+
+const HANDOFF_KEYWORDS = [
+  "humano", "persona", "asesor", "agente", "whatsapp", "negociar",
+  "negociacion", "descuento especial", "precio especial", "estimado",
+  "cotizacion de instalacion", "instalacion", "instalar", "human",
+  "agent", "negotiate", "installation", "install", "quote for install",
+  "talk to someone", "real person",
+];
+
+function normalizeText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+function detectHandoff(message: string): boolean {
+  const text = normalizeText(message);
+  return HANDOFF_KEYWORDS.some((keyword) => text.includes(keyword));
+}
+
+const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
+const PHONE_RE = /(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b/;
+
+function detectContact(message: string): { email?: string; phone?: string } {
+  const email = message.match(EMAIL_RE)?.[0];
+  const phone = message.match(PHONE_RE)?.[0];
+  return { email, phone };
+}
+
+/** Registro best-effort: si la tabla aún no existe, se ignora en silencio. */
+async function persistMessage(input: {
+  sessionId: string;
+  locale: Locale;
+  role: "user" | "assistant";
+  content: string;
+  contact?: { email?: string; phone?: string; leadSynced?: boolean };
+}): Promise<void> {
+  try {
+    const admin = createSupabaseAdminClient();
+    const { data: existing, error: lookupError } = await admin
+      .from("chat_conversations")
+      .select("id")
+      .eq("session_id", input.sessionId)
+      .maybeSingle();
+    if (lookupError) return;
+
+    let conversationId = existing?.id as string | undefined;
+    if (!conversationId) {
+      const { data: created, error: insertError } = await admin
+        .from("chat_conversations")
+        .insert({
+          session_id: input.sessionId,
+          locale: input.locale,
+          visitor_email: input.contact?.email ?? null,
+          visitor_phone: input.contact?.phone ?? null,
+          lead_synced_at: input.contact?.leadSynced ? new Date().toISOString() : null,
+        })
+        .select("id")
+        .single();
+      if (insertError || !created) return;
+      conversationId = created.id as string;
+    } else if (input.contact?.email || input.contact?.phone) {
+      await admin
+        .from("chat_conversations")
+        .update({
+          visitor_email: input.contact.email ?? undefined,
+          visitor_phone: input.contact.phone ?? undefined,
+          lead_synced_at: input.contact.leadSynced
+            ? new Date().toISOString()
+            : undefined,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", conversationId);
+    }
+
+    await admin.from("chat_messages").insert({
+      conversation_id: conversationId,
+      role: input.role,
+      content: input.content.slice(0, 4000),
+    });
+  } catch (error) {
+    console.warn("[chat] no se pudo registrar el mensaje:", error);
+  }
+}
+
+async function syncLeadToCrm(input: {
+  email?: string;
+  phone?: string;
+  message: string;
+  history: ChatHistoryItem[];
+}): Promise<void> {
+  const transcript = [...input.history.slice(-6), { role: "user" as const, content: input.message }]
+    .map((m) => `${m.role === "user" ? "Cliente" : "Asistente"}: ${m.content}`)
+    .join("\n")
+    .slice(0, 3000);
+  await upsertGhlContact({
+    email: input.email,
+    phone: input.phone ?? null,
+    tags: ["lead-web", "lead-chat"],
+    source: "Sitio web - Chat de la tienda",
+    note: `Contacto dejado en el chat de la tienda.\n\nConversación:\n${transcript}`,
+  });
+}
+
+export async function handleChatMessage(
+  req: Request,
+  input: ChatServiceInput,
+): Promise<ChatServiceResult> {
+  const ip = getClientIp(req);
+  if (
+    !checkRateLimit(`chat-ip:${ip}`, 30, 10 * 60 * 1000) ||
+    !checkRateLimit(`chat-session:${input.sessionId}`, 40, 60 * 60 * 1000)
+  ) {
+    throw new ChatRateLimitError();
+  }
+
+  const { locale } = input;
+  const message = input.message.slice(0, MAX_MESSAGE_CHARS);
+  const history = input.history
+    .slice(-MAX_HISTORY_FOR_MODEL)
+    .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_MESSAGE_CHARS) }));
+
+  // Contacto dejado por el cliente -> lead al CRM (nunca lanza).
+  const contact = detectContact(message);
+  let leadSynced = false;
+  if (contact.email || contact.phone) {
+    await syncLeadToCrm({ ...contact, message, history });
+    leadSynced = true;
+  }
+
+  await persistMessage({
+    sessionId: input.sessionId,
+    locale,
+    role: "user",
+    content: message,
+    contact: { ...contact, leadSynced },
+  });
+
+  const handoff = detectHandoff(message);
+  const catalog = await buildChatCatalogContext(message, locale);
+
+  const whatsappUrl = buildChatWhatsappUrl(
+    locale === "en"
+      ? `Hi, I was using the store chat and I need help with: ${message}`
+      : `Hola, estaba en el chat de la tienda y necesito ayuda con: ${message}`,
+  );
+
+  const llmConfigured = isChatLlmConfigured();
+  let reply: string | null = null;
+
+  if (llmConfigured) {
+    const systemPrompt = [
+      getChatSystemPrompt(locale),
+      catalog.contextText
+        ? `\nCONTEXTO DEL CATÁLOGO PARA ESTA CONSULTA:\n${catalog.contextText}`
+        : "\nCONTEXTO DEL CATÁLOGO: la búsqueda no encontró productos relacionados con esta consulta. Si el cliente busca un producto, dile que no lo ves en el catálogo y ofrécele WhatsApp; no inventes existencias.",
+      handoff
+        ? "\nEl cliente parece necesitar a un asesor humano: ofrécele con naturalidad pasar a WhatsApp al final de tu respuesta."
+        : "",
+    ].join("\n");
+
+    const modelMessages: ChatLlmMessage[] = [
+      ...history,
+      { role: "user", content: message },
+    ];
+    reply = await generateChatReply({
+      systemPrompt,
+      messages: modelMessages,
+    });
+  }
+
+  if (!reply) {
+    // Respaldo amable (sin proveedor LLM o con fallo): no se fingen
+    // respuestas; se muestran los resultados reales de la búsqueda del
+    // sitio cuando existen y se ofrece el canal humano.
+    const parts = [translate(locale, "storefront.chat.fallback")];
+    if (catalog.cards.length > 0) {
+      parts.push(translate(locale, "storefront.chat.fallbackWithResults"));
+    }
+    reply = parts.join("\n\n");
+  }
+
+  await persistMessage({
+    sessionId: input.sessionId,
+    locale,
+    role: "assistant",
+    content: reply,
+  });
+
+  return {
+    reply,
+    products: catalog.cards,
+    whatsappUrl,
+    handoff,
+    llmConfigured,
+  };
+}

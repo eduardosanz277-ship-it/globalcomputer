@@ -512,6 +512,58 @@ export const es = {
       emptySection:
         "No hay productos disponibles en esta sección por ahora.",
     },
+    chat: {
+      openAria: "Abrir el chat de ayuda",
+      closeAria: "Cerrar el chat",
+      title: "Asistente de la tienda",
+      subtitle: "Productos, precios y envío",
+      greeting:
+        "Hola, soy el asistente de Global Computers USA. Te ayudo a encontrar productos, comparar modelos y resolver dudas de envío y recogida. ¿Qué estás buscando?",
+      placeholder: "Escribe tu mensaje…",
+      send: "Enviar",
+      whatsapp: "Hablar por WhatsApp",
+      fallback:
+        "Gracias por escribirnos. En este momento no puedo responder automáticamente, pero un asesor te atiende enseguida por WhatsApp o por teléfono al 786-395-1076 (Lun–Vie 8 AM–5 PM).",
+      fallbackWithResults:
+        "Mientras tanto, esto es lo más parecido que encontré en la tienda con tu búsqueda:",
+      error:
+        "Algo falló al enviar tu mensaje. Inténtalo de nuevo o escríbenos por WhatsApp.",
+      rateLimited:
+        "Has enviado muchos mensajes seguidos. Espera un momento y vuelve a intentarlo, o escríbenos por WhatsApp.",
+      chipShipping: "¿El envío es gratis?",
+      chipCameras: "Necesito cámaras para mi casa",
+      chipPickup: "¿Puedo recoger en tienda?",
+      chipCompany: "¿Cómo veo precios de compañía?",
+      photoAria: "Buscar por foto",
+      takePhoto: "Tomar foto",
+      fromGallery: "Subir de la galería",
+      photoSearching: "Buscando productos parecidos a tu foto…",
+      photoResultsTitle: "Productos parecidos a tu foto:",
+      photoError:
+        "No pude buscar con esa foto. Prueba con otra imagen o pregúntame por texto.",
+    },
+    imageSearch: {
+      buttonAria: "Buscar por foto",
+      takePhoto: "Tomar foto",
+      fromGallery: "Subir de la galería",
+      orText: "o",
+      pageTitle: "Buscar por foto",
+      pageSubtitle:
+        "Sube una foto de un producto y te mostramos todos los parecidos de nuestro catálogo, ordenados por similitud.",
+      uploadCta: "Subir una foto",
+      uploadHint: "JPG, PNG o WebP, hasta 5 MB. Tu foto no se guarda ni se publica.",
+      searching: "Buscando productos parecidos…",
+      resultsTitle: "Productos parecidos a tu foto",
+      resultsCountSuffix: "coincidencias ordenadas por parecido",
+      noResults:
+        "No encontramos productos parecidos a tu foto en el catálogo. Prueba con otra foto o con el buscador de texto.",
+      viewMore: "Ver más",
+      notConfigured:
+        "La búsqueda por foto todavía no está activa. Prueba con el buscador de texto.",
+      errorTooBig: "La foto supera los 5 MB. Prueba con una más ligera.",
+      errorType: "Ese archivo no es una imagen válida (JPG, PNG o WebP).",
+      errorGeneric: "Algo falló buscando por foto. Inténtalo de nuevo.",
+    },
     cart: {
       toastUpdateError: "No se pudo actualizar el carrito.",
       toastCheckoutStartError: "No se pudo iniciar el pago.",
