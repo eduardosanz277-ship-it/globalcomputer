@@ -1032,7 +1032,7 @@ function orIlike(terms: string[]): string {
       "specifications",
       "specifications_en",
     ]) {
-      parts.push(`${column}.ilike.%"${safe}"%`);
+      parts.push(`${column}.ilike.%${safe}%`);
     }
   }
   return parts.join(",");
