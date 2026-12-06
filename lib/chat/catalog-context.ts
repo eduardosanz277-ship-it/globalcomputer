@@ -325,7 +325,8 @@ type AlarmDevice =
   | "glass"
   | "panic"
   | "extender"
-  | "hub";
+  | "hub"
+  | "keypad";
 
 type DetectedAttributes = {
   brandIds: string[];
@@ -381,6 +382,13 @@ type DetectedAttributes = {
   biometric: boolean;
   /** El cliente pidió una BARRERA (no un motor): subclase de portones. */
   barrier: boolean;
+  /**
+   * El cliente pidió la FOTOCELDA del portón (no el motor): es un
+   * accesorio con nombre propio dentro de la familia, y sin clase
+   * propia el operador (que sí es «de portón») le ganaba el primer
+   * puesto por sopa de conceptos.
+   */
+  photocell: boolean;
   format: ProductFormat | null;
   kind: ProductKind | null;
   alarmDevice: AlarmDevice | null;
@@ -417,6 +425,7 @@ function emptyPartial(): PartialAttributes {
     powerDevice: false,
     biometric: false,
     barrier: false,
+    photocell: false,
     format: null,
     kind: null,
     alarmDevice: null,
@@ -482,6 +491,10 @@ const ALARM_DEVICE_INTENT_RES: Record<AlarmDevice, RegExp> = {
   extender:
     /repetidor|extensor de (senal|señal|rango)|\brex\b|range extender|signal (repeater|extender)|repetidor de (senal|señal)/,
   hub: /\bhub\b|panel de alarma|panel principal|panel de control|central de alarma|centralita|cerebro de la alarma|cerebro del sistema/,
+  // «Teclado» a secas no basta (un lector de tarjetas «con teclado»
+  // no es el teclado de la alarma): exige la palabra comercial o el
+  // contexto de alarma en el mismo mensaje.
+  keypad: /keypad|key ?pad|teclado[^.]{0,30}(alarma|alarm|ajax)|(alarma|alarm|ajax)[^.]{0,30}teclado/,
 };
 
 const ALARM_DEVICE_PRODUCT_RES: Record<AlarmDevice, RegExp> = {
@@ -499,6 +512,7 @@ const ALARM_DEVICE_PRODUCT_RES: Record<AlarmDevice, RegExp> = {
   panic: /boton de panico|panic button|boton de emergencia|botones de emergencia|\bbutton\b|doublebutton/,
   extender: /\brex\b|repetidor|range extender|extensor/,
   hub: /\bhub\b|panel de alarma|panel de control|central de alarma/,
+  keypad: /keypad|teclado/,
 };
 
 /** Cualquier dispositivo de alarma reconocible en el nombre del producto. */
@@ -567,6 +581,7 @@ const ALARM_EVIDENCE_TERMS: Record<AlarmDevice, string[]> = {
   ],
   extender: ["rex", "repetidor", "range extender", "extensor"],
   hub: ["hub", "panel de alarma", "panel de control"],
+  keypad: ["keypad", "teclado"],
 };
 
 const ALARM_DEVICE_LABELS: Record<AlarmDevice, string> = {
@@ -580,6 +595,7 @@ const ALARM_DEVICE_LABELS: Record<AlarmDevice, string> = {
   panic: "botón de pánico / emergencia (panic button)",
   extender: "repetidor / extensor de señal de alarma (range extender)",
   hub: "panel central / hub de la alarma (alarm hub)",
+  keypad: "teclado de la alarma (keypad)",
 };
 
 /**
@@ -798,6 +814,8 @@ function parseAttributesFromText(text: string): PartialAttributes {
   // Barrera: subclase de portones con registro propio (no es un
   // motor: isGateProduct la excluye a propósito de los motores).
   attrs.barrier = /\bbarrera|barrier/.test(t);
+  // Fotocelda: el accesorio nombrado del portón.
+  attrs.photocell = /fotocelda|photocell/.test(t);
 
   // Tecnología: «la quiero IP» frente a análoga/Turbo HD, CON la
   // negación leída («no análoga» = IP, «no IP» = análoga). El token
@@ -1044,6 +1062,7 @@ async function detectAttributes(
         powerDevice: current.powerDevice || fromHistory.powerDevice,
         biometric: current.biometric || fromHistory.biometric,
         barrier: current.barrier || fromHistory.barrier,
+        photocell: current.photocell || fromHistory.photocell,
         format: current.format ?? fromHistory.format,
         kind: current.kind ?? fromHistory.kind,
         alarmDevice: current.alarmDevice ?? fromHistory.alarmDevice,
@@ -1126,6 +1145,7 @@ async function detectAttributes(
     merged.powerDevice ||
     merged.biometric ||
     merged.barrier ||
+    merged.photocell ||
     merged.format !== null ||
     merged.kind !== null ||
     merged.alarmDevice !== null ||
@@ -1420,6 +1440,7 @@ async function mergeIntentIntoAttrs(
     out.powerDevice ||
     out.biometric ||
     out.barrier ||
+    out.photocell ||
     out.format !== null ||
     out.kind !== null ||
     out.alarmDevice !== null ||
@@ -1739,6 +1760,9 @@ async function fetchEvidenceIds(
   }
   if (attrs.barrier) {
     groups.push(orIlike(["barrera", "barrier"]));
+  }
+  if (attrs.photocell) {
+    groups.push(orIlike(["fotocelda", "fotocélula", "photocell"]));
   }
   if (attrs.bulkCable) {
     // El formato a granel se documenta por su medida o su
@@ -2456,6 +2480,7 @@ function scoreRow(
       locale === "en" ? "power supply / transformer" : "fuente de poder / transformador",
     biometric:
       locale === "en" ? "fingerprint / biometric" : "huella / biométrico",
+    photocell: locale === "en" ? "photocell" : "fotocelda",
     poe: "PoE",
     technology:
       attrs.technology === "ip"
@@ -2519,8 +2544,20 @@ function scoreRow(
   }
   let powerBackupOk = false;
   if (attrs.powerBackup) {
-    powerBackupOk = POWER_BACKUP_RE.test(fullText);
-    track(powerBackupOk, L.powerBackup, POWER_BACKUP_RE.test(nameText), true);
+    // La validación DURA exige que el NOMBRE declare el respaldo:
+    // con la ficha entera, el kit de alarma AX PRO «validaba» como
+    // UPS porque su hub trae batería de respaldo en las
+    // especificaciones, y el chat lo presentaba como el UPS
+    // verificado (fallo en vivo 2026-12-06). La mención en la ficha
+    // sigue sumando el punto blando; el nombre manda en lo duro.
+    const backupInName = POWER_BACKUP_RE.test(nameText);
+    powerBackupOk = backupInName;
+    track(
+      POWER_BACKUP_RE.test(fullText),
+      L.powerBackup,
+      backupInName,
+      true,
+    );
   }
   let bulkCableOk = false;
   if (attrs.bulkCable) {
@@ -2556,6 +2593,11 @@ function scoreRow(
   if (attrs.biometric) {
     biometricOk = /huella|fingerprint|biometrico|biometric/.test(nameText);
     track(biometricOk, L.biometric, biometricOk, true);
+  }
+  let photocellOk = false;
+  if (attrs.photocell) {
+    photocellOk = /fotocelda|fotocelula|photocell/.test(nameText);
+    track(photocellOk, L.photocell, photocellOk, true);
   }
   if (attrs.poe) {
     const poeOk = /\bpoe\b/.test(fullText) && !/no poe|sin poe|non poe/.test(nameText);
@@ -2648,6 +2690,7 @@ function scoreRow(
     (!attrs.storageDevice || storageOk) &&
     (!attrs.powerDevice || powerOk) &&
     (!attrs.biometric || biometricOk) &&
+    (!attrs.photocell || photocellOk) &&
     (attrs.resolutionMp === null || resolutionOk) &&
     (attrs.technology === null || technologyOk);
 
@@ -2695,6 +2738,7 @@ async function attributeSearch(
     (attrs.storageDevice ? 1 : 0) +
     (attrs.powerDevice ? 1 : 0) +
     (attrs.biometric ? 1 : 0) +
+    (attrs.photocell ? 1 : 0) +
     (attrs.format ? 1 : 0) +
     (attrs.channels !== null ? 1 : 0) +
     (attrs.poe ? 1 : 0) +
@@ -2818,6 +2862,8 @@ async function attributeSearch(
     requested.push(locale === "en" ? "fingerprint / biometric" : "huella / biométrico");
   if (attrs.barrier)
     requested.push(locale === "en" ? "barrier" : "barrera");
+  if (attrs.photocell)
+    requested.push(locale === "en" ? "photocell" : "fotocelda");
   if (attrs.format) requested.push(attrs.format);
   if (attrs.channels !== null)
     requested.push(
@@ -3381,6 +3427,7 @@ async function conceptSearch(
       : []),
   ].join("\n");
 
+  const topNameHits = Math.max(0, ...top.map((s) => s.nameHits));
   return {
     cards,
     contextText,
@@ -3389,7 +3436,12 @@ async function conceptSearch(
     // por familia/dispositivo: con familia fuerte o dispositivo
     // fijados, sus tarjetas también son de la familia pedida por
     // construcción (la barrera y el videoportero ganaban por esta
-    // vía y el portón de familia no los cubría).
+    // vía y el portón de familia no los cubría). Y cuando el nombre
+    // del mejor candidato cubre por sí solo dos o más conceptos del
+    // pedido («switch» + «poe» + «8 puertos» en el nombre del
+    // switch), el producto ES lo nombrado aunque la familia no
+    // tenga clase determinista (red no la tiene): la negación de
+    // apertura sobre él también es falsa.
     familyVerified:
       effectiveAttrs.alarmDevice !== null ||
       effectiveAttrs.kind === "gate" ||
@@ -3397,8 +3449,9 @@ async function conceptSearch(
       effectiveAttrs.kind === "kit" ||
       effectiveAttrs.kind === "nvr" ||
       effectiveAttrs.kind === "dvr" ||
-      effectiveAttrs.kind === "recorder",
-    topNameHits: Math.max(0, ...top.map((s) => s.nameHits)),
+      effectiveAttrs.kind === "recorder" ||
+      topNameHits >= 2,
+    topNameHits,
   };
 }
 
@@ -3418,6 +3471,7 @@ function isBrandOnly(attrs: DetectedAttributes): boolean {
     !attrs.powerDevice &&
     !attrs.biometric &&
     !attrs.barrier &&
+    !attrs.photocell &&
     attrs.format === null &&
     attrs.kind === null &&
     attrs.alarmDevice === null &&
@@ -3465,6 +3519,7 @@ function emptyDetectedAttributes(): DetectedAttributes {
     powerDevice: false,
     biometric: false,
     barrier: false,
+    photocell: false,
     format: null,
     kind: null,
     alarmDevice: null,
@@ -3746,6 +3801,7 @@ export async function buildChatCatalogContext(
       attrs.storageDevice ||
       attrs.powerDevice ||
       attrs.biometric ||
+      attrs.photocell ||
       attrs.resolutionMp !== null ||
       attrs.technology !== null;
     if (attrStrong && byAttributes && hardRequested && byAttributes.topHardOk) {

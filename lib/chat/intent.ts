@@ -77,7 +77,8 @@ export type StructuredAlarmDevice =
   | "glass"
   | "panic"
   | "extender"
-  | "hub";
+  | "hub"
+  | "keypad";
 
 export type StructuredQuery = {
   family: StructuredFamily | null;
@@ -109,7 +110,7 @@ const STRUCTURED_FAMILIES: ReadonlySet<string> = new Set([
 ]);
 const STRUCTURED_DEVICES: ReadonlySet<string> = new Set([
   "door_contact", "motion", "smoke", "flood", "siren", "glass",
-  "panic", "extender", "hub",
+  "panic", "extender", "hub", "keypad",
 ]);
 const STRUCTURED_FORMATS: ReadonlySet<string> = new Set([
   "bullet", "turret", "dome", "ptz",
@@ -145,7 +146,7 @@ const INTENT_SYSTEM_PROMPT = [
   "- «la maquinita / el motorcito del portón» = gate. «el timbre con cámara» = intercom.",
   "- «pa que no se apague nada cuando se va la luz» = power (powerBackup true). «donde se guardan las grabaciones» puede ser el grabador (recorder) o el disco (storage): si habla de capacidad en TB es storage; si habla de canales es recorder.",
   "",
-  "query.alarmDevice (solo si family es \"alarm\"): \"door_contact\" (contacto de puerta/ventana, sensor de apertura), \"motion\" (movimiento/PIR), \"smoke\" (humo, incendio, calor, monóxido), \"flood\" (inundación, fuga de agua), \"siren\" (sirena), \"glass\" (rotura de cristal/vidrio), \"panic\" (botón de pánico/emergencia), \"extender\" (repetidor/extensor de señal de la alarma), \"hub\" (el panel central de la alarma: «el cerebro», «el panel principal», «la central»). Si pide la alarma en general sin dispositivo, déjalo null.",
+  "query.alarmDevice (solo si family es \"alarm\"): \"door_contact\" (contacto de puerta/ventana, sensor de apertura), \"motion\" (movimiento/PIR), \"smoke\" (humo, incendio, calor, monóxido), \"flood\" (inundación, fuga de agua), \"siren\" (sirena), \"glass\" (rotura de cristal/vidrio), \"panic\" (botón de pánico/emergencia), \"extender\" (repetidor/extensor de señal de la alarma), \"hub\" (el panel central de la alarma: «el cerebro», «el panel principal», «la central»), \"keypad\" (el teclado de la alarma). Si pide la alarma en general sin dispositivo, déjalo null.",
   "",
   "query.brand: la marca que el cliente nombra o la que el historial inmediato establece (\"Ajax\", \"Hikvision\", \"Uniview\"...), sin inventar marcas no mencionadas. query.excludedBrands: las marcas que RECHAZA («que no sea Hikvision», «menos Ajax», \"not Uniview\").",
   "",
