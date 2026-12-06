@@ -3791,9 +3791,28 @@ export async function buildChatCatalogContext(
         // la respuesta honesta es cero tarjetas) porque la vista
         // sin familia validaba por sopa de tokens («sensor» CMOS
         // y «agua» de la resistencia IP de las fichas de cámara).
+        // Ni tampoco suelta una familia FUERTE del mensaje actual
+        // (portones, videoporteros, kits, NVR/DVR literales): esa
+        // familia no es un secuestro por palabra de propósito, es
+        // el sustantivo del pedido, y soltarla dejaba que «barrera
+        // pa controlar la entrada del parqueo» lo ganara la vista
+        // sin familia con teclados de acceso (fallo en vivo
+        // 2026-12-06). La vista semántica solo escapa de familias
+        // DÉBILES (la «cámara» de «switch poe pa conectar camaras»).
+        const strongFamily =
+          attrs.currentAlarmDevice !== null ||
+          (attrs.currentKind !== null &&
+            attrs.currentKind === attrs.kind &&
+            (attrs.kind === "intercom" ||
+              attrs.kind === "gate" ||
+              attrs.kind === "kit" ||
+              attrs.kind === "nvr" ||
+              attrs.kind === "dvr"));
         const semanticAttrs: DetectedAttributes = attrs.currentAlarmDevice
           ? { ...attrs, kind: "alarm", format: null }
-          : { ...attrs, kind: null, alarmDevice: null, format: null };
+          : strongFamily
+            ? { ...attrs, format: null }
+            : { ...attrs, kind: null, alarmDevice: null, format: null };
         semantic = await conceptSearch(semanticAttrs, intent, locale);
       } catch (error) {
         console.error("[chat] fallo la vista semántica:", error);
