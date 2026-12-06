@@ -9,14 +9,22 @@ import { cn } from "@/utils/cn";
  * temporal de fondos en la tarjeta, sin cobro; la tienda captura el cobro
  * manualmente cuando confirma la disponibilidad y despacha el pedido.
  */
-export function ProductPaymentHoldNotice({ className }: { className?: string }) {
+export function ProductPaymentHoldNotice({
+  className,
+  compact = false,
+}: {
+  className?: string;
+  /** Letra un punto menor y renglones más juntos (pie del cajón). */
+  compact?: boolean;
+}) {
   const { t } = useI18n();
 
   return (
     <p
       role="note"
       className={cn(
-        "flex items-start gap-2 text-[13px] leading-relaxed text-muted-foreground",
+        "flex items-start gap-2 text-muted-foreground",
+        compact ? "text-xs leading-snug" : "text-[13px] leading-relaxed",
         className,
       )}
     >

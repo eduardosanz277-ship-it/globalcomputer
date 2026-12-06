@@ -122,7 +122,7 @@ export function StoreCartDrawer({
             </div>
           </SlideOverFooter>
         ) : showCartReady ? (
-          <SlideOverFooter className="flex-col items-stretch gap-0 border-t-0 bg-background px-4 py-5">
+          <SlideOverFooter className="flex-col items-stretch gap-0 border-t-0 bg-background px-4 py-3.5">
             <StoreCartOrderSummary
               items={items}
               productsById={productsById}

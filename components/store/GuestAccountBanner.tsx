@@ -2,6 +2,7 @@
 
 import { useI18n } from "@/components/i18n/I18nProvider";
 import { gcSetAuthNext } from "@/lib/store-cart";
+import { cn } from "@/utils/cn";
 import { ArrowRight, UserRoundPlus } from "lucide-react";
 import Link from "next/link";
 
@@ -11,9 +12,12 @@ import Link from "next/link";
  */
 export function GuestAccountBanner({
   onNavigate,
+  compact = false,
 }: {
   /** Al navegar al registro/login (p. ej. cerrar el cajón del carrito). */
   onNavigate?: () => void;
+  /** Medidas reducidas (pie fijo del cajón); los textos no cambian. */
+  compact?: boolean;
 }) {
   const { t } = useI18n();
 
@@ -27,10 +31,18 @@ export function GuestAccountBanner({
   return (
     <div
       role="note"
-      className="rounded-xl border border-primary/25 border-l-[3px] border-l-primary bg-[color-mix(in_srgb,#357fd2_9%,white)] px-3.5 py-3 shadow-sm"
+      className={cn(
+        "rounded-xl border border-primary/25 border-l-[3px] border-l-primary bg-[color-mix(in_srgb,#357fd2_9%,white)] shadow-sm",
+        compact ? "px-3 py-2.5" : "px-3.5 py-3",
+      )}
     >
-      <div className="flex items-start gap-2.5">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#357fd2]/10 text-[#357fd2]">
+      <div className={cn("flex items-start", compact ? "gap-2" : "gap-2.5")}>
+        <span
+          className={cn(
+            "flex shrink-0 items-center justify-center rounded-lg bg-[#357fd2]/10 text-[#357fd2]",
+            compact ? "h-8 w-8" : "h-9 w-9",
+          )}
+        >
           <UserRoundPlus className="h-5 w-5" strokeWidth={1.8} aria-hidden />
         </span>
         <div className="min-w-0 flex-1 space-y-1">
@@ -42,7 +54,12 @@ export function GuestAccountBanner({
           </p>
         </div>
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div
+        className={cn(
+          "flex flex-wrap items-center gap-x-3 gap-y-2",
+          compact ? "mt-2" : "mt-3",
+        )}
+      >
         <Link
           href="/register"
           onClick={handleAuthNavigate}

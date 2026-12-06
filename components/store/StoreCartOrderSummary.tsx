@@ -339,7 +339,7 @@ export function StoreCartOrderSummary({
       size={variant === "page" ? "lg" : "default"}
       className={cn(
         "w-full rounded-xl",
-        variant === "drawer" && "sm:flex-1",
+        variant === "drawer" && "h-8 sm:flex-1",
         variant === "page" && "md:flex-1 lg:h-10 lg:flex-none lg:w-full",
       )}
       disabled={checkoutDisabled}
@@ -431,14 +431,16 @@ export function StoreCartOrderSummary({
   return (
     <div
       className={cn(
-        "space-y-4",
+        variant === "drawer" ? "space-y-3 px-0" : "space-y-4",
         variant === "page" &&
           "lg:rounded-2xl lg:border lg:border-border/60 lg:bg-card lg:p-6 lg:shadow-soft",
-        variant === "drawer" && "px-0",
       )}
     >
       {isGuest && showGuestBanner ? (
-        <GuestAccountBanner onNavigate={onGuestBannerNavigate} />
+        <GuestAccountBanner
+          onNavigate={onGuestBannerNavigate}
+          compact={variant === "drawer"}
+        />
       ) : null}
 
       {hasOffer && !offerApplies ? (
@@ -457,7 +459,7 @@ export function StoreCartOrderSummary({
         </h2>
       ) : null}
 
-      <div className="space-y-3">
+      <div className={variant === "drawer" ? "space-y-2" : "space-y-3"}>
         <div
           className={cn(
             "flex items-baseline justify-between gap-2",
@@ -593,7 +595,12 @@ export function StoreCartOrderSummary({
           </>
         )}
 
-        <div className="flex items-baseline justify-between gap-2 border-t border-border pt-3">
+        <div
+          className={cn(
+            "flex items-baseline justify-between gap-2 border-t border-border",
+            variant === "drawer" ? "pt-2" : "pt-3",
+          )}
+        >
           <span
             className={cn(
               "font-semibold text-foreground",
@@ -669,7 +676,7 @@ export function StoreCartOrderSummary({
               onClick={onContinueShopping}
               className={cn(
                 buttonVariants({ variant: "outline" }),
-                "w-full rounded-xl sm:flex-1",
+                "h-8 w-full rounded-xl sm:flex-1",
               )}
             >
               {t("storefront.cart.viewCart")}
@@ -684,7 +691,10 @@ export function StoreCartOrderSummary({
       ) : null}
 
       {!requiresQuote && (variant === "page" || items.length > 0) ? (
-        <ProductPaymentHoldNotice className="pt-1" />
+        <ProductPaymentHoldNotice
+          className="pt-1"
+          compact={variant === "drawer"}
+        />
       ) : null}
     </div>
   );
