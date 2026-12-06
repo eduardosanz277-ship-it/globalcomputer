@@ -771,8 +771,23 @@ export async function diagnoseImageSearch(input: {
     .sort((a, b) => b.similarity - a.similarity);
   const meta = await hydrateCandidateMeta(
     admin,
-    sorted.slice(0, 80).map((row) => row.product_id),
+    sorted.map((row) => row.product_id),
   );
+  const familyBest: Record<string, { best: number; count: number; bestSku: string | null }> = {};
+  for (const row of sorted) {
+    const candidate = meta.get(row.product_id);
+    if (!candidate) continue;
+    const entry = (familyBest[candidate.family] ??= {
+      best: 0,
+      count: 0,
+      bestSku: null,
+    });
+    entry.count += 1;
+    if (row.similarity > entry.best) {
+      entry.best = Number(row.similarity.toFixed(4));
+      entry.bestSku = candidate.sku;
+    }
+  }
   const describe = (row: { product_id: string; similarity: number }) => {
     const candidate = meta.get(row.product_id);
     return {
@@ -836,7 +851,8 @@ export async function diagnoseImageSearch(input: {
     fullTop: Number(fusion.fullTop.toFixed(4)),
     strong: fusion.strong,
     fusedCount: sorted.length,
-    fusedTop: sorted.slice(0, 40).map(describe),
+    familyBest,
+    fusedTop: sorted.slice(0, 100).map(describe),
     textMatches,
     watch,
   };
