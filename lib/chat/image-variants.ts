@@ -29,6 +29,37 @@ const CROP_SCALES: Array<{ field: string; scale: number }> = [
 
 const MAX_VARIANT_DIMENSION = 1280;
 
+/**
+ * Lado mayor máximo de la foto principal que viaja al servidor. Las
+ * fotos de los teléfonos actuales llegan a 24–48 Mpx: el proveedor de
+ * embeddings rechaza por encima de 16 Mpx (fallo en vivo del
+ * 2026-12-06) y el archivo original infla la subida sin aportar
+ * detalle útil al modelo visual. 2048 px por lado basta de sobra; el
+ * servidor aplica la misma normalización como red de seguridad.
+ */
+const MAX_PHOTO_DIMENSION = 2048;
+
+async function normalizedMainPhotoBlob(
+  img: HTMLImageElement,
+): Promise<Blob | null> {
+  const srcW = img.naturalWidth;
+  const srcH = img.naturalHeight;
+  if (!srcW || !srcH) return null;
+  if (Math.max(srcW, srcH) <= MAX_PHOTO_DIMENSION) return null;
+  const ratio = MAX_PHOTO_DIMENSION / Math.max(srcW, srcH);
+  const outW = Math.max(1, Math.round(srcW * ratio));
+  const outH = Math.max(1, Math.round(srcH * ratio));
+  const canvas = document.createElement("canvas");
+  canvas.width = outW;
+  canvas.height = outH;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(img, 0, 0, outW, outH);
+  return new Promise((resolve) =>
+    canvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.9),
+  );
+}
+
 function loadImage(file: File): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
@@ -71,26 +102,39 @@ async function centerCropBlob(
 }
 
 /**
- * Agrega al FormData la foto original («photo») y, si el navegador puede,
- * sus recortes centrales («photo_c80», «photo_c65»). Nunca lanza: la
- * búsqueda sigue siendo válida sin recortes.
+ * Agrega al FormData la foto principal («photo», reducida a un máximo
+ * de 2048 px por lado si el original es mayor) y, si el navegador
+ * puede, sus recortes centrales («photo_c80», «photo_c65»). Nunca
+ * lanza: si el navegador no puede procesar la imagen, viaja el archivo
+ * original y el servidor normaliza en su lado.
  */
 export async function appendPhotoWithCenterCrops(
   form: FormData,
   file: File,
 ): Promise<void> {
-  form.append("photo", file);
+  let img: HTMLImageElement | null = null;
   try {
-    const img = await loadImage(file);
-    for (const { field, scale } of CROP_SCALES) {
-      try {
-        const blob = await centerCropBlob(img, scale);
-        if (blob) form.append(field, blob, `${field}.jpg`);
-      } catch {
-        // Un recorte que falla no bloquea la búsqueda.
-      }
-    }
+    img = await loadImage(file);
   } catch {
-    // Sin recortes: el servidor trabaja solo con la foto completa.
+    img = null;
+  }
+  if (!img) {
+    form.append("photo", file);
+    return;
+  }
+  try {
+    const main = await normalizedMainPhotoBlob(img);
+    if (main) form.append("photo", main, "photo.jpg");
+    else form.append("photo", file);
+  } catch {
+    form.append("photo", file);
+  }
+  for (const { field, scale } of CROP_SCALES) {
+    try {
+      const blob = await centerCropBlob(img, scale);
+      if (blob) form.append(field, blob, `${field}.jpg`);
+    } catch {
+      // Un recorte que falla no bloquea la búsqueda.
+    }
   }
 }

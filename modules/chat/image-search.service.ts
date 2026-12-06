@@ -48,6 +48,14 @@ import {
  * - VACÍO HONESTO: una foto de algo que la tienda no vende puntúa como
  *   máximo 0.37 en cualquier vista (medido con una foto de un perro),
  *   muy por debajo del suelo débil de 0.70: sigue devolviendo vacío.
+ * - SIN ERROR GENÉRICO POR UNA VISTA (segunda corrección del
+ *   2026-12-06, fallo en vivo de las 09:09): la foto original del
+ *   iPhone de Jose superaba el límite de 16 Mpx del proveedor y la
+ *   vista completa era un punto único de fallo: la búsqueda moría con
+ *   error aunque los recortes eran válidos. Ahora toda imagen se
+ *   normaliza antes de embeber (lib/chat/image-embed.ts: máximo
+ *   2048 px por lado, orientación EXIF horneada) y cada vista degrada
+ *   por separado: si una falla, la búsqueda sigue con las demás.
  */
 
 export class ImageSearchNotConfiguredError extends Error {
@@ -260,21 +268,46 @@ export async function searchProductsByImage(
     throw new ImageSearchNotConfiguredError();
   }
 
-  const embedding = await embedImage({
+  const admin = createSupabaseAdminClient();
+
+  // DEGRADACIÓN POR VISTAS (corregido el 2026-12-06): ninguna vista es
+  // un punto único de fallo. La versión anterior embebía primero la
+  // foto completa y lanzaba ImageSearchProviderError si esa sola
+  // llamada fallaba — así murió la búsqueda en vivo de Jose aunque los
+  // recortes, válidos, viajaban en la misma petición. Ahora cada vista
+  // (completa y recortes) se embebe y se consulta por separado; la
+  // búsqueda sigue con las vistas que tenga, y solo si NINGUNA vista
+  // produce embedding se reporta fallo del proveedor, y solo si TODAS
+  // las consultas al índice fallan se reporta no configurado.
+  let rpcAttempts = 0;
+  let rpcFailures = 0;
+  const matchRowsSafe = async (
+    embedding: number[],
+  ): Promise<MatchRow[] | null> => {
+    rpcAttempts += 1;
+    try {
+      return await matchRows(admin, embedding);
+    } catch (error) {
+      if (error instanceof ImageSearchNotConfiguredError) {
+        rpcFailures += 1;
+        return null;
+      }
+      throw error;
+    }
+  };
+
+  const fullEmbedding = await embedImage({
     base64: input.base64,
     mimeType: input.mimeType,
   });
-  if (!embedding) throw new ImageSearchProviderError();
-
-  const admin = createSupabaseAdminClient();
-  const fullRows = await matchRows(admin, embedding);
-  const fullTop = fullRows.reduce(
+  const fullRows = fullEmbedding ? await matchRowsSafe(fullEmbedding) : null;
+  const fullTop = (fullRows ?? []).reduce(
     (max, row) => Math.max(max, Number(row.similarity)),
     0,
   );
 
   let rows: MatchRow[];
-  if (fullTop >= STRONG_TRIGGER_SIMILARITY) {
+  if (fullRows && fullTop >= STRONG_TRIGGER_SIMILARITY) {
     // MODO FUERTE: la imagen completa reconoce el producto; manda su
     // ranking con el umbral histórico.
     const strong = minSimilarity();
@@ -282,9 +315,11 @@ export async function searchProductsByImage(
       .filter((row) => Number(row.similarity) >= strong)
       .slice(0, MAX_MATCHES);
   } else {
-    // MODO DÉBIL: foto de cliente real (caja, pantallazo, escena). Se
-    // embeben los recortes centrales y se fusiona por máximo por
-    // producto: la vista que mejor encuadra el producto manda.
+    // MODO DÉBIL: foto de cliente real (caja, pantallazo, escena, en la
+    // mano). Se embeben los recortes centrales y se fusiona por máximo
+    // por producto: la vista que mejor encuadra el producto manda. Si
+    // la vista completa falló al embeber o al consultar, los recortes
+    // solos sostienen la búsqueda.
     const bestById = new Map<string, number>();
     const absorb = (list: MatchRow[]) => {
       for (const row of list) {
@@ -293,7 +328,8 @@ export async function searchProductsByImage(
         if (sim > (bestById.get(id) ?? 0)) bestById.set(id, sim);
       }
     };
-    absorb(fullRows);
+    let anyEmbedding = Boolean(fullEmbedding);
+    if (fullRows) absorb(fullRows);
     const variants = (input.variants ?? []).slice(0, 2);
     if (variants.length > 0) {
       const variantEmbeddings = await Promise.all(
@@ -303,8 +339,14 @@ export async function searchProductsByImage(
       );
       for (const variantEmbedding of variantEmbeddings) {
         if (!variantEmbedding) continue;
-        absorb(await matchRows(admin, variantEmbedding));
+        anyEmbedding = true;
+        const variantRows = await matchRowsSafe(variantEmbedding);
+        if (variantRows) absorb(variantRows);
       }
+    }
+    if (!anyEmbedding) throw new ImageSearchProviderError();
+    if (rpcAttempts > 0 && rpcFailures === rpcAttempts) {
+      throw new ImageSearchNotConfiguredError();
     }
     const weak = weakMinSimilarity();
     rows = [...bestById.entries()]
