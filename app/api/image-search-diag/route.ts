@@ -37,6 +37,11 @@ export async function POST(req: Request) {
     typeof watchRaw === "string" && watchRaw.trim()
       ? watchRaw.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 12)
       : undefined;
+  const cosineRaw = form.get("cosine");
+  const cosineSkus =
+    typeof cosineRaw === "string" && cosineRaw.trim()
+      ? cosineRaw.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 12)
+      : undefined;
 
   try {
     const buffer = Buffer.from(await file.arrayBuffer());
@@ -44,6 +49,7 @@ export async function POST(req: Request) {
       base64: buffer.toString("base64"),
       mimeType: file.type,
       watchSkus,
+      cosineSkus,
     });
     return NextResponse.json(result);
   } catch (error) {

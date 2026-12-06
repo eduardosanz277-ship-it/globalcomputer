@@ -760,6 +760,7 @@ export async function diagnoseImageSearch(input: {
   base64: string;
   mimeType: string;
   watchSkus?: string[];
+  cosineSkus?: string[];
 }): Promise<Record<string, unknown>> {
   const admin = createSupabaseAdminClient();
   const [read, fusion] = await Promise.all([
@@ -846,12 +847,45 @@ export async function diagnoseImageSearch(input: {
         : null,
     };
   }
+  let exactCosines: Record<string, unknown> | null = null;
+  if (input.cosineSkus && input.cosineSkus.length > 0) {
+    const ids: string[] = [];
+    for (const sku of input.cosineSkus) {
+      const { data } = await admin
+        .from("products")
+        .select("id")
+        .eq("sku", sku)
+        .limit(1);
+      const row = (data ?? [])[0] as Record<string, unknown> | undefined;
+      if (row) ids.push(String(row.id));
+    }
+    const sims = await textMatchSimilarities(admin, ids, fusion.viewEmbeddings);
+    exactCosines = {};
+    for (const sku of input.cosineSkus) {
+      const { data } = await admin
+        .from("products")
+        .select("id")
+        .eq("sku", sku)
+        .limit(1);
+      const row = (data ?? [])[0] as Record<string, unknown> | undefined;
+      const id = row ? String(row.id) : null;
+      exactCosines[sku] = {
+        exactCosine:
+          id && sims.get(id) != null ? Number(sims.get(id)!.toFixed(4)) : null,
+        rpcFused:
+          id && fusion.fused.has(id)
+            ? Number(fusion.fused.get(id)!.toFixed(4))
+            : null,
+      };
+    }
+  }
   return {
     vision: read,
     fullTop: Number(fusion.fullTop.toFixed(4)),
     strong: fusion.strong,
     fusedCount: sorted.length,
     familyBest,
+    exactCosines,
     fusedTop: sorted.slice(0, 100).map(describe),
     textMatches,
     watch,
