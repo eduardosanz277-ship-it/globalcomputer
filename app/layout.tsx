@@ -10,6 +10,7 @@ import { ConditionalSiteFooter } from "@/components/marketing/ConditionalSiteFoo
 import { HomeBackToTopButton } from "@/components/marketing/HomeBackToTopButton";
 import { I18nProvider } from "@/components/i18n/I18nProvider";
 import { LoginSuccessToast } from "@/components/auth/LoginSuccessToast";
+import { CartAddedToast } from "@/components/store/CartAddedToast";
 import { PendingCheckoutReconciler } from "@/components/store/PendingCheckoutReconciler";
 import { PublicNavigationGuard } from "@/components/errors/PublicNavigationGuard";
 import { getServerLocale } from "@/lib/i18n/server-locale";
@@ -116,6 +117,7 @@ export default async function RootLayout({
             toastClassName="pointer-events-auto"
           />
           <LoginSuccessToast />
+          <CartAddedToast />
         </I18nProvider>
       </body>
     </html>

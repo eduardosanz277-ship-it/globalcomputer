@@ -27,6 +27,7 @@ export function StoreCartCompatibles({
   enabled = true,
   onProductNavigate,
   maxVisible,
+  notifyAdded = true,
 }: {
   items: GcCartItem[];
   tier: StorefrontPriceTier;
@@ -34,6 +35,11 @@ export function StoreCartCompatibles({
   onProductNavigate?: () => void;
   /** Límite de sugerencias pintadas (el cajón pasa 3 para quedar compacto). */
   maxVisible?: number;
+  /**
+   * El cajón pasa `false`: agregar desde sus sugerencias no muestra el aviso
+   * «Añadido al carrito» porque el cajón ya está abierto.
+   */
+  notifyAdded?: boolean;
 }) {
   const { t, locale } = useI18n();
   const idsKey = useMemo(
@@ -84,7 +90,7 @@ export function StoreCartCompatibles({
   async function handleAdd(productId: string) {
     setAddingId(productId);
     try {
-      await gcCartAddProduct(productId, 1);
+      await gcCartAddProduct(productId, 1, undefined, { notifyAdded });
       setProducts((current) => current.filter((p) => p.id !== productId));
     } finally {
       setAddingId(null);

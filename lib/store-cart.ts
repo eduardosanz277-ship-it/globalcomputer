@@ -11,6 +11,11 @@ import {
 
 export const GC_CART_STORAGE_KEY = "gc-store-cart";
 export const GC_CART_OPEN_EVENT = "gc-cart-open";
+/**
+ * Se disparó un alta en el carrito. Ya NO abre el cajón: lo escucha el aviso
+ * breve «Añadido al carrito» (CartAddedToast), que ofrece abrirlo a demanda.
+ */
+export const GC_CART_ADDED_EVENT = "gc-cart-added";
 
 /** Selección de variante con la que se añade un producto configurable. */
 export type GcCartVariantSelection = {
@@ -219,6 +224,13 @@ export async function gcCartAddProduct(
   productId: string,
   qty = 1,
   variant?: GcCartVariantSelection,
+  options?: {
+    /**
+     * Sin aviso cuando el alta ocurre dentro del propio cajón (sugerencias
+     * «Completa tu compra»): el cajón ya está abierto y la vista se actualiza.
+     */
+    notifyAdded?: boolean;
+  },
 ): Promise<void> {
   if (typeof window === "undefined") return;
   const meta = ensureActiveCartMeta();
@@ -252,7 +264,10 @@ export async function gcCartAddProduct(
     updateLocalLine(productId, response.qty);
   }
   extendCartExpiration(meta.token);
-  window.dispatchEvent(new CustomEvent(GC_CART_OPEN_EVENT));
+  // Agregar ya no abre el cajón: solo avisa (toast con «Ver carrito»).
+  if (options?.notifyAdded !== false) {
+    window.dispatchEvent(new CustomEvent(GC_CART_ADDED_EVENT));
+  }
 }
 
 export async function gcCartRemoveProduct(

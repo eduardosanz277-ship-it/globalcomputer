@@ -546,6 +546,7 @@ export const en = {
       openCheckout: "Opening checkout",
       payWithStripe: "Pay",
       viewCart: "View cart",
+      addedToCart: "Added to cart",
       sectionSeparatorAria: "Cart sections separator",
       offerBanner:
         "Save {pct}% on purchases of {amount} or more!",

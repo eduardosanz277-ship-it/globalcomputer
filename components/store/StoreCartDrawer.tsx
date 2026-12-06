@@ -216,6 +216,7 @@ export function StoreCartDrawer({
             enabled={drawerActive}
             onProductNavigate={handleClose}
             maxVisible={3}
+            notifyAdded={false}
           />
         </div>
       )}

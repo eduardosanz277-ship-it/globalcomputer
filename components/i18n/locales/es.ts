@@ -553,6 +553,7 @@ export const es = {
       openCheckout: "Abriendo pago",
       payWithStripe: "Pagar",
       viewCart: "Ver carrito",
+      addedToCart: "Añadido al carrito",
       sectionSeparatorAria: "Separador de secciones del carrito",
       offerBanner:
         "¡Ahorra un {pct}% en compras de {amount} o más!",
