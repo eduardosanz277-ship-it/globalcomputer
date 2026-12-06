@@ -395,7 +395,7 @@ const ALARM_DEVICE_PRODUCT_RES: Record<AlarmDevice, RegExp> = {
   door_contact:
     /door ?protect|contacto magnetico|sensor de apertura|sensores de apertura|magnetic contact|door ?contact|sensor magnetico|contacto de puerta|contacto de ventana/,
   motion:
-    /motion ?protect|sensor de movimiento|detector de movimiento|sensores de movimiento|motion (sensor|detector)/,
+    /motion ?protect|sensor de movimiento|detector de movimiento|sensores de movimiento|motion (sensor|detector)|detector pir|\bpir\b/,
   smoke:
     /fire ?protect|detector de humo|sensor de humo|detectores de humo|detector de incendio|sensor de incendio|detectores de incendio|smoke|detector de calor|monoxido/,
   flood:
@@ -403,7 +403,7 @@ const ALARM_DEVICE_PRODUCT_RES: Record<AlarmDevice, RegExp> = {
   siren: /siren|sirena|sirenas/,
   glass:
     /glass ?protect|glass ?break|glassbreak|rotura de cristal|detector de cristal|sensor de cristal|sensores de apertura y cristal/,
-  panic: /boton de panico|panic button|boton de emergencia|botones de emergencia/,
+  panic: /boton de panico|panic button|boton de emergencia|botones de emergencia|\bbutton\b|doublebutton/,
 };
 
 /** Cualquier dispositivo de alarma reconocible en el nombre del producto. */
@@ -431,6 +431,8 @@ const ALARM_EVIDENCE_TERMS: Record<AlarmDevice, string[]> = {
     "detector de movimiento",
     "motion sensor",
     "motion detector",
+    "detector pir",
+    "pir detector",
   ],
   smoke: [
     "fireprotect",
@@ -465,6 +467,8 @@ const ALARM_EVIDENCE_TERMS: Record<AlarmDevice, string[]> = {
     "panic button",
     "botón de emergencia",
     "boton de emergencia",
+    "button",
+    "doublebutton",
   ],
 };
 
@@ -1973,8 +1977,24 @@ async function conceptSearch(
     let nameTypeHits = 0;
     let fullHits = 0;
     for (const concept of concepts) {
-      if (nameTypeText.includes(concept)) nameTypeHits += 1;
-      else if (fullText.includes(concept)) fullHits += 1;
+      // Un concepto corto de una sola palabra exige frontera de
+      // palabra: como subcadena libre, «agua» validaba un
+      // «viertaaguas» de chapa (perfil de portón CAME) como sensor de
+      // inundación. Las frases y las palabras largas van por subcadena.
+      const shortSingle =
+        !concept.includes(" ") && concept.length <= 5
+          ? new RegExp(
+              `\\b${concept.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`,
+            )
+          : null;
+      const inNameType = shortSingle
+        ? shortSingle.test(nameTypeText)
+        : nameTypeText.includes(concept);
+      const inFull = shortSingle
+        ? shortSingle.test(fullText)
+        : fullText.includes(concept);
+      if (inNameType) nameTypeHits += 1;
+      else if (inFull) fullHits += 1;
     }
     // Validación: evidencia fuerte (nombre/tipo) o corroborada (dos o
     // más conceptos distintos en el registro completo).
@@ -1983,11 +2003,15 @@ async function conceptSearch(
       base,
       // Cobertura del nombre: un producto cuyo nombre/tipo cubre DOS o
       // más conceptos (la línea comercial Y la función: «FireProtect»
-      // + «Smoke») es la respuesta exacta; gana al que solo acumula
-      // menciones en la descripción (un detector de calor/CO cuya
-      // ficha menciona el humo de pasada no es un detector de humo).
+      // + «Smoke») es la respuesta exacta. Las menciones en el
+      // registro completo validan pero casi no ordenan (tope 1): una
+      // ficha prolija que menciona el humo de pasada (un detector de
+      // calor/CO) no puede enterrar al detector de humo cuyo nombre
+      // lo declara, y el desempate fino lo hace familyNameMatch.
       conceptScore:
-        nameTypeHits * 3 + (nameTypeHits >= 2 ? 2 : 0) + fullHits,
+        nameTypeHits * 3 +
+        (nameTypeHits >= 2 ? 2 : 0) +
+        Math.min(fullHits, 1),
       accessory: ACCESSORY_HEAD_RE.test(scoringText(base.card.name)),
     });
   }
