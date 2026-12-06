@@ -974,6 +974,24 @@ function orIlike(terms: string[]): string {
   return parts.join(",");
 }
 
+/**
+ * Variante de un grupo or-ilike limitada al NOMBRE del producto.
+ * Los productos que NOMBRAN lo buscado entran al pool primero: un
+ * término de línea comercial («rex») aparece en la descripción de
+ * compatibilidad de decenas de productos, y con el tope por grupo
+ * el producto que lo lleva en el nombre podía quedar fuera del
+ * pool por puro orden de filas (así se perdía el ReX entre los
+ * productos que solo lo mencionan).
+ */
+function nameGroupOf(group: string): string | null {
+  const parts = group
+    .split(",")
+    .filter((p) => p.startsWith("name.") || p.startsWith("name_en."));
+  if (parts.length === 0) return null;
+  const joined = parts.join(",");
+  return joined !== group ? joined : null;
+}
+
 /** Tipos de producto de la tienda (por marca), con caché corta. */
 type TypeRow = { id: string; name: string; name_en: string | null };
 let typesCache: { at: number; rows: TypeRow[] } | null = null;
@@ -1175,33 +1193,40 @@ async function fetchEvidenceIds(
   // ningún grupo (p. ej. resolución) deje fuera a los demás al llenar el tope.
   const groupLists: string[][] = [];
   for (const group of groups) {
-    try {
-      let query = admin
-        .from("products")
-        .select("id")
-        .eq("active", true)
-        .or(group)
-        .limit(120);
-      if (attrs.brandIds.length > 0) {
-        query = query.in("brand_id", attrs.brandIds);
-      }
-      if (attrs.excludedBrandIds.length > 0) {
-        query = query.not(
-          "brand_id",
-          "in",
-          `("${attrs.excludedBrandIds.join('","')}")`,
+    // Primero los que NOMBRAN el término (lista corta, entra entera
+    // en la fusión), después el registro completo.
+    const variants = [nameGroupOf(group), group].filter(
+      (g): g is string => g !== null,
+    );
+    for (const variant of variants) {
+      try {
+        let query = admin
+          .from("products")
+          .select("id")
+          .eq("active", true)
+          .or(variant)
+          .limit(120);
+        if (attrs.brandIds.length > 0) {
+          query = query.in("brand_id", attrs.brandIds);
+        }
+        if (attrs.excludedBrandIds.length > 0) {
+          query = query.not(
+            "brand_id",
+            "in",
+            `("${attrs.excludedBrandIds.join('","')}")`,
+          );
+        }
+        const { data, error } = await query;
+        if (error) {
+          console.error("[chat] fallo en consulta de evidencia:", error);
+          continue;
+        }
+        groupLists.push(
+          ((data ?? []) as Array<{ id: string }>).map((row) => row.id),
         );
-      }
-      const { data, error } = await query;
-      if (error) {
+      } catch (error) {
         console.error("[chat] fallo en consulta de evidencia:", error);
-        continue;
       }
-      groupLists.push(
-        ((data ?? []) as Array<{ id: string }>).map((row) => row.id),
-      );
-    } catch (error) {
-      console.error("[chat] fallo en consulta de evidencia:", error);
     }
   }
   // Grupo por tipo de catálogo (PTZ / intercomunicadores): entra en la
@@ -1282,25 +1307,31 @@ async function fetchConceptIds(
       .map((w) => (w.length > 3 && !w.endsWith("s") ? `${w}s` : w))
       .join(" ");
     const terms = pluralVariant !== term ? [term, pluralVariant] : [term];
-    try {
-      const query = applyBrandFilters(
-        admin
-          .from("products")
-          .select("id")
-          .eq("active", true)
-          .or(orIlike(terms))
-          .limit(80),
-      );
-      const { data, error } = await query;
-      if (error) {
+    const fullGroup = orIlike(terms);
+    const variants = [nameGroupOf(fullGroup), fullGroup].filter(
+      (g): g is string => g !== null,
+    );
+    for (const variant of variants) {
+      try {
+        const query = applyBrandFilters(
+          admin
+            .from("products")
+            .select("id")
+            .eq("active", true)
+            .or(variant)
+            .limit(80),
+        );
+        const { data, error } = await query;
+        if (error) {
+          console.error("[chat] fallo en consulta por concepto:", error);
+          continue;
+        }
+        groupLists.push(
+          ((data ?? []) as Array<{ id: string }>).map((row) => row.id),
+        );
+      } catch (error) {
         console.error("[chat] fallo en consulta por concepto:", error);
-        continue;
       }
-      groupLists.push(
-        ((data ?? []) as Array<{ id: string }>).map((row) => row.id),
-      );
-    } catch (error) {
-      console.error("[chat] fallo en consulta por concepto:", error);
     }
   }
 
@@ -2113,6 +2144,10 @@ async function conceptSearch(
       if (c.length < 2 || nonEvidence.has(c)) return false;
       const tokens = c.split(/\s+/);
       if (STOP_FIRST.has(tokens[0])) return false;
+      // Una frase no puede TERMINAR en palabra genérica («cable de»
+      // calzaba en el nombre de cada «Cable de X» y validaba cables
+      // ajenos como si nombraran el pedido).
+      if (GENERIC_TOKENS.has(tokens[tokens.length - 1])) return false;
       return tokens.some((t) => !GENERIC_TOKENS.has(t));
     });
   if (concepts.length === 0) return null;
@@ -2277,13 +2312,24 @@ async function conceptSearch(
   // Solo conceptos cortos (≤3 palabras): una paráfrasis larga que no
   // calza entera es normal y no significa que falte el producto (el
   // aviso hacía decir «no tenemos detector de humo» presentando el
-  // detector de humo exacto).
-  const absentConcepts = concepts.filter(
-    (c) =>
-      !matchedConcepts.has(c) &&
-      !conceptWeak.has(c) &&
-      c.split(/\s+/).length <= 3,
+  // detector de humo exacto). Y un concepto está CUBIERTO por
+  // sinónimo si una de sus palabras distintivas (peso IDF alto) ya
+  // apareció en un concepto que sí calzó: «sensor de humo» ausente
+  // con «detector de humo» presente es el mismo producto; «huella»
+  // sin aparecer en ningún concepto calzado sí es un requisito
+  // incumplido y se avisa.
+  const matchedTokens = new Set(
+    [...matchedConcepts].flatMap((c) => c.split(/\s+/)),
   );
+  const absentConcepts = concepts.filter((c) => {
+    if (matchedConcepts.has(c) || conceptWeak.has(c)) return false;
+    const tokens = c.split(/\s+/);
+    if (tokens.length > 3) return false;
+    const covered = tokens.some(
+      (t) => (tokenIdf.get(t) ?? 0) >= 1.5 && matchedTokens.has(t),
+    );
+    return !covered;
+  });
   const headerLines = [
     `INTERPRETACIÓN DE LA CONSULTA: el cliente pide ${intent.productType ?? intent.concepts.join(", ")}. Los productos de abajo son los que el catálogo real tiene para eso: preséntalos como la respuesta a su pedido, con sus precios.`,
     ...(absentConcepts.length > 0
@@ -2452,6 +2498,28 @@ async function productsNamedInText(
   return buildContextFromCards(cards, locale);
 }
 
+/** Ventanas de 2-3 palabras con contenido del propio mensaje. */
+function messageWindowConcepts(message: string): string[] {
+  const tokens = scoringText(message).split(/\s+/).filter(Boolean);
+  const FRAME = new Set([
+    "venden", "tienen", "hay", "busco", "quiero", "necesito",
+    "consiguen", "vende", "tiene", "dan", "ofrecen",
+  ]);
+  while (tokens.length > 0 && FRAME.has(tokens[0])) tokens.shift();
+  const GENERIC = new Set([
+    "de", "la", "el", "en", "con", "para", "por", "un", "una",
+    "del", "los", "las", "y", "o", "a", "al", "que", "se", "solo",
+  ]);
+  const windows: string[] = [];
+  for (let n = 3; n >= 2 && windows.length < 8; n--) {
+    for (let i = 0; i + n <= tokens.length && windows.length < 8; i++) {
+      const w = tokens.slice(i, i + n);
+      if (w.some((t) => !GENERIC.has(t))) windows.push(w.join(" "));
+    }
+  }
+  return windows;
+}
+
 export async function buildChatCatalogContext(
   message: string,
   locale: Locale,
@@ -2616,6 +2684,30 @@ export async function buildChatCatalogContext(
     }
     if (byConcepts && byConcepts.cards.length > 0) return byConcepts;
     if (semantic && semantic.cards.length > 0) return semantic;
+    // Sin interpretación y con la vía por atributos solo genérica
+    // (ningún atributo cumplido): el propio mensaje actúa como
+    // consulta antes de resignarse a lo genérico («camaras que
+    // funcionen con panel solar» sin intérprete devolvía las
+    // cámaras baratas de siempre negando las solares que sí hay).
+    if (
+      (!intent || intent.concepts.length === 0) &&
+      byAttributes &&
+      (byAttributes.topScore ?? 0) === 0
+    ) {
+      const windows = messageWindowConcepts(message);
+      if (windows.length > 0) {
+        try {
+          const synthetic = await conceptSearch(
+            attrs,
+            { concepts: windows, productType: null },
+            locale,
+          );
+          if (synthetic && synthetic.cards.length > 0) return synthetic;
+        } catch (error) {
+          console.error("[chat] fallo el rescate con el mensaje:", error);
+        }
+      }
+    }
     if (byAttributes && byAttributes.cards.length > 0) return byAttributes;
     // Hubo intención con restricciones y ningún candidato las cumple:
     // cero tarjetas, sin relleno.
@@ -2646,23 +2738,7 @@ export async function buildChatCatalogContext(
   // actúan como conceptos contra el registro completo, con la
   // validación de siempre.
   if ((!intent || intent.concepts.length === 0) && wordCount >= 3) {
-    const tokens = scoringText(message).split(/\s+/).filter(Boolean);
-    const FRAME = new Set([
-      "venden", "tienen", "hay", "busco", "quiero", "necesito",
-      "consiguen", "vende", "tiene", "dan", "ofrecen",
-    ]);
-    while (tokens.length > 0 && FRAME.has(tokens[0])) tokens.shift();
-    const GENERIC = new Set([
-      "de", "la", "el", "en", "con", "para", "por", "un", "una",
-      "del", "los", "las", "y", "o", "a", "al", "que", "se", "solo",
-    ]);
-    const windows: string[] = [];
-    for (let n = 3; n >= 2 && windows.length < 8; n--) {
-      for (let i = 0; i + n <= tokens.length && windows.length < 8; i++) {
-        const w = tokens.slice(i, i + n);
-        if (w.some((t) => !GENERIC.has(t))) windows.push(w.join(" "));
-      }
-    }
+    const windows = messageWindowConcepts(message);
     if (windows.length > 0) {
       try {
         const synthetic = await conceptSearch(

@@ -51,6 +51,7 @@ const INTENT_SYSTEM_PROMPT = [
   "productType: una frase corta que diga qué producto es (ejemplo: «detector de humo para alarma Ajax»).",
   "",
   "Usa el historial de la conversación para resolver fragmentos: si antes se habló de contactos de alarma Ajax y el cliente dice «y de humo», está pidiendo detectores de humo de alarma Ajax.",
+  "Si el mensaje actual nombra una función DISTINTA a la de los turnos anteriores (monóxido después de humo, movimiento después de contacto), los conceptos son SOLO de la función nueva: no repitas los conceptos de turnos anteriores.",
   "Interpreta también descripciones sin nombre técnico: «el que detecta cuando abren la puerta» es un contacto magnético / sensor de apertura.",
   "Si el mensaje NO es la búsqueda de un producto (saludo, horarios, envíos, pagos, garantías, instalación, hablar con un humano, texto sin sentido), devuelve {\"concepts\": [], \"productType\": null}.",
   "No inventes marcas que el cliente no haya mencionado ni que no vengan del historial inmediato.",
@@ -123,9 +124,17 @@ export async function interpretChatIntent(input: {
         messages: [{ role: "user", content: userText }],
       }).catch(() => null);
     const [rawA, rawB] = await Promise.all([call(), call()]);
-    const parsed = [rawA, rawB]
+    let parsed = [rawA, rawB]
       .map((raw) => (raw ? parseIntentJson(raw) : null))
       .filter((p): p is ChatIntent => p !== null);
+    // Si ambas pasadas volvieron sin conceptos (un fallo de red o
+    // una clasificación errónea deja la consulta sin interpretación
+    // y el chat negaba productos reales), una tercera pasada decide.
+    if (parsed.every((p) => p.concepts.length === 0)) {
+      const rawC = await call();
+      const third = rawC ? parseIntentJson(rawC) : null;
+      if (third && third.concepts.length > 0) parsed = [third];
+    }
     if (parsed.length === 0) return null;
     const seen = new Set<string>();
     const concepts: string[] = [];
