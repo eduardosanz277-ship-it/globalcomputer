@@ -135,6 +135,9 @@ export type ImageSearchResult = {
   results: ImageSearchResultCard[];
   total: number;
   distinguishingQuestion: string | null;
+  /** DIAG TEMPORAL (2026-12-06): solo presente con el token de
+   * diagnóstico; se retira al cerrar la batería. */
+  diag?: DiagBag;
 };
 
 const MAX_MATCHES = 100;
@@ -835,6 +838,7 @@ function attributePhrasesOf(read: PhotoRead): string[] {
 function buildAttributeScorer(
   read: PhotoRead,
   pool: CandidateMeta[],
+  diagKept?: string[],
 ): (candidate: CandidateMeta) => number {
   const phrases = attributePhrasesOf(read);
   if (phrases.length === 0 || pool.length === 0) return () => 0;
@@ -851,6 +855,7 @@ function buildAttributeScorer(
     }
     if (df > 0 && df <= maxDf) kept.push(phrase);
   }
+  if (diagKept) diagKept.push(...kept);
   if (kept.length === 0) return () => 0;
   const cache = new Map<string, number>();
   return (candidate: CandidateMeta) => {
@@ -975,10 +980,16 @@ async function runVisualFusion(
 
 type SelectedRow = { product_id: string; similarity: number | null };
 
+/** DIAG TEMPORAL (2026-12-06, endurecimiento): bolsa de diagnóstico
+ * que solo se llena cuando la petición trae el token de diagnóstico;
+ * se retira al cerrar la batería. */
+type DiagBag = Record<string, unknown>;
+
 async function selectDisplayRows(
   admin: ReturnType<typeof createSupabaseAdminClient>,
   fusion: FusionOutcome,
   read: PhotoRead | null,
+  diag?: DiagBag,
 ): Promise<SelectedRow[]> {
   const baseFloor = fusion.strong ? minSimilarity() : weakMinSimilarity();
   const visualSorted = [...fusion.fused.entries()]
@@ -989,6 +1000,7 @@ async function selectDisplayRows(
     .slice(0, WEAK_MAX_RESULTS);
 
   if (!read || !read.isProductPhoto) {
+    if (diag) diag.rows = unfiltered.map((r) => ({ id: r.product_id, src: "unfiltered-noread" }));
     return unfiltered;
   }
 
@@ -1008,6 +1020,7 @@ async function selectDisplayRows(
   const compatSetEarly = filterActive
     ? new Set(compat as CatalogFamily[])
     : null;
+  const diagPhrasesEarly: string[] = [];
   const attrScorerEarly = buildAttributeScorer(
     read,
     [...meta.values()].filter(
@@ -1015,7 +1028,21 @@ async function selectDisplayRows(
         candidate.active &&
         (!compatSetEarly || compatSetEarly.has(candidate.family)),
     ),
+    diag ? diagPhrasesEarly : undefined,
   );
+  if (diag) {
+    diag.filterActive = filterActive;
+    diag.phrasesEarly = diagPhrasesEarly;
+    diag.textMatches = textMatches.map((match) => ({
+      sku: meta.get(match.id)?.sku ?? match.id,
+      kind: match.kind,
+      exactSku: match.exactSku,
+      familyMatch: match.familyMatch,
+      family: meta.get(match.id)?.family ?? null,
+      attr: attrScorerEarly(meta.get(match.id) ?? ({} as CandidateMeta)),
+      sim: textSimilarities.get(match.id) ?? null,
+    }));
+  }
   const kindOrder = { model: 0, name: 1, series: 2 } as const;
   const textRows: SelectedRow[] = textMatches
     .map((match) => ({
@@ -1057,7 +1084,15 @@ async function selectDisplayRows(
 
   if (!filterActive) {
     const rest = unfiltered.filter((row) => !textIds.has(row.product_id));
-    return [...textRows, ...rest].slice(0, WEAK_MAX_RESULTS);
+    const out = [...textRows, ...rest].slice(0, WEAK_MAX_RESULTS);
+    if (diag) {
+      diag.rows = out.map((r) => ({
+        id: r.product_id,
+        src: textIds.has(r.product_id) ? "text" : "unfiltered",
+        family: meta.get(r.product_id)?.family ?? null,
+      }));
+    }
+    return out;
   }
 
   const compatSet = new Set(compat as CatalogFamily[]);
@@ -1118,12 +1153,29 @@ async function selectDisplayRows(
     await rescore(await fetchCatalogMeta(admin, null));
   }
 
+  const diagPhrasesTier: string[] = [];
   const attrScorer = buildAttributeScorer(
     read,
     [...meta.values()].filter(
       (candidate) => candidate.active && compatSet.has(candidate.family),
     ),
+    diag ? diagPhrasesTier : undefined,
   );
+  if (diag) {
+    diag.phrasesTier = diagPhrasesTier;
+    const watched = new Map<string, unknown>();
+    for (const [id, score] of familyScores) {
+      const candidate = meta.get(id);
+      if (!candidate) continue;
+      watched.set(id, {
+        sku: candidate.sku,
+        family: candidate.family,
+        attr: attrScorer(candidate),
+        score: Math.round(score * 10000) / 10000,
+      });
+    }
+    diag.familyScores = [...watched.values()];
+  }
   const inFamily = [...familyScores.entries()]
     .map(([product_id, similarity]) => ({ product_id, similarity }))
     .sort((a, b) => b.similarity - a.similarity);
@@ -1159,18 +1211,49 @@ async function selectDisplayRows(
     if (display.length < 6) {
       display.push(...tierB.slice(0, 6 - display.length));
     }
-    return display.slice(0, WEAK_MAX_RESULTS);
+    const out = display.slice(0, WEAK_MAX_RESULTS);
+    if (diag) {
+      const tierAIds = new Set(tierA.map((r) => r.product_id));
+      diag.rows = out.map((r) => ({
+        id: r.product_id,
+        src: textIds.has(r.product_id)
+          ? "text"
+          : tierAIds.has(r.product_id)
+            ? "tierA"
+            : "tierB",
+        family: meta.get(r.product_id)?.family ?? null,
+        attr: (() => {
+          const candidate = meta.get(r.product_id);
+          return candidate ? attrScorer(candidate) : null;
+        })(),
+      }));
+    }
+    return out;
   }
   if (tierB.length > 0) {
-    return tierB.slice(0, 12);
+    const out = tierB.slice(0, 12);
+    if (diag) {
+      diag.rows = out.map((r) => ({
+        id: r.product_id,
+        src: "tierB-only",
+        family: meta.get(r.product_id)?.family ?? null,
+        attr: (() => {
+          const candidate = meta.get(r.product_id);
+          return candidate ? attrScorer(candidate) : null;
+        })(),
+      }));
+    }
+    return out;
   }
   // Familia identificada sin UN solo candidato en el índice: con
   // lectura segura es vacío honesto (jamás un intruso de otra
   // familia); con lectura insegura se conserva el comportamiento
   // anterior para no romper casos que hoy pasan.
   if (read.familyConfidence >= VISION_HONEST_EMPTY_CONFIDENCE) {
+    if (diag) diag.rows = [];
     return [];
   }
+  if (diag) diag.rows = unfiltered.map((r) => ({ id: r.product_id, src: "unfiltered-fallback" }));
   return unfiltered;
 }
 
@@ -1187,6 +1270,8 @@ export async function searchProductsByImage(
      * mandar el navegador; en el modo débil se fusionan como vistas
      * extra, pero las vistas principales las genera el servidor. */
     variants?: Array<{ base64: string; mimeType: string }>;
+    /** DIAG TEMPORAL (2026-12-06): token de diagnóstico. */
+    diagToken?: string;
   },
   locale: Locale,
 ): Promise<ImageSearchResult> {
@@ -1206,10 +1291,13 @@ export async function searchProductsByImage(
   const fusion = await runVisualFusion(admin, input);
   const read = await visionPromise;
 
-  const rows = await selectDisplayRows(admin, fusion, read);
+  const diag: DiagBag | undefined =
+    input.diagToken === "orbe-diag-20261206" ? {} : undefined;
+  if (diag) diag.read = read;
+  const rows = await selectDisplayRows(admin, fusion, read, diag);
 
   if (rows.length === 0) {
-    return { results: [], total: 0, distinguishingQuestion: null };
+    return { results: [], total: 0, distinguishingQuestion: null, diag };
   }
 
   const ids = rows.map((row) => String(row.product_id));
@@ -1249,5 +1337,6 @@ export async function searchProductsByImage(
     results,
     total: results.length,
     distinguishingQuestion: buildDistinguishingQuestion(topForQuestion, locale),
+    diag,
   };
 }
