@@ -1079,10 +1079,18 @@ type ScoredProduct = {
   capacityDelta: number;
 };
 
-/** ¿El producto es de la familia de automatización de portones? */
+/**
+ * ¿El producto ES un motor/operador de portón? La palabra sustantiva
+ * manda: operador, automatismo/automatización, motorreductor, reductor
+ * o «motor». Que el nombre mencione el portón NO basta: los repuestos
+ * de la familia (módulos de rack «para portones corredizos de hasta
+ * 600 kg», cajas de cimentación FROG, brazos, paneles de control)
+ * describen el portón y sus kilos sin ser motores, y colaban como si lo
+ * fueran con su capacidad «cumplida».
+ */
 function isGateProduct(nameText: string, typeText: string): boolean {
   const strong =
-    /operador|automatismo|motorreductor|porton|corredera|corrediz|batiente|abatible|deslizante/;
+    /operador|automatismo|automatizacion|motorreductor|\breductor\b/;
   if (strong.test(nameText) || strong.test(typeText)) return true;
   // «Motor» a secas también vale, pero una barrera de estacionamiento no
   // es un motor de portón aunque lleve motor.
@@ -1090,6 +1098,28 @@ function isGateProduct(nameText: string, typeText: string): boolean {
     return true;
   }
   return false;
+}
+
+/**
+ * ¿El nombre marca el producto como ACCESORIO de cámara (soporte, caja
+ * de conexiones, montaje) y no como cámara? Esos productos traen
+ * «para cámaras …» en el título y colaban en la familia cámara por esa
+ * mención («Caja de Conexiones Ajax para Cámaras Bullet» ante «cámaras
+ * de la marca Ajax»).
+ */
+function isCameraAccessoryName(nameText: string): boolean {
+  if (
+    /^(soporte|caja de conexiones|base|montaje|bracket|junction box)\b/.test(
+      nameText,
+    )
+  ) {
+    return true;
+  }
+  if (/caja de conexiones|junction box/.test(nameText)) return true;
+  return (
+    /(soporte|montaje|bracket)/.test(nameText) &&
+    /para camaras|para camara|for cameras?/.test(nameText)
+  );
 }
 
 /** Capacidades en kg declaradas en un texto («hasta 400 kg», «600kg»). */
@@ -1133,18 +1163,38 @@ function scoreRow(
   if (attrs.kind) {
     const kindOk =
       attrs.kind === "camera"
-        ? /camara|camera/.test(nameText) || /camara|camera/.test(typeText)
+        ? (/camara|camera/.test(nameText) || /camara|camera/.test(typeText)) &&
+          // Una estación de puerta «con cámara de 2 MP» es un video
+          // portero, no una cámara: la familia intercomunicador manda.
+          !INTERCOM_PRODUCT_RE.test(nameText) &&
+          !INTERCOM_PRODUCT_RE.test(typeText)
         : attrs.kind === "kit"
           ? /\bkit\b/.test(nameText) || /\bkit\b/.test(typeText)
           : attrs.kind === "nvr"
-            ? /\bnvr\b/.test(nameText)
+            ? // Un kit que nombra su NVR no es un grabador suelto.
+              /\bnvr\b/.test(nameText) &&
+              !/\bkits?\b/.test(nameText) &&
+              !/\bkits?\b/.test(typeText)
             : attrs.kind === "gate"
               ? isGateProduct(nameText, typeText)
               : attrs.kind === "intercom"
                 ? INTERCOM_PRODUCT_RE.test(nameText) ||
                   INTERCOM_PRODUCT_RE.test(typeText)
-                : /\bdvr\b|\bxvr\b/.test(nameText);
+                : (/\bdvr\b|\bxvr\b/.test(nameText) &&
+                    !/\bkits?\b/.test(nameText) &&
+                    !/\bkits?\b/.test(typeText));
     if (!kindOk) return null;
+  }
+
+  // En consultas de cámaras (familia cámara o un formato de cámara), un
+  // accesorio de montaje nunca es el producto pedido aunque su título
+  // mencione el formato («Soporte de Pared … para Cámaras PTZ»).
+  if (
+    (attrs.kind === "camera" ||
+      (attrs.kind === null && attrs.format !== null)) &&
+    isCameraAccessoryName(nameText)
+  ) {
+    return null;
   }
 
   // Tecnología pedida (IP frente a análoga): la contraria probada queda
