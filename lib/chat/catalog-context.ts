@@ -1916,12 +1916,20 @@ function conceptMatchesText(concept: string, text: string): boolean {
 
 /** Textos de un registro para validar conceptos (nombre+tipo y completo). */
 function rowConceptTexts(row: PoolRow): {
+  nameText: string;
+  typeText: string;
   nameTypeText: string;
   fullText: string;
 } {
-  const nameTypeText = scoringText(
-    `${row.name} ${row.name_en ?? ""} ${row.brand_types?.name ?? ""} ${row.brand_types?.name_en ?? ""}`,
+  const nameText = scoringText(`${row.name} ${row.name_en ?? ""}`);
+  const typeText = scoringText(
+    `${row.brand_types?.name ?? ""} ${row.brand_types?.name_en ?? ""}`,
   );
+  const nameTypeText = `${nameText} ${typeText}`;
+  // El registro probatorio de un producto es SU nombre, SU descripción
+  // y SU ficha. Los nombres de sus accesorios compatibles NO son
+  // evidencia de lo que el producto es (un hub que lista «SpaceControl»
+  // entre sus accesorios no es un control remoto).
   const fullText = scoringText(
     [
       row.name,
@@ -1930,10 +1938,9 @@ function rowConceptTexts(row: PoolRow): {
       plainTextFromHtml(row.description_en ?? ""),
       plainTextFromHtml(row.specifications ?? ""),
       plainTextFromHtml(row.specifications_en ?? ""),
-      row.accessoryNames ?? "",
     ].join(" "),
   );
-  return { nameTypeText, fullText };
+  return { nameText, typeText, nameTypeText, fullText };
 }
 
 /**
@@ -2042,17 +2049,29 @@ async function conceptSearch(
     accessory: boolean;
     phraseValid: boolean;
     tokenScore: number;
+    nameHits: number;
   };
   const scored: ConceptScored[] = [];
   poolRows.forEach((row, rowIdx) => {
     const base = scoreRow(row, effectiveAttrs, locale);
     if (!base) return;
-    const { nameTypeText, fullText } = rowTexts[rowIdx];
+    const { nameText, typeText, fullText } = rowTexts[rowIdx];
     let nameTypeHits = 0;
     let fullHits = 0;
     for (const concept of concepts) {
-      if (conceptMatchesText(concept, nameTypeText)) nameTypeHits += 1;
-      else if (conceptMatchesText(concept, fullText)) fullHits += 1;
+      // Evidencia fuerte: el concepto está en el NOMBRE del producto.
+      // Que esté solo en el nombre del TIPO («Alarmas») no distingue
+      // un producto de otro dentro del tipo: cuenta como mención en
+      // el registro (corroboración), nunca como acierto de nombre —
+      // si no, pedir «hub de alarma» validaba igual a cada sensor
+      // del tipo Alarmas y el hub de verdad quedaba enterrado.
+      if (conceptMatchesText(concept, nameText)) nameTypeHits += 1;
+      else if (
+        conceptMatchesText(concept, typeText) ||
+        conceptMatchesText(concept, fullText)
+      ) {
+        fullHits += 1;
+      }
     }
     // Validación por frase: evidencia fuerte (nombre/tipo) o
     // corroborada (dos o más conceptos distintos en el registro).
@@ -2085,9 +2104,23 @@ async function conceptSearch(
       accessory: ACCESSORY_HEAD_RE.test(scoringText(base.card.name)),
       phraseValid,
       tokenScore,
+      nameHits: nameTypeHits,
     });
   });
   if (scored.length === 0) return null;
+
+  // Cuando al menos dos productos validan con el concepto en su
+  // NOMBRE, los que solo validan por menciones en el registro quedan
+  // fuera: son vecinos que hablan del tema (un hub cuya ficha nombra
+  // al control remoto entre sus accesorios), no el producto pedido.
+  const strongCount = scored.filter(
+    (s) => s.phraseValid && s.nameHits >= 1,
+  ).length;
+  const finalScored =
+    strongCount >= 2
+      ? scored.filter((s) => !(s.phraseValid && s.nameHits === 0))
+      : scored;
+  if (finalScored.length === 0) return null;
 
   // Si el cliente no pidió un accesorio, los accesorios van detrás de
   // los dispositivos de verdad aunque su nombre acumule conceptos
@@ -2095,7 +2128,7 @@ async function conceptSearch(
   const wantsAccessory = concepts.some((c) =>
     /soporte|base|montaje|holder|bracket|placa|mount/.test(c),
   );
-  scored.sort(
+  finalScored.sort(
     (a, b) =>
       (wantsAccessory
         ? 0
@@ -2110,7 +2143,7 @@ async function conceptSearch(
       b.base.nameHits - a.base.nameHits ||
       a.base.card.price - b.base.card.price,
   );
-  const top = scored.slice(0, MAX_CARDS);
+  const top = finalScored.slice(0, MAX_CARDS);
   const cards = top.map((s) => s.base.card);
 
   const headerLines = [
