@@ -2002,25 +2002,71 @@ async function conceptSearch(
     .filter((c) => c.length >= 2);
   if (concepts.length === 0) return null;
 
+  // Red de seguridad semántica para consultas puramente descriptivas
+  // («el sensor que avisa si entra agua»): cuando ninguna frase de
+  // concepto calza exacta en el registro (el catálogo dice «fugas de
+  // agua» y «water leak detector» con otra morfología), la cobertura
+  // de PALABRAS de los conceptos, ponderada por rareza en el pool
+  // (IDF), también valida: una palabra ubicua (detector, sensor) pesa
+  // poco; una distintiva (fugas, leak, cristal) pesa mucho. Estos
+  // candidatos van siempre detrás de los validados por frase.
+  const TOKEN_STOPWORDS = new Set([
+    "para", "con", "del", "los", "las", "una", "uno", "por", "sin",
+    "de", "la", "el", "en",
+  ]);
+  const conceptTokens = [
+    ...new Set(
+      concepts
+        .flatMap((c) => c.split(/\s+/))
+        .filter((t) => t.length >= 4 && !TOKEN_STOPWORDS.has(t)),
+    ),
+  ];
+  const rowTexts = poolRows.map((row) => rowConceptTexts(row));
+  const tokenIdf = new Map<string, number>();
+  for (const token of conceptTokens) {
+    let df = 0;
+    for (const texts of rowTexts) {
+      if (conceptMatchesText(token, texts.fullText)) df += 1;
+    }
+    tokenIdf.set(
+      token,
+      Math.log((poolRows.length + 1) / (df + 1)) + 0.3,
+    );
+  }
+
   type ConceptScored = {
     base: ScoredProduct;
     conceptScore: number;
     accessory: boolean;
+    phraseValid: boolean;
+    tokenScore: number;
   };
   const scored: ConceptScored[] = [];
-  for (const row of poolRows) {
+  poolRows.forEach((row, rowIdx) => {
     const base = scoreRow(row, effectiveAttrs, locale);
-    if (!base) continue;
-    const { nameTypeText, fullText } = rowConceptTexts(row);
+    if (!base) return;
+    const { nameTypeText, fullText } = rowTexts[rowIdx];
     let nameTypeHits = 0;
     let fullHits = 0;
     for (const concept of concepts) {
       if (conceptMatchesText(concept, nameTypeText)) nameTypeHits += 1;
       else if (conceptMatchesText(concept, fullText)) fullHits += 1;
     }
-    // Validación: evidencia fuerte (nombre/tipo) o corroborada (dos o
-    // más conceptos distintos en el registro completo).
-    if (nameTypeHits === 0 && fullHits < 2) continue;
+    // Validación por frase: evidencia fuerte (nombre/tipo) o
+    // corroborada (dos o más conceptos distintos en el registro).
+    const phraseValid = nameTypeHits > 0 || fullHits >= 2;
+    let tokenScore = 0;
+    let matchedTokens = 0;
+    if (!phraseValid && conceptTokens.length >= 4) {
+      for (const token of conceptTokens) {
+        if (conceptMatchesText(token, fullText)) {
+          matchedTokens += 1;
+          tokenScore += tokenIdf.get(token) ?? 0;
+        }
+      }
+    }
+    const tokenValid = matchedTokens >= 4 && tokenScore >= 3.0;
+    if (!phraseValid && !tokenValid) return;
     scored.push({
       base,
       // Cobertura del nombre: un producto cuyo nombre/tipo cubre DOS o
@@ -2035,8 +2081,10 @@ async function conceptSearch(
         (nameTypeHits >= 2 ? 2 : 0) +
         Math.min(fullHits, 1),
       accessory: ACCESSORY_HEAD_RE.test(scoringText(base.card.name)),
+      phraseValid,
+      tokenScore,
     });
-  }
+  });
   if (scored.length === 0) return null;
 
   // Si el cliente no pidió un accesorio, los accesorios van detrás de
@@ -2050,7 +2098,11 @@ async function conceptSearch(
       (wantsAccessory
         ? 0
         : Number(a.accessory) - Number(b.accessory)) ||
+      // Los validados por frase siempre delante de los rescatados por
+      // cobertura de palabras.
+      Number(b.phraseValid) - Number(a.phraseValid) ||
       b.conceptScore - a.conceptScore ||
+      b.tokenScore - a.tokenScore ||
       b.base.score - a.base.score ||
       Number(b.base.familyNameMatch) - Number(a.base.familyNameMatch) ||
       b.base.nameHits - a.base.nameHits ||
