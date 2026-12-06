@@ -193,7 +193,14 @@ export async function handleChatMessage(
   });
 
   const handoff = detectHandoff(message);
-  const catalog = await buildChatCatalogContext(message, locale);
+  const catalog = await buildChatCatalogContext(
+    message,
+    locale,
+    history
+      .filter((m) => m.role === "user")
+      .slice(-3)
+      .map((m) => m.content),
+  );
 
   const whatsappUrl = buildChatWhatsappUrl(
     locale === "en"
