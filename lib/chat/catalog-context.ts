@@ -960,6 +960,16 @@ const POOL_SELECT =
 function orIlike(terms: string[]): string {
   const parts: string[] = [];
   for (const term of terms) {
+    // El término va ENTRE COMILLAS: dentro de un or() de PostgREST,
+    // un valor con espacios sin comillas («range extender», «fuga
+    // de agua», «contacto magnético») devuelve HTTP 400 y el grupo
+    // ENTERO se perdía en silencio. Era la causa de que la
+    // evidencia de frases completas nunca entrara al pool: solo
+    // sobrevivían los términos de una palabra, y consultas enteras
+    // (el repetidor ReX, la cámara solar cuando el intérprete solo
+    // daba frases) fallaban de forma intermitente según la frase
+    // que tocara.
+    const safe = term.replace(/"/g, "");
     for (const column of [
       "name",
       "name_en",
@@ -968,7 +978,7 @@ function orIlike(terms: string[]): string {
       "specifications",
       "specifications_en",
     ]) {
-      parts.push(`${column}.ilike.%${term}%`);
+      parts.push(`${column}.ilike.%"${safe}"%`);
     }
   }
   return parts.join(",");
@@ -2321,6 +2331,31 @@ async function conceptSearch(
   const matchedTokens = new Set(
     [...matchedConcepts].flatMap((c) => c.split(/\s+/)),
   );
+  // Vocabulario de los atributos que la capa determinista YA
+  // detectó y filtró: si el cliente dijo «bala» y el formato bala
+  // está aplicado como filtro, el concepto «camara bala» no está
+  // «ausente» aunque el registro diga «bullet» en inglés (el aviso
+  // hacía negar la cámara bala con micrófono presentándola).
+  const attrVocab = new Set<string>();
+  if (effectiveAttrs.format === "bullet") {
+    attrVocab.add("bullet");
+    attrVocab.add("bala");
+  }
+  if (effectiveAttrs.format === "dome") {
+    attrVocab.add("dome");
+    attrVocab.add("domo");
+  }
+  if (effectiveAttrs.format === "turret") {
+    attrVocab.add("turret");
+    attrVocab.add("torreta");
+  }
+  if (effectiveAttrs.format === "ptz") attrVocab.add("ptz");
+  if (effectiveAttrs.technology === "analog") {
+    attrVocab.add("analog");
+    attrVocab.add("analoga");
+    attrVocab.add("turbo");
+    attrVocab.add("coaxial");
+  }
   const absentConcepts = concepts.filter((c) => {
     if (matchedConcepts.has(c) || conceptWeak.has(c)) return false;
     const tokens = c.split(/\s+/);
@@ -2328,7 +2363,8 @@ async function conceptSearch(
     const covered = tokens.some(
       (t) => (tokenIdf.get(t) ?? 0) >= 1.5 && matchedTokens.has(t),
     );
-    return !covered;
+    const coveredByAttr = tokens.some((t) => attrVocab.has(t));
+    return !covered && !coveredByAttr;
   });
   const headerLines = [
     `INTERPRETACIÓN DE LA CONSULTA: el cliente pide ${intent.productType ?? intent.concepts.join(", ")}. Los productos de abajo son los que el catálogo real tiene para eso: preséntalos como la respuesta a su pedido, con sus precios.`,
@@ -2510,12 +2546,29 @@ function messageWindowConcepts(message: string): string[] {
     "de", "la", "el", "en", "con", "para", "por", "un", "una",
     "del", "los", "las", "y", "o", "a", "al", "que", "se", "solo",
   ]);
-  const windows: string[] = [];
-  for (let n = 3; n >= 2 && windows.length < 8; n--) {
-    for (let i = 0; i + n <= tokens.length && windows.length < 8; i++) {
+  // Orden por contenido: las ventanas con más palabras de contenido
+  // primero (con el orden natural, «panel solar» quedaba novena y
+  // fuera del tope en su propia pregunta), y al final las palabras
+  // sueltas con contenido («solar», «rollo»), que también nombran.
+  const scored: Array<{ text: string; content: number }> = [];
+  for (let n = 3; n >= 2; n--) {
+    for (let i = 0; i + n <= tokens.length; i++) {
       const w = tokens.slice(i, i + n);
-      if (w.some((t) => !GENERIC.has(t))) windows.push(w.join(" "));
+      const content = w.filter((t) => !GENERIC.has(t)).length;
+      if (content > 0) scored.push({ text: w.join(" "), content });
     }
+  }
+  for (const t of tokens) {
+    if (!GENERIC.has(t) && t.length >= 4) scored.push({ text: t, content: 1 });
+  }
+  scored.sort((a, b) => b.content - a.content);
+  const seen = new Set<string>();
+  const windows: string[] = [];
+  for (const s of scored) {
+    if (seen.has(s.text)) continue;
+    seen.add(s.text);
+    windows.push(s.text);
+    if (windows.length >= 10) break;
   }
   return windows;
 }
