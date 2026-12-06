@@ -14,8 +14,9 @@ import type {
 import { appNavigationStart } from "@/lib/app-loading";
 import { formatClientError } from "@/lib/errors/format-client-error";
 import { cn } from "@/utils/cn";
-import { Grid2X2, ImageOff, Loader2, Search, Tag } from "lucide-react";
+import { Camera, Grid2X2, ImageOff, Loader2, Search, Tag } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Fragment,
@@ -445,6 +446,14 @@ export function SearchAutocompleteDropdown({
           className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground sm:right-3.5"
           aria-hidden
         />
+        <Link
+          href="/image-search"
+          aria-label={t("storefront.imageSearch.buttonAria")}
+          title={t("storefront.imageSearch.buttonAria")}
+          className="absolute right-9 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground transition hover:text-primary sm:right-10"
+        >
+          <Camera className="h-[18px] w-[18px]" aria-hidden />
+        </Link>
         <input
           ref={inputRef}
           id={inputId}

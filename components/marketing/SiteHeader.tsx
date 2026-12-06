@@ -924,7 +924,7 @@ export function SiteHeader({ user }: Props) {
               <SearchAutocompleteDropdown
                 priceTier={storefrontPriceTier}
                 className="col-span-4 row-start-2 block min-w-0 sm:col-span-1 sm:col-start-3 sm:row-start-1"
-                inputClassName="h-10 w-full rounded-full border border-border/70 bg-white/80 py-2 pl-3 pr-11 text-sm text-foreground outline-none transition placeholder:text-muted-foreground/80 focus-visible:border-primary/40 focus-visible:ring-2 focus-visible:ring-primary/25 sm:h-9 sm:py-1.5 sm:text-[13px]"
+                inputClassName="h-10 w-full rounded-full border border-border/70 bg-white/80 py-2 pl-3 pr-[4.25rem] text-sm text-foreground outline-none transition placeholder:text-muted-foreground/80 focus-visible:border-primary/40 focus-visible:ring-2 focus-visible:ring-primary/25 sm:h-9 sm:py-1.5 sm:text-[13px]"
                 dropdownClassName="left-0 right-0"
               />
               <div
@@ -1138,7 +1138,7 @@ export function SiteHeader({ user }: Props) {
               <div className="w-full min-w-[min(100%,12rem)] px-1 sm:px-2 lg:px-3 xl:px-4">
                 <SearchAutocompleteDropdown
                   priceTier={storefrontPriceTier}
-                  inputClassName="h-11 w-full rounded-full border border-border/70 bg-white/80 py-2 pl-4 pr-12 text-sm outline-none ring-offset-background transition placeholder:text-brand-gray-light focus-visible:border-primary/40 focus-visible:ring-2 focus-visible:ring-primary/25 sm:h-12 sm:pl-5 sm:pr-14"
+                  inputClassName="h-11 w-full rounded-full border border-border/70 bg-white/80 py-2 pl-4 pr-[4.25rem] text-sm outline-none ring-offset-background transition placeholder:text-brand-gray-light focus-visible:border-primary/40 focus-visible:ring-2 focus-visible:ring-primary/25 sm:h-12 sm:pl-5 sm:pr-20"
                 />
               </div>
 
