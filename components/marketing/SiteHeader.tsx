@@ -507,7 +507,6 @@ export function SiteHeader({ user }: Props) {
   const [suppressDesktopNavHover, setSuppressDesktopNavHover] = useState(false);
   const accountRefMobile = useRef<HTMLDivElement>(null);
   const accountRefDesktop = useRef<HTMLDivElement>(null);
-  const siteHeaderRef = useRef<HTMLElement>(null);
   /** Limpia listeners/timeout de `armDesktopNavStripSuppress` al volver a armar o al desmontar. */
   const suppressNavStripCleanupRef = useRef<(() => void) | null>(null);
   const [mounted, setMounted] = useState(false);
@@ -846,42 +845,21 @@ export function SiteHeader({ user }: Props) {
   }, [mobileNavOpen]);
 
   /**
-   * Red de seguridad: las alturas de las filas del header están FIJAS
-   * (repisa móvil 104px, sm 60px, escritorio 92px + navegación 40px) y
-   * `--site-header-height` ya nace con el valor exacto por breakpoint en
-   * `globals.css`; esta medición escribe ese mismo valor. Existe por si
-   * un cambio futuro altera una fila: si eso pasa, hay que actualizar
-   * también las constantes CSS, porque la compensación de las bandas
-   * pegajosas debe ser correcta desde el primer pintado, sin esperar a
-   * que este efecto corrija nada (las migas tapadas en la página de
-   * marca, 2026-12-06, nacieron de depender de esta corrección).
+   * SIN medición en runtime de la altura del header: las filas tienen
+   * alturas FIJAS (repisa móvil 104px, sm 60px, escritorio 92px +
+   * navegación 40px, más bordes) y `--site-header-height` es una
+   * constante CSS pura en `globals.css`. La antigua «red de seguridad»
+   * que reescribía la variable tras el montaje se eliminó en la tercera
+   * ronda del arreglo de migas (2026-12-06): en iOS Safari un `sticky`
+   * cuyo `top` depende de una variable reescrita por JS no se reubica
+   * hasta que el usuario desplaza la página, y la fila de migas volvía
+   * a nacer tapada por la banda «Volver». Si una fila cambia de altura,
+   * se actualiza la constante CSS, no se mide en runtime.
    */
-  useEffect(() => {
-    const header = siteHeaderRef.current;
-    if (!header) return;
-
-    const syncSiteHeaderHeight = () => {
-      document.documentElement.style.setProperty(
-        "--site-header-height",
-        `${header.offsetHeight}px`,
-      );
-    };
-
-    syncSiteHeaderHeight();
-    const observer = new ResizeObserver(syncSiteHeaderHeight);
-    observer.observe(header);
-    window.addEventListener("resize", syncSiteHeaderHeight);
-
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", syncSiteHeaderHeight);
-    };
-  }, []);
 
   return (
     <>
       <header
-        ref={siteHeaderRef}
         className="sticky top-0 z-50 border-b border-border/40 bg-background/90 shadow-sm shadow-primary/[0.03] backdrop-blur-md"
       >
         <div

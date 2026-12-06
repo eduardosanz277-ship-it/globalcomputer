@@ -21,15 +21,44 @@
    * sticky no siempre se reubica cuando la variable cambia sin scroll,
    * así que las migas quedaban tapadas hasta desplazar la página
    * (reporte de Jose, 2026-12-06, página de marca). Si una fila del
-   * header cambia de altura, actualizar aquí y en `SiteHeader` a la vez;
-   * la medición en runtime queda solo como red de seguridad.
+   * header cambia de altura, actualizar aquí y en `SiteHeader` a la vez.
+   * Desde el arreglo de la barra de migas (2026-12-06, tercera ronda)
+   * NINGÚN runtime escribe esta variable: es una constante CSS pura,
+   * porque en iOS Safari un `sticky` cuyo `top` depende de una variable
+   * reescrita por JS tras el montaje no se reubica hasta que el usuario
+   * desplaza la página, y la fila de migas volvía a nacer tapada.
    */
   --site-header-height: 105px;
+  /**
+   * Altura EXACTA de la banda «Volver» (51px: pastilla de 34px centrada
+   * en una banda de altura declarada). Los tres componentes de banda
+   * (`StorefrontListingBackLink`, `StorefrontGlobalBackLink` y la banda
+   * de la ficha) fijan su altura con esta variable, así que el valor es
+   * verdad por construcción y no por medición.
+   */
+  --site-back-band-height: 51px;
+  /**
+   * Altura EXACTA de la barra de migas de los listados: la fila de
+   * botones (48px en móvil con el `py-1` del nav, 40px desde 768px)
+   * centrada en una barra de altura declarada. La barra es pegajosa
+   * justo bajo la banda «Volver» —su `top` es la suma de las dos
+   * constantes anteriores— para que la fila NUNCA se deslice bajo la
+   * banda al desplazar: antes la sección de migas no era pegajosa y con
+   * ~30px de scroll la banda ya tapaba los botones (en el iPhone de
+   * Jose la página además puede nacer con ese scroll restaurado).
+   */
+  --site-crumb-bar-height: 68px;
 }
 
 @media (min-width: 640px) {
   :root {
     --site-header-height: 61px;
+  }
+}
+
+@media (min-width: 768px) {
+  :root {
+    --site-crumb-bar-height: 72px;
   }
 }
 

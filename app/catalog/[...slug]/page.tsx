@@ -117,8 +117,8 @@ export default async function CatalogoSlugPage({ params, searchParams }: Props) 
           categoryName={category.name}
           categoryNameEn={category.nameEn}
         />
-        <div className="border-b border-border/60 bg-card/40">
-          <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6 md:pt-6 md:pb-4 lg:px-8">
+        <div className="sticky top-[calc(var(--site-header-height)+var(--site-back-band-height))] z-30 h-[var(--site-crumb-bar-height)] bg-card/85 backdrop-blur-md">
+          <div className="mx-auto flex h-full max-w-7xl items-center px-4 sm:px-6 lg:px-8">
             <MarketingBreadcrumb
               className={inter.className}
               items={[
@@ -137,7 +137,11 @@ export default async function CatalogoSlugPage({ params, searchParams }: Props) 
                 },
               ]}
             />
-            <div className="mt-4">
+          </div>
+        </div>
+        <div className="border-b border-border/60 bg-card/40">
+          <div className="mx-auto max-w-7xl px-4 pb-3 sm:px-6 md:pb-4 lg:px-8">
+            <div className="mt-2">
               <HomeSectionHeading
                 align="left"
                 title={
@@ -194,8 +198,8 @@ export default async function CatalogoSlugPage({ params, searchParams }: Props) 
           subcategoryName={subcategory.name}
           subcategoryNameEn={subcategory.nameEn}
         />
-        <div className="border-b border-border/60 bg-card/40">
-          <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6 md:pt-6 md:pb-4 lg:px-8">
+        <div className="sticky top-[calc(var(--site-header-height)+var(--site-back-band-height))] z-30 h-[var(--site-crumb-bar-height)] bg-card/85 backdrop-blur-md">
+          <div className="mx-auto flex h-full max-w-7xl items-center px-4 sm:px-6 lg:px-8">
             <MarketingBreadcrumb
               className={inter.className}
               items={[
@@ -224,7 +228,11 @@ export default async function CatalogoSlugPage({ params, searchParams }: Props) 
                 },
               ]}
             />
-            <div className="mt-4">
+          </div>
+        </div>
+        <div className="border-b border-border/60 bg-card/40">
+          <div className="mx-auto max-w-7xl px-4 pb-3 sm:px-6 md:pb-4 lg:px-8">
+            <div className="mt-2">
               <HomeSectionHeading
                 align="left"
                 title={

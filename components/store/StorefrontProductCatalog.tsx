@@ -474,14 +474,26 @@ export function StorefrontProductCatalog({ catalog, priceTier }: Props) {
     pendingPageTopRef.current = false;
     const el = catalogRootRef.current;
     if (!el) return;
-    const headerHeight =
-      Number.parseFloat(
-        getComputedStyle(document.documentElement).getPropertyValue(
-          "--site-header-height",
-        ),
-      ) || 0;
+    /**
+     * La raíz del catálogo debe quedar bajo la pila pegajosa completa
+     * (header + banda «Volver» + barra de migas, constantes CSS puras):
+     * la barra de filtros se pega exactamente a esa altura, así que el
+     * salto de página la deja apoyada en su umbral, sin tapar la banda
+     * ni las migas ni quedar tapada por ellas.
+     */
+    const rootStyle = getComputedStyle(document.documentElement);
+    const stackHeight = [
+      "--site-header-height",
+      "--site-back-band-height",
+      "--site-crumb-bar-height",
+    ].reduce(
+      (sum, name) =>
+        sum +
+        (Number.parseFloat(rootStyle.getPropertyValue(name)) || 0),
+      0,
+    );
     const top =
-      el.getBoundingClientRect().top + window.scrollY - headerHeight;
+      el.getBoundingClientRect().top + window.scrollY - stackHeight;
     window.scrollTo({ top: Math.max(0, top), behavior: "auto" });
   }, [query.page]);
 
@@ -548,7 +560,7 @@ export function StorefrontProductCatalog({ catalog, priceTier }: Props) {
       <div
         className={cn(
           "sticky z-40 -mx-4 mb-2 flex flex-col gap-3 bg-background px-4 py-3 sm:-mx-6 sm:flex-row sm:items-center sm:px-6 lg:-mx-8 lg:px-8 lg:py-4",
-          "top-[var(--site-header-height)]",
+          "top-[calc(var(--site-header-height)+var(--site-back-band-height)+var(--site-crumb-bar-height))]",
         )}
       >
         <div
