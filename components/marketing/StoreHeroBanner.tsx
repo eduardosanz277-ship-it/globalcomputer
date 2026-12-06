@@ -54,10 +54,21 @@ function offscreenY(index: number) {
   return index % 2 === 0 ? "-100%" : "100%";
 }
 
+/** Cada mitad del cambio (salida y entrada) dura la mitad de la transición de la foto: encadenadas suman lo mismo y el texto nunca se desincroniza del ciclo visual. */
+const LABEL_STEP_TRANSITION = {
+  duration: HERO_CYCLE_SLIDE_TRANSITION.duration / 2,
+  ease: HERO_CYCLE_SLIDE_TRANSITION.ease,
+};
+
 /**
  * Texto que rota en sincronía EXACTA con las fotos de HeroAjaxPulseVisual: no tiene timer
  * propio, sino que `onCycleStart` (pasado por HeroAjaxPulseVisual) dispara el swap en el
  * mismísimo instante en que la foto empieza a cambiar, así nunca pueden desincronizarse.
+ *
+ * El cambio es SECUENCIAL: primero sale por completo el texto actual y solo entonces entra
+ * el siguiente. Antes salían y entraban a la vez y durante la rotación los dos textos se
+ * veían solapados dentro de la ventanilla (queja de Jose, 2026-12-06); en secuencia, en
+ * ningún instante hay dos textos visibles ni el entrante toca el titular.
  *
  * Cada texto tiene una dirección fija propia según su índice (ver `offscreenY`), no es un
  * carrusel genérico: siempre entra/sale por el mismo lado.
@@ -76,20 +87,30 @@ function HeroRotatingCategoryLabel({
     useAnimation(),
   ];
   const currentIndexRef = useRef(0);
+  const animatingRef = useRef(false);
 
   useEffect(() => {
     triggerRef.current = () => {
+      // El ciclo visual dura mucho más (3s de espera + 1.4s de transición) que la
+      // secuencia completa del texto (1.4s), así que nunca deberían pisarse dos disparos;
+      // si uno llegara a mitad de secuencia se ignora para no dejar dos textos a medias.
+      if (animatingRef.current) return;
       const current = currentIndexRef.current;
       const next = (current + 1) % HERO_CATEGORY_LABELS.length;
-      void controls[current].start(
-        { y: offscreenY(current), opacity: 0 },
-        HERO_CYCLE_SLIDE_TRANSITION,
-      );
-      void controls[next].start(
-        { y: "0%", opacity: 1 },
-        HERO_CYCLE_SLIDE_TRANSITION,
-      );
       currentIndexRef.current = next;
+      animatingRef.current = true;
+      void (async () => {
+        await controls[current].start(
+          { y: offscreenY(current), opacity: 0 },
+          LABEL_STEP_TRANSITION,
+        );
+        controls[next].set({ y: offscreenY(next), opacity: 0 });
+        await controls[next].start(
+          { y: "0%", opacity: 1 },
+          LABEL_STEP_TRANSITION,
+        );
+        animatingRef.current = false;
+      })();
     };
     return () => {
       triggerRef.current = null;
@@ -143,7 +164,14 @@ export function StoreHeroBanner({
     <section
       className={cn(
         inter.className,
-        "relative flex flex-col justify-center overflow-hidden bg-white py-4 md:min-h-[370px] lg:min-h-[460px] min-[1101px]:pb-10 min-[1101px]:md:min-h-[390px] min-[1101px]:lg:min-h-[500px]",
+        // En móvil la etiqueta rotativa es la primera línea del héroe y el encabezado es
+        // fijo (sticky): con el aire original (32px en total) bastaba desplazar la página
+        // ~53px para que la etiqueta quedara entera detrás del encabezado y «desapareciera»
+        // (queja de Jose, 2026-12-06, medido sobre sus capturas). Por eso en móvil el
+        // padding superior de la sección sube a 72px (88px en total con el py-4 del
+        // contenedor interno): la etiqueta queda completa y con aire tras cualquier
+        // desplazamiento parcial razonable. Desde md se mantiene el aire original.
+        "relative flex flex-col justify-center overflow-hidden bg-white pb-4 pt-[72px] md:min-h-[370px] md:pt-4 lg:min-h-[460px] min-[1101px]:pb-10 min-[1101px]:md:min-h-[390px] min-[1101px]:lg:min-h-[500px]",
       )}
     >
       <div className="relative z-20 mx-auto w-full max-w-7xl bg-transparent py-4 sm:py-5 md:px-8 md:py-4 min-[1101px]:py-5 min-[1101px]:sm:py-6 min-[1101px]:md:py-5">
