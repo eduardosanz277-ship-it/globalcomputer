@@ -42,8 +42,6 @@ import { StoreQuantityStepper } from "@/components/store/StoreQuantityStepper";
 import { ProductTrustBar } from "@/components/store/ProductTrustBar";
 import { ProductPaymentHoldNotice } from "@/components/store/ProductPaymentHoldNotice";
 import { ProductDeliveryEstimate } from "@/components/store/ProductDeliveryEstimate";
-import { ProductInstallationCta } from "@/components/store/ProductInstallationCta";
-import type { ProductInstallationInfo } from "@/lib/product-installation";
 import { ProductStickyBuyBar } from "@/components/store/ProductStickyBuyBar";
 import { StorefrontColorSelector } from "@/components/store/StorefrontColorSelector";
 import { StorefrontVariantSelector } from "@/components/store/StorefrontVariantSelector";
@@ -99,12 +97,6 @@ type Props = {
   accessoryProducts: StorefrontProduct[];
   purchaseSuggestions?: PurchaseSuggestion[];
   colorVariants?: ProductColorVariantInfo | null;
-  /**
-   * Bloque «¿Lo quieres instalado?»: no nulo solo en productos
-   * instalables (criterio en `lib/product-installation.ts`, resuelto en
-   * el servidor). Nulo = la ficha no muestra el bloque.
-   */
-  installation?: ProductInstallationInfo | null;
 };
 
 type ProductDescriptionCollapsibleProps = {
@@ -696,7 +688,6 @@ export function StorefrontProductDetailView({
   accessoryProducts,
   purchaseSuggestions = [],
   colorVariants,
-  installation = null,
 }: Props) {
   const { t, locale } = useI18n();
   const router = useRouter();
@@ -1398,14 +1389,6 @@ export function StorefrontProductDetailView({
           </div>
 
           <ProductTrustBar />
-
-          {installation ? (
-            <ProductInstallationCta
-              productName={displayName}
-              productSku={product.sku}
-              installation={installation}
-            />
-          ) : null}
 
           {product.shipping_type === "non_standard" ? (
             <div
