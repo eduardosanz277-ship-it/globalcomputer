@@ -55,7 +55,7 @@ export function StoreCartClearButton({
           type="button"
           disabled={clearing}
           onClick={() => void handleConfirm()}
-          className="font-semibold text-destructive transition-opacity hover:underline disabled:opacity-50"
+          className="inline-flex h-6 items-center rounded-full bg-destructive/10 px-2.5 text-[11px] font-semibold text-destructive transition-colors hover:bg-destructive/20 disabled:opacity-50"
         >
           {t("storefront.cart.clearCartConfirmAction")}
         </button>
@@ -63,7 +63,7 @@ export function StoreCartClearButton({
           type="button"
           disabled={clearing}
           onClick={() => setConfirming(false)}
-          className="font-medium text-muted-foreground transition-colors hover:text-foreground hover:underline disabled:opacity-50"
+          className="inline-flex h-6 items-center rounded-full border border-border bg-muted/60 px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
         >
           {t("storefront.cart.clearCartCancel")}
         </button>
