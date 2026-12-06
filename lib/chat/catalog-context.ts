@@ -1389,6 +1389,15 @@ type ScoredProduct = {
   nameHits: number;
   /** Exceso de capacidad sobre lo pedido (0 si no se pidió capacidad). */
   capacityDelta: number;
+  /**
+   * El NOMBRE del producto declara la familia pedida (DoorProtect,
+   * «Contacto Magnético…»), no solo su tipo de catálogo. Es la
+   * evidencia más fuerte de identidad: sin ella, el orden por precio
+   * enterraba el producto nombrado bajo los contactos más baratos de
+   * la familia y el modelo negaba su existencia (fallo «quiero un
+   * DoorProtect», 2026-12-06).
+   */
+  familyNameMatch: boolean;
 };
 
 /**
@@ -1677,6 +1686,22 @@ function scoreRow(
     );
   }
 
+  const familyNameMatch = !attrs.kind
+    ? false
+    : attrs.kind === "camera"
+      ? /camara|camera/.test(nameText)
+      : attrs.kind === "kit"
+        ? /\bkit\b/.test(nameText)
+        : attrs.kind === "nvr"
+          ? /\bnvr\b/.test(nameText)
+          : attrs.kind === "dvr"
+            ? /\bdvr\b|\bxvr\b/.test(nameText)
+            : attrs.kind === "gate"
+              ? isGateProduct(nameText, "")
+              : attrs.kind === "intercom"
+                ? INTERCOM_PRODUCT_RE.test(nameText)
+                : isAlarmProduct(nameText, "", attrs.alarmDevice);
+
   const images = [...(row.product_images ?? [])].sort((a, b) => {
     if (a.is_primary !== b.is_primary) return a.is_primary ? -1 : 1;
     return (a.sort_order ?? 0) - (b.sort_order ?? 0);
@@ -1699,6 +1724,7 @@ function scoreRow(
     score: matched.length,
     nameHits,
     capacityDelta,
+    familyNameMatch,
   };
 }
 
@@ -1744,22 +1770,13 @@ async function attributeSearch(
     if (softCount > 0 && result.score === 0) continue;
     scored.push(result);
   }
-  console.log(
-    "[chat-diag] attributeSearch",
-    JSON.stringify({
-      kind: attrs.kind,
-      device: attrs.alarmDevice,
-      pool: poolIds.size,
-      rows: poolRows.length,
-      scored: scored.length,
-    }),
-  );
   if (scored.length === 0) return null;
 
   scored.sort(
     (a, b) =>
       b.score - a.score ||
       a.capacityDelta - b.capacityDelta ||
+      Number(b.familyNameMatch) - Number(a.familyNameMatch) ||
       b.nameHits - a.nameHits ||
       a.card.price - b.card.price,
   );
@@ -1964,19 +1981,16 @@ async function conceptSearch(
     if (nameTypeHits === 0 && fullHits < 2) continue;
     scored.push({
       base,
-      conceptScore: nameTypeHits * 3 + fullHits,
+      // Cobertura del nombre: un producto cuyo nombre/tipo cubre DOS o
+      // más conceptos (la línea comercial Y la función: «FireProtect»
+      // + «Smoke») es la respuesta exacta; gana al que solo acumula
+      // menciones en la descripción (un detector de calor/CO cuya
+      // ficha menciona el humo de pasada no es un detector de humo).
+      conceptScore:
+        nameTypeHits * 3 + (nameTypeHits >= 2 ? 2 : 0) + fullHits,
       accessory: ACCESSORY_HEAD_RE.test(scoringText(base.card.name)),
     });
   }
-  console.log(
-    "[chat-diag] conceptSearch",
-    JSON.stringify({
-      concepts: intent.concepts,
-      pool: poolIds.size,
-      rows: poolRows.length,
-      valid: scored.length,
-    }),
-  );
   if (scored.length === 0) return null;
 
   scored.sort(
@@ -1984,6 +1998,7 @@ async function conceptSearch(
       b.conceptScore - a.conceptScore ||
       Number(a.accessory) - Number(b.accessory) ||
       b.base.score - a.base.score ||
+      Number(b.base.familyNameMatch) - Number(a.base.familyNameMatch) ||
       b.base.nameHits - a.base.nameHits ||
       a.base.card.price - b.base.card.price,
   );
@@ -2117,18 +2132,6 @@ export async function buildChatCatalogContext(
       locale,
     });
   }
-  console.log(
-    "[chat-diag] buildContext",
-    JSON.stringify({
-      msg: message.slice(0, 70),
-      kind: attrs?.kind ?? null,
-      device: attrs?.alarmDevice ?? null,
-      brands: attrs?.brandLabels ?? [],
-      concepts: intent?.concepts ?? null,
-      productType: intent?.productType ?? null,
-    }),
-  );
-
   if (attrs && !isBrandOnly(attrs)) {
     if (intent && intent.concepts.length > 0) {
       try {
