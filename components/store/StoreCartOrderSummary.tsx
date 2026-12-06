@@ -660,28 +660,38 @@ export function StoreCartOrderSummary({
       ) : null}
 
       {variant === "drawer" && items.length > 0 ? (
-        <div className="flex flex-col gap-2 sm:flex-row">
-          {loading ? (
+        <div className="flex flex-col gap-2">
+          <div className="flex gap-2">
             <Button
               type="button"
               variant="outline"
-              disabled
-              className="w-full rounded-xl sm:flex-1"
-            >
-              {t("storefront.cart.viewCart")}
-            </Button>
-          ) : (
-            <Link
-              href="/cart"
+              className="h-8 flex-1 rounded-xl"
               onClick={onContinueShopping}
-              className={cn(
-                buttonVariants({ variant: "outline" }),
-                "h-8 w-full rounded-xl sm:flex-1",
-              )}
             >
-              {t("storefront.cart.viewCart")}
-            </Link>
-          )}
+              {t("storefront.cart.continueShopping")}
+            </Button>
+            {loading ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled
+                className="h-8 flex-1 rounded-xl"
+              >
+                {t("storefront.cart.viewCart")}
+              </Button>
+            ) : (
+              <Link
+                href="/cart"
+                onClick={onContinueShopping}
+                className={cn(
+                  buttonVariants({ variant: "outline" }),
+                  "h-8 flex-1 rounded-xl",
+                )}
+              >
+                {t("storefront.cart.viewCart")}
+              </Link>
+            )}
+          </div>
           {requiresQuote ? quoteButton : payButton}
         </div>
       ) : null}

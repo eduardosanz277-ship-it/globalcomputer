@@ -33,23 +33,42 @@ export function GuestAccountBanner({
       role="note"
       className={cn(
         "rounded-xl border border-primary/25 border-l-[3px] border-l-primary bg-[color-mix(in_srgb,#357fd2_9%,white)] shadow-sm",
-        compact ? "px-3 py-2.5" : "px-3.5 py-3",
+        compact ? "px-3 py-2" : "px-3.5 py-3",
       )}
     >
       <div className={cn("flex items-start", compact ? "gap-2" : "gap-2.5")}>
         <span
           className={cn(
             "flex shrink-0 items-center justify-center rounded-lg bg-[#357fd2]/10 text-[#357fd2]",
-            compact ? "h-8 w-8" : "h-9 w-9",
+            compact ? "h-7 w-7" : "h-9 w-9",
           )}
         >
-          <UserRoundPlus className="h-5 w-5" strokeWidth={1.8} aria-hidden />
+          <UserRoundPlus
+            className={compact ? "h-4 w-4" : "h-5 w-5"}
+            strokeWidth={1.8}
+            aria-hidden
+          />
         </span>
-        <div className="min-w-0 flex-1 space-y-1">
-          <p className="text-sm font-semibold leading-snug text-primary">
+        <div
+          className={cn(
+            "min-w-0 flex-1",
+            compact ? "space-y-0.5" : "space-y-1",
+          )}
+        >
+          <p
+            className={cn(
+              "font-semibold leading-snug text-primary",
+              compact ? "text-[13px]" : "text-sm",
+            )}
+          >
             {t("storefront.cart.guestBannerTitle")}
           </p>
-          <p className="text-xs leading-relaxed text-primary/85">
+          <p
+            className={cn(
+              "text-primary/85",
+              compact ? "text-[11px] leading-snug" : "text-xs leading-relaxed",
+            )}
+          >
             {t("storefront.cart.guestBannerDescription")}
           </p>
         </div>
@@ -57,16 +76,16 @@ export function GuestAccountBanner({
       <div
         className={cn(
           "flex flex-wrap items-center gap-x-3 gap-y-2",
-          compact ? "mt-2" : "mt-3",
+          compact ? "mt-1.5" : "mt-3",
         )}
       >
         <Link
           href="/register"
           onClick={handleAuthNavigate}
-          className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-primary/30 bg-white/85 px-4 text-[13px] font-medium text-primary shadow-sm transition hover:border-primary/55 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex h-7 w-fit items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-primary/30 bg-white/85 px-3 text-xs font-medium text-primary shadow-sm transition hover:border-primary/55 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {t("storefront.cart.guestBannerCta")}
-          <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} aria-hidden />
+          <ArrowRight className="h-3 w-3" strokeWidth={2} aria-hidden />
         </Link>
         <span className="text-xs text-muted-foreground">
           {t("storefront.cart.guestBannerHaveAccount")}{" "}
