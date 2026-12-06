@@ -382,11 +382,11 @@ const GATE_KIND_RE =
  * tarjetas de cualquier otra familia de la misma marca.
  */
 const INTERCOM_KIND_RE =
-  /video ?portero|videoportero|intercomunicador|intercom|frente de calle|door ?station|door ?phone|video ?doorbell|\bportero\b|estacion de puerta|estacion interior|indoor station/;
+  /video ?portero|videoportero|intercomunicador|intercom|frente de calle|door ?station|door ?phone|doorbell|\btimbre\b|\bportero\b|estacion de puerta|estacion interior|indoor station/;
 
 /** ¿El producto pertenece a la familia de videoporteros/intercomunicación? */
 const INTERCOM_PRODUCT_RE =
-  /intercom|video ?portero|videoportero|frente de calle|door ?station|door ?phone|doorbell|estacion de puerta|estacion interior|indoor station|kit de intercom/;
+  /intercom|video ?portero|videoportero|frente de calle|door ?station|door ?phone|doorbell|timbre|estacion de puerta|estacion interior|indoor station|kit de intercom/;
 
 /**
  * Familia de ALARMAS y sus dispositivos: el cliente habla el lenguaje
@@ -1220,6 +1220,8 @@ async function fetchEvidenceIds(
         "video portero",
         "frente de calle",
         "door station",
+        "doorbell",
+        "timbre",
         "estación de puerta",
         "estacion de puerta",
         "estación interior",
@@ -2866,6 +2868,47 @@ export async function buildChatCatalogContext(
         scoringText(message),
       );
     if (!currentAttrs && anaphora) {
+      // Variante de COLOR («y en negro?»): no nombra productos
+      // nuevos; pide el mismo producto del turno anterior en otro
+      // color. Se resuelve repitiendo la búsqueda determinista del
+      // mensaje anterior y filtrando sus tarjetas por el color
+      // pedido. Resolverlo escaneando los modelos que la prosa de
+      // la respuesta anterior MENCIONA era una lotería: la ficha
+      // del ReX nombra los Hub compatibles y «en negro?» devolvía
+      // los Hub, no el ReX negro.
+      const colorWord = scoringText(message).match(
+        /\b(negro|black|blanco|white)\b/,
+      );
+      const prevUserText = historyTexts[historyTexts.length - 1];
+      if (colorWord && prevUserText) {
+        try {
+          const prevAttrs = await detectAttributes(prevUserText, []);
+          if (prevAttrs && !isBrandOnly(prevAttrs)) {
+            const prevWords = scoringText(prevUserText)
+              .split(/\s+/)
+              .filter((w) => w.length >= 3);
+            const prevSearch = await attributeSearch(
+              prevAttrs,
+              locale,
+              prevWords,
+            );
+            if (prevSearch && prevSearch.cards.length > 0) {
+              const wantBlack = /negro|black/.test(colorWord[1]);
+              const filtered = prevSearch.cards.filter((card) => {
+                const name = scoringText(card.name);
+                return wantBlack
+                  ? /\bblack\b|negro/.test(name)
+                  : /\bwhite\b|blanco/.test(name);
+              });
+              if (filtered.length > 0) {
+                return buildContextFromCards(filtered, locale);
+              }
+            }
+          }
+        } catch (error) {
+          console.error("[chat] fallo la anáfora por color:", error);
+        }
+      }
       const reused = await productsNamedInText(lastAssistantText, locale);
       if (reused) return reused;
     }
