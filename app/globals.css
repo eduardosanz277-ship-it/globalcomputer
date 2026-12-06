@@ -162,9 +162,12 @@ select:-webkit-autofill:active {
 .Toastify__toast {
   pointer-events: auto !important;
 }
-/* Solo el aviso «Añadido al carrito» (CartAddedToast): la barra de progreso va
-   en el azul primario del sitio (#357fd2), no en el verde success de la librería. */
-.Toastify__toast.gc-cart-added-toast .Toastify__progress-bar {
+/* Todos los avisos de éxito (success) de react-toastify: la barra de progreso va
+   en el azul primario del sitio (#357fd2), no en el verde por defecto de la
+   librería. Subsume la antigua regla propia del aviso «Añadido al carrito»
+   (CartAddedToast), que es un success más. Los avisos de error (rojo) y de
+   advertencia (ámbar) conservan su color: ahí el color significa, no decora. */
+.Toastify__toast--success .Toastify__progress-bar {
   background: #357fd2;
 }
 
