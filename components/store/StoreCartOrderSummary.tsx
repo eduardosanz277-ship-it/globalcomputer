@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { useI18n } from "@/components/i18n/I18nProvider";
 import { resolveClientLocale } from "@/lib/i18n/client-locale";
+import { savePendingCheckout } from "@/lib/pending-checkout";
 import { computeSiteOfferOnSubtotal } from "@/lib/site-offer-discount";
 import type { PublicSiteOffer } from "@/lib/site-offer.types";
 import {
@@ -207,6 +208,7 @@ export function StoreCartOrderSummary({
       });
       const data = (await res.json().catch(() => ({}))) as {
         url?: string;
+        cartId?: string;
         error?: string;
         code?: string;
       };
@@ -219,6 +221,12 @@ export function StoreCartOrderSummary({
         );
       }
       if (data.url) {
+        // Checkout alojado en Shopify: se guarda el id de su carrito para
+        // reconciliar el carrito local al volver (Shopify borra ese
+        // carrito solo si la compra se completa).
+        if (data.cartId) {
+          savePendingCheckout(data.cartId, items);
+        }
         window.location.assign(data.url);
         return;
       }

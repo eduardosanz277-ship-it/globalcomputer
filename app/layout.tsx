@@ -10,6 +10,7 @@ import { ConditionalSiteFooter } from "@/components/marketing/ConditionalSiteFoo
 import { HomeBackToTopButton } from "@/components/marketing/HomeBackToTopButton";
 import { I18nProvider } from "@/components/i18n/I18nProvider";
 import { LoginSuccessToast } from "@/components/auth/LoginSuccessToast";
+import { PendingCheckoutReconciler } from "@/components/store/PendingCheckoutReconciler";
 import { PublicNavigationGuard } from "@/components/errors/PublicNavigationGuard";
 import { getServerLocale } from "@/lib/i18n/server-locale";
 import { getCurrentUserService } from "@/modules/auth/auth.service";
@@ -90,6 +91,7 @@ export default async function RootLayout({
             {locale === "en" ? "Skip to content" : "Saltar al contenido"}
           </a>
           <AppLoadingListener />
+          <PendingCheckoutReconciler />
           <ScrollToTopOnPathname />
           <ConditionalSiteHeader user={user} />
           <StorefrontGlobalBackLink />

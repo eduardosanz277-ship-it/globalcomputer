@@ -61,11 +61,15 @@ export async function POST(req: Request) {
      */
     const provider = getCheckoutProvider();
     console.info("[checkout/session] proveedor de checkout", { provider });
-    const { url } =
+    const session =
       provider === "shopify"
         ? await createShopifyCheckoutSession(items, locale)
         : await createHostedCheckoutSession(items, locale);
-    return NextResponse.json({ url });
+    const cartId = "cartId" in session ? session.cartId : undefined;
+    // Con Shopify el cliente vuelve desde el dominio de Shopify sin pasar
+    // por /cart/success: el cartId permite reconciliar el carrito local al
+    // regresar (ver lib/pending-checkout.ts).
+    return NextResponse.json({ url: session.url, ...(cartId ? { cartId } : {}) });
   } catch (e) {
     if (e instanceof CheckoutSessionError) {
       return NextResponse.json(
