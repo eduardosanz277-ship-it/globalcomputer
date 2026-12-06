@@ -60,7 +60,7 @@ export type ChatCatalogContext = {
 
 const MAX_CARDS = 6;
 const MAX_CONTEXT_PRODUCTS = 4;
-const MAX_POOL_IDS = 180;
+const MAX_POOL_IDS = 360;
 
 function normalizeText(value: string): string {
   return value
@@ -1234,19 +1234,39 @@ async function fetchEvidenceIds(
       return [];
     }
   };
-  const variantsInOrder = groups.flatMap((group) =>
-    [nameGroupOf(group), group].filter((g): g is string => g !== null),
-  );
+  const variantsInOrder = groups.flatMap((group) => {
+    const nameVariant = nameGroupOf(group);
+    return [
+      ...(nameVariant !== null
+        ? [{ variant: nameVariant, isName: true }]
+        : []),
+      { variant: group, isName: false },
+    ];
+  });
   const groupLists: string[][] = await Promise.all(
-    variantsInOrder.map((variant) => fetchGroup(variant)),
+    variantsInOrder.map((v) => fetchGroup(v.variant)),
   );
-  // Grupo por tipo de catálogo (PTZ / intercomunicadores): entra en la
-  // misma fusión round-robin que los grupos de texto.
+  // Fusión: primero TODAS las listas de nombre (cortas: los
+  // productos que NOMBRAN lo buscado nunca quedan fuera por
+  // dilución), después round-robin entre las listas de registro
+  // completo y el grupo por tipo de catálogo.
+  const nameLists: string[][] = [];
+  const fullLists: string[][] = [];
+  groupLists.forEach((list, i) =>
+    (variantsInOrder[i].isName ? nameLists : fullLists).push(list),
+  );
   const typeGroupIds = await fetchTypeGroupIds(attrs);
-  if (typeGroupIds.length > 0) groupLists.push(typeGroupIds);
-  const maxLen = Math.max(0, ...groupLists.map((list) => list.length));
+  if (typeGroupIds.length > 0) fullLists.push(typeGroupIds);
+  for (const list of nameLists) {
+    for (const id of list) {
+      ids.add(id);
+      if (ids.size >= MAX_POOL_IDS) break;
+    }
+    if (ids.size >= MAX_POOL_IDS) break;
+  }
+  const maxLen = Math.max(0, ...fullLists.map((list) => list.length));
   for (let i = 0; i < maxLen && ids.size < MAX_POOL_IDS; i++) {
-    for (const list of groupLists) {
+    for (const list of fullLists) {
       if (i < list.length) ids.add(list[i]);
       if (ids.size >= MAX_POOL_IDS) break;
     }
@@ -1286,6 +1306,7 @@ async function fetchConceptIds(
   const admin = createSupabaseAdminClient();
   const ids = new Set<string>();
   const groupLists: string[][] = [];
+  const nameLists: string[][] = [];
 
   const applyBrandFilters = <
     Q extends {
@@ -1309,7 +1330,7 @@ async function fetchConceptIds(
 
   // En paralelo, por la misma razón que en la evidencia: la
   // latencia en serie dejaba pools a medias de forma intermitente.
-  const conceptVariants: string[] = [];
+  const conceptVariants: Array<{ variant: string; isName: boolean }> = [];
   for (const concept of concepts) {
     const term = concept.trim();
     if (term.length < 2) continue;
@@ -1322,12 +1343,14 @@ async function fetchConceptIds(
       .join(" ");
     const terms = pluralVariant !== term ? [term, pluralVariant] : [term];
     const fullGroup = orIlike(terms);
-    for (const variant of [nameGroupOf(fullGroup), fullGroup]) {
-      if (variant !== null) conceptVariants.push(variant);
+    const nameVariant = nameGroupOf(fullGroup);
+    if (nameVariant !== null) {
+      conceptVariants.push({ variant: nameVariant, isName: true });
     }
+    conceptVariants.push({ variant: fullGroup, isName: false });
   }
   const fetchedLists = await Promise.all(
-    conceptVariants.map(async (variant) => {
+    conceptVariants.map(async ({ variant }) => {
       try {
         const query = applyBrandFilters(
           admin
@@ -1349,7 +1372,10 @@ async function fetchConceptIds(
       }
     }),
   );
-  groupLists.push(...fetchedLists);
+  fetchedLists.forEach((list, i) => {
+    if (conceptVariants[i].isName) nameLists.push(list);
+    else groupLists.push(list);
+  });
 
   // Tipos de catálogo cuyo nombre coincide con un concepto («Detectores
   // de Incendio» para «detector de humo»): la clasificación oficial de
@@ -1390,6 +1416,17 @@ async function fetchConceptIds(
     console.error("[chat] fallo en tipos por concepto:", error);
   }
 
+  // Primero todas las listas de nombre (los que NOMBRAN el
+  // concepto), después round-robin con el registro completo y los
+  // tipos: la dilución por round-robin dejaba fuera, por orden de
+  // filas, a productos que solo entraban por un grupo concurrido.
+  for (const list of nameLists) {
+    for (const id of list) {
+      ids.add(id);
+      if (ids.size >= MAX_POOL_IDS) break;
+    }
+    if (ids.size >= MAX_POOL_IDS) break;
+  }
   const maxLen = Math.max(0, ...groupLists.map((list) => list.length));
   for (let i = 0; i < maxLen && ids.size < MAX_POOL_IDS; i++) {
     for (const list of groupLists) {
