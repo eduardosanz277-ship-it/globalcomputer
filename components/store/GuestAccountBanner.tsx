@@ -41,8 +41,8 @@ export function GuestAccountBanner({
           href="/register"
           onClick={onNavigate}
           className={cn(
-            buttonVariants({ variant: "default" }),
-            "h-9 rounded-xl px-4 text-sm",
+            buttonVariants({ variant: "default", size: "sm" }),
+            "h-8 rounded-lg px-3.5 text-[13px]",
           )}
         >
           {t("storefront.cart.guestBannerCta")}
