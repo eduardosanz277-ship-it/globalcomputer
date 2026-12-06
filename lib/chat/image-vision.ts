@@ -204,6 +204,80 @@ function parsePhotoRead(raw: string): PhotoRead | null {
 }
 
 /**
+ * Recorte central del 50% de la foto, para la segunda mirada: el
+ * producto (o el pantallazo anidado dentro de un pantallazo) suele
+ * caer en el centro, y al doble de tamaño relativo el modelo lee el
+ * texto pequeño y distingue el formato (turret frente a domo) que en
+ * la foto completa se le escapa.
+ */
+export async function buildCenterCropForVision(input: {
+  base64: string;
+  mimeType: string;
+}): Promise<{ base64: string; mimeType: string } | null> {
+  try {
+    const sharp = (await import("sharp")).default;
+    const buffer = Buffer.from(input.base64, "base64");
+    const meta = await sharp(buffer).metadata();
+    const width = meta.width ?? 0;
+    const height = meta.height ?? 0;
+    if (!width || !height) return null;
+    const cropW = Math.round(width * 0.5);
+    const cropH = Math.round(height * 0.5);
+    const out = await sharp(buffer)
+      .rotate()
+      .extract({
+        left: Math.round((width - cropW) / 2),
+        top: Math.round((height - cropH) / 2),
+        width: cropW,
+        height: cropH,
+      })
+      .jpeg({ quality: 90 })
+      .toBuffer();
+    return { base64: out.toString("base64"), mimeType: "image/jpeg" };
+  } catch (error) {
+    console.error("[image-vision] recorte central falló:", error);
+    return null;
+  }
+}
+
+export function mergePhotoReads(
+  full: PhotoRead | null,
+  crop: PhotoRead | null,
+): PhotoRead | null {
+  if (!full) return crop;
+  if (!crop) return full;
+  const cropWinsFamily = crop.familyConfidence >= full.familyConfidence;
+  return {
+    isProductPhoto: full.isProductPhoto || crop.isProductPhoto,
+    brand: crop.brand ?? full.brand,
+    productNameText: crop.productNameText ?? full.productNameText,
+    modelText: crop.modelText ?? full.modelText,
+    seriesText: crop.seriesText ?? full.seriesText,
+    family: cropWinsFamily ? crop.family : full.family,
+    familyConfidence: cropWinsFamily
+      ? crop.familyConfidence
+      : full.familyConfidence,
+    visibleText: [...new Set([...crop.visibleText, ...full.visibleText])].slice(0, 12),
+  };
+}
+
+/**
+ * Lectura fusionada: foto completa y recorte central en paralelo, con
+ * la fusión de mergePhotoReads. Es la lectura que usa la búsqueda.
+ */
+export async function readPhotoMerged(input: {
+  base64: string;
+  mimeType: string;
+}): Promise<PhotoRead | null> {
+  const crop = await buildCenterCropForVision(input);
+  const [full, cropRead] = await Promise.all([
+    readPhotoWithVision(input),
+    crop ? readPhotoWithVision(crop) : Promise.resolve(null),
+  ]);
+  return mergePhotoReads(full, cropRead);
+}
+
+/**
  * Lee la foto con el modelo de visión. Devuelve null ante cualquier
  * fallo (sin clave, error del proveedor, JSON inválido): el llamador
  * continúa solo con la vía visual.

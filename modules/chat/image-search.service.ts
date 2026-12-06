@@ -14,7 +14,10 @@ import {
   type CatalogFamily,
 } from "@/lib/chat/image-family";
 import {
+  readPhotoMerged,
   readPhotoWithVision,
+  buildCenterCropForVision,
+  mergePhotoReads,
   type PhotoRead,
 } from "@/lib/chat/image-vision";
 import { checkRateLimit, getClientIp } from "@/lib/chat/rate-limit";
@@ -430,6 +433,76 @@ async function queryTextCandidates(
  *   la familia identificada (si la hay); si el pase estricto queda
  *   vacío, se relaja primero la familia y luego la marca, en ese orden.
  */
+function levenshtein(a: string, b: string): number {
+  if (a === b) return 0;
+  if (Math.abs(a.length - b.length) > 3) return 99;
+  const prev = new Array<number>(b.length + 1);
+  const curr = new Array<number>(b.length + 1);
+  for (let j = 0; j <= b.length; j += 1) prev[j] = j;
+  for (let i = 1; i <= a.length; i += 1) {
+    curr[0] = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      curr[j] = Math.min(
+        prev[j] + 1,
+        curr[j - 1] + 1,
+        prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+    }
+    for (let j = 0; j <= b.length; j += 1) prev[j] = curr[j];
+  }
+  return prev[b.length];
+}
+
+/**
+ * Respaldo difuso del modelo leído: la lectura OCR confunde a veces un
+ * carácter (medido: «EK-S31P8DLT46» leído «EK-S31P8DLT4G», 6→G, y la
+ * búsqueda exacta quedaba vacía). Si el modelo exacto no aparece, se
+ * comparan las claves normalizadas de los SKU de la marca leída (o de
+ * todo el catálogo) por distancia de edición pequeña. Solo se aceptan
+ * distancias inequívocas (≤1 en códigos cortos, ≤2 en largos).
+ */
+async function fuzzyModelCandidates(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  read: PhotoRead,
+): Promise<string[]> {
+  if (!read.modelText) return [];
+  const target = normalizeModelKey(read.modelText);
+  if (target.length < 6) return [];
+  const maxDistance = target.length >= 11 ? 2 : 1;
+  const brandKey = normalizeBrandKey(read.brand);
+  const rows: Array<Record<string, unknown>> = [];
+  const pageSize = 1000;
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await admin
+      .from("products")
+      .select("id, sku, brands(name)")
+      .eq("active", true)
+      .range(from, from + pageSize - 1);
+    if (error || !data) break;
+    const batch = data as Array<Record<string, unknown>>;
+    rows.push(...batch);
+    if (batch.length < pageSize) break;
+  }
+  const scored: Array<{ id: string; distance: number; brandMatch: boolean }> = [];
+  for (const row of rows) {
+    const skuKey = normalizeModelKey(String(row.sku ?? ""));
+    if (Math.abs(skuKey.length - target.length) > maxDistance) continue;
+    const distance = levenshtein(skuKey, target);
+    if (distance > maxDistance) continue;
+    const brandName = (row.brands as { name?: string } | null)?.name ?? null;
+    scored.push({
+      id: String(row.id),
+      distance,
+      brandMatch: brandKey != null && normalizeBrandKey(brandName) === brandKey,
+    });
+  }
+  scored.sort((a, b) => {
+    if (a.brandMatch !== b.brandMatch) return a.brandMatch ? -1 : 1;
+    return a.distance - b.distance;
+  });
+  return scored.slice(0, 8).map((entry) => entry.id);
+}
+
 async function findTextMatches(
   admin: ReturnType<typeof createSupabaseAdminClient>,
   read: PhotoRead,
@@ -448,7 +521,10 @@ async function findTextMatches(
 
   for (const job of jobs) {
     if (!job.pattern) continue;
-    const candidateIds = await queryTextCandidates(admin, job.pattern);
+    let candidateIds = await queryTextCandidates(admin, job.pattern);
+    if (candidateIds.length === 0 && job.kind === "model") {
+      candidateIds = await fuzzyModelCandidates(admin, read);
+    }
     if (candidateIds.length === 0) continue;
     const missing = candidateIds.filter((id) => !meta.has(id));
     if (missing.length > 0) {
@@ -942,10 +1018,13 @@ export async function diagnoseImageSearch(input: {
   cosineSkus?: string[];
 }): Promise<Record<string, unknown>> {
   const admin = createSupabaseAdminClient();
-  const [read, fusion] = await Promise.all([
+  const crop = await buildCenterCropForVision(input).catch(() => null);
+  const [readFull, readCrop, fusion] = await Promise.all([
     readPhotoWithVision(input).catch(() => null),
+    crop ? readPhotoWithVision(crop).catch(() => null) : Promise.resolve(null),
     runVisualFusion(admin, input),
   ]);
+  const read = mergePhotoReads(readFull, readCrop);
   const sorted = [...fusion.fused.entries()]
     .map(([product_id, similarity]) => ({ product_id, similarity }))
     .sort((a, b) => b.similarity - a.similarity);
@@ -1060,6 +1139,8 @@ export async function diagnoseImageSearch(input: {
   }
   return {
     vision: read,
+    visionFull: readFull,
+    visionCrop: readCrop,
     fullTop: Number(fusion.fullTop.toFixed(4)),
     strong: fusion.strong,
     fusedCount: sorted.length,
@@ -1099,7 +1180,7 @@ export async function searchProductsByImage(
 
   // La lectura por visión corre EN PARALELO con la fusión visual: si
   // falla, devuelve null y la búsqueda sigue solo con embeddings.
-  const visionPromise = readPhotoWithVision(input).catch(() => null);
+  const visionPromise = readPhotoMerged(input).catch(() => null);
   const fusion = await runVisualFusion(admin, input);
   const read = await visionPromise;
 
