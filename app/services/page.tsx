@@ -15,6 +15,11 @@ import { assertRemoteOk } from "@/lib/errors/rsc-network-error";
 
 
 export const metadata: Metadata = {
+  // Título y descripción propios (auditoría SEO 2026-12-09: la página
+  // heredaba los genéricos del layout y no posicionaba para servicios).
+  title: "Servicios de instalación de cámaras, alarmas y control de acceso en Florida",
+  description:
+    "Instalación profesional de cámaras de seguridad, sistemas de alarma, control de acceso y mantenimiento en Florida. Evaluación gratuita: 786-395-1076.",
   alternates: { canonical: "/services" },
 };
 
@@ -44,6 +49,7 @@ export default async function ServicesPage() {
           />
           <div className="mt-4">
             <HomeSectionHeading
+              headingLevel="h1"
               className="max-w-none"
               align="left"
               title={

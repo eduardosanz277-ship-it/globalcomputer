@@ -14,6 +14,9 @@ import {
   getBrandTypeBySlug,
 } from "@/modules/catalog/storefront-products.service";
 import { storefrontLocalizedText } from "@/modules/catalog/storefront-product.shared";
+import { getCatalogSupabase } from "@/lib/supabaseCatalogClient";
+import { breadcrumbJsonLd, socialMetadata } from "@/lib/seo";
+import { JsonLd } from "@/components/seo/JsonLd";
 import type { Metadata } from "next";
 import { inter } from "@/lib/fonts/inter";
 import { notFound, redirect } from "next/navigation";
@@ -40,13 +43,32 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   const bName = storefrontLocalizedText(locale, brand.name, brand.nameEn);
   const tName = storefrontLocalizedText(locale, typeRow.name, typeRow.nameEn);
+  // Conteo real de productos activos del tipo (auditoría SEO 2026-12-09).
+  let productCount: number | null = null;
+  try {
+    const supabase = await getCatalogSupabase();
+    const { count } = await supabase
+      .from("products")
+      .select("id", { count: "exact", head: true })
+      .eq("active", true)
+      .eq("brand_type_id", typeRow.id);
+    productCount = count ?? null;
+  } catch {
+    productCount = null;
+  }
+  const description =
+    locale === "en"
+      ? `Buy ${tName} from ${bName} at Global Computers USA${productCount ? `: ${productCount} products` : ""} with shipping across the US.`
+      : `Compra ${tName} de ${bName} en Global Computers USA${productCount ? `: ${productCount} productos` : ""} con envío a todo EE. UU.`;
   return {
     title: `${bName} — ${tName} | ${catalogLabel}`,
-    description:
-      locale === "en"
-        ? `${tName} products from ${bName}.`
-        : `Productos ${tName} de ${bName}.`,
+    description,
     alternates: { canonical: `/brands/${brand.slug}/${typeRow.slug}` },
+    ...socialMetadata({
+      title: `${bName} — ${tName} | ${catalogLabel} | Global Computers USA`,
+      description,
+      path: `/brands/${brand.slug}/${typeRow.slug}`,
+    }),
   };
 }
 
@@ -77,6 +99,26 @@ export default async function BrandTypePage({ params, searchParams }: Props) {
 
   return (
     <main className="min-h-[60vh] bg-gradient-to-b from-muted/25 to-background">
+      <JsonLd
+        data={breadcrumbJsonLd([
+          { name: locale === "en" ? "Home" : "Inicio", path: "/" },
+          {
+            name: locale === "en" ? "Catalog" : "Catálogo",
+            path: "/products",
+          },
+          {
+            name: storefrontLocalizedText(locale, brand.name, brand.nameEn),
+            path: `/brands/${brand.slug}`,
+          },
+          {
+            name: storefrontLocalizedText(
+              locale,
+              typeRow.name,
+              typeRow.nameEn,
+            ),
+          },
+        ])}
+      />
       {/*
         Banda «Volver» fija bajo el header, como en la ficha: regreso con
         el historial real y, sin historial (aterrizaje directo), respaldo
@@ -127,6 +169,7 @@ export default async function BrandTypePage({ params, searchParams }: Props) {
         <div className="mx-auto max-w-7xl px-4 pb-3 sm:px-6 md:pb-4 lg:px-8">
           <div className="mt-2">
             <HomeSectionHeading
+              headingLevel="h1"
               align="left"
               title={
                 <StorefrontLocalizedName

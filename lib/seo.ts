@@ -1,0 +1,132 @@
+import type { Metadata } from "next";
+import { SITE_URL } from "@/lib/site-url";
+
+/**
+ * Utilidades SEO compartidas (auditoría 2026-12-09): Open Graph / Twitter
+ * Cards consistentes en todo el sitio y constructores de datos
+ * estructurados JSON-LD con datos reales del catálogo y del negocio.
+ * Nada aquí inventa contenido: todo sale de los datos que la página ya
+ * cargó o de las constantes públicas del negocio en lib/site.ts.
+ */
+
+/** Imagen social por defecto (foto real de la tienda, 1536×1024). */
+export const DEFAULT_OG_IMAGE = "/images/camaras_de_seguridad.webp";
+
+export const SITE_NAME = "Global Computers USA";
+
+type OpenGraphInput = {
+  title: string;
+  description: string;
+  /** Ruta canónica del sitio, p. ej. "/products/<slug>". */
+  path: string;
+  /** URL absoluta o ruta de la imagen principal; por defecto la de marca. */
+  image?: string | null;
+  type?: "website" | "article";
+};
+
+/** Bloque openGraph + twitter listo para fusionar en un Metadata. */
+export function socialMetadata({
+  title,
+  description,
+  path,
+  image,
+  type = "website",
+}: OpenGraphInput): Pick<Metadata, "openGraph" | "twitter"> {
+  const imageUrl = image
+    ? image.startsWith("http")
+      ? image
+      : `${SITE_URL}${image}`
+    : `${SITE_URL}${DEFAULT_OG_IMAGE}`;
+  return {
+    openGraph: {
+      title,
+      description,
+      url: `${SITE_URL}${path}`,
+      siteName: SITE_NAME,
+      type,
+      images: [{ url: imageUrl, alt: title }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [imageUrl],
+    },
+  };
+}
+
+/**
+ * Limpia un texto para meta description: colapsa espacios, quita viñetas
+ * y asteriscos de ficha técnica al inicio y corta a ~160 caracteres sin
+ * partir palabras.
+ */
+export function cleanMetaDescription(
+  text: string | null | undefined,
+  max = 160,
+): string {
+  if (!text) return "";
+  let cleaned = text
+    .replace(/\s+/g, " ")
+    .replace(/^[\s•*\-–—·]+/, "")
+    .trim();
+  if (cleaned.length <= max) return cleaned;
+  const cut = cleaned.slice(0, max - 1);
+  const lastSpace = cut.lastIndexOf(" ");
+  return `${(lastSpace > 40 ? cut.slice(0, lastSpace) : cut).trim()}…`;
+}
+
+/** JSON-LD LocalBusiness/Store del negocio (datos públicos reales). */
+export function localBusinessJsonLd(contact: {
+  address: string;
+  email: string;
+  phoneDisplay: string;
+  phoneTel: string;
+}): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Store",
+    "@id": `${SITE_URL}/#store`,
+    name: SITE_NAME,
+    url: `${SITE_URL}/`,
+    image: `${SITE_URL}${DEFAULT_OG_IMAGE}`,
+    logo: `${SITE_URL}/logos/logo.png`,
+    description:
+      "Tienda de cámaras de seguridad, alarmas y control de acceso en Miami. Venta de equipos a todo Estados Unidos e instalación profesional en Florida.",
+    telephone: contact.phoneTel,
+    email: contact.email,
+    priceRange: "$$",
+    address: {
+      "@type": "PostalAddress",
+      streetAddress: "11629 SW 216th St",
+      addressLocality: "Miami",
+      addressRegion: "FL",
+      postalCode: "33170",
+      addressCountry: "US",
+    },
+    geo: { "@type": "GeoCoordinates", latitude: 25.566953, longitude: -80.379925 },
+    openingHoursSpecification: [
+      {
+        "@type": "OpeningHoursSpecification",
+        dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
+        opens: "08:00",
+        closes: "17:00",
+      },
+    ],
+  };
+}
+
+/** JSON-LD BreadcrumbList con rutas reales del sitio. */
+export function breadcrumbJsonLd(
+  items: { name: string; path?: string }[],
+): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((item, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: item.name,
+      ...(item.path ? { item: `${SITE_URL}${item.path}` } : {}),
+    })),
+  };
+}

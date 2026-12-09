@@ -10,6 +10,9 @@ import { resolveStorefrontPriceTier } from "@/lib/storefront-pricing";
 import { getCurrentUserService } from "@/modules/auth/auth.service";
 import { loadStorefrontCatalogPage } from "@/modules/catalog/storefront-catalog.service";
 import { getBrandBySlug } from "@/modules/catalog/storefront-products.service";
+import { getCatalogSupabase } from "@/lib/supabaseCatalogClient";
+import { breadcrumbJsonLd, socialMetadata } from "@/lib/seo";
+import { JsonLd } from "@/components/seo/JsonLd";
 import { storefrontLocalizedText } from "@/modules/catalog/storefront-product.shared";
 import type { Metadata } from "next";
 import { inter } from "@/lib/fonts/inter";
@@ -34,21 +37,41 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     };
   }
   const displayName = storefrontLocalizedText(locale, brand.name, brand.nameEn);
+  // Descripción con el conteo real de productos activos de la marca
+  // (auditoría SEO 2026-12-09: antes era la plantilla «Productos de X.»).
+  let productCount: number | null = null;
+  try {
+    const supabase = await getCatalogSupabase();
+    const { count } = await supabase
+      .from("products")
+      .select("id", { count: "exact", head: true })
+      .eq("active", true)
+      .eq("brand_id", brand.id);
+    productCount = count ?? null;
+  } catch {
+    productCount = null;
+  }
+  const countText =
+    productCount && productCount > 0
+      ? locale === "en"
+        ? `${productCount} products`
+        : `${productCount} productos`
+      : locale === "en"
+        ? "Security products"
+        : "Productos de seguridad";
   const desc =
     locale === "en"
-      ? `Products from ${displayName}.`
-      : `Productos de ${displayName}.`;
-  if (brand.slug !== brandSlug) {
-    return {
-      title: `${displayName} | ${catalogLabel}`,
-      description: desc,
-      alternates: { canonical: `/brands/${brand.slug}` },
-    };
-  }
+      ? `Buy ${displayName} at Global Computers USA: ${countText} with shipping across the US and installation in Florida.`
+      : `Compra ${displayName} en Global Computers USA: ${countText} con envío a todo EE. UU. e instalación en Florida.`;
   return {
     title: `${displayName} | ${catalogLabel}`,
     description: desc,
     alternates: { canonical: `/brands/${brand.slug}` },
+    ...socialMetadata({
+      title: `${displayName} | ${catalogLabel} | Global Computers USA`,
+      description: desc,
+      path: `/brands/${brand.slug}`,
+    }),
   };
 }
 
@@ -75,6 +98,18 @@ export default async function BrandPage({ params, searchParams }: Props) {
 
   return (
     <main className="min-h-[60vh] bg-gradient-to-b from-muted/25 to-background">
+      <JsonLd
+        data={breadcrumbJsonLd([
+          { name: locale === "en" ? "Home" : "Inicio", path: "/" },
+          {
+            name: locale === "en" ? "Catalog" : "Catálogo",
+            path: "/products",
+          },
+          {
+            name: storefrontLocalizedText(locale, brand.name, brand.nameEn),
+          },
+        ])}
+      />
       {/*
         Banda «Volver» fija bajo el header, como en la ficha: regreso con
         el historial real y, sin historial (aterrizaje directo), respaldo
@@ -111,6 +146,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
         <div className="mx-auto max-w-7xl px-4 pb-3 sm:px-6 md:pb-4 lg:px-8">
           <div className="mt-2">
             <HomeSectionHeading
+              headingLevel="h1"
               align="left"
               title={
                 <StorefrontLocalizedName

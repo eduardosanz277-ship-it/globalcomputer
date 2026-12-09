@@ -13,6 +13,9 @@ import {
 } from "@/modules/catalog/storefront-categories.service";
 import { loadStorefrontCatalogPage } from "@/modules/catalog/storefront-catalog.service";
 import { storefrontLocalizedText } from "@/modules/catalog/storefront-product.shared";
+import { getCatalogSupabase } from "@/lib/supabaseCatalogClient";
+import { breadcrumbJsonLd, socialMetadata } from "@/lib/seo";
+import { JsonLd } from "@/components/seo/JsonLd";
 import type { Metadata } from "next";
 import { inter } from "@/lib/fonts/inter";
 import { notFound } from "next/navigation";
@@ -47,13 +50,32 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       category.nameEn,
     );
     const catalogLabel = locale === "en" ? "Catalog" : "Catálogo";
+    // Conteo real de productos activos de la categoría (SEO 2026-12-09).
+    let productCount: number | null = null;
+    try {
+      const supabase = await getCatalogSupabase();
+      const { count } = await supabase
+        .from("products")
+        .select("id", { count: "exact", head: true })
+        .eq("active", true)
+        .eq("category_id", category.id);
+      productCount = count ?? null;
+    } catch {
+      productCount = null;
+    }
+    const description =
+      locale === "en"
+        ? `Buy ${categoryName} at Global Computers USA${productCount ? `: ${productCount} products` : ""} with shipping across the US and installation in Florida.`
+        : `Compra ${categoryName} en Global Computers USA${productCount ? `: ${productCount} productos` : ""} con envío a todo EE. UU. e instalación en Florida.`;
     return {
       title: `${categoryName} | ${catalogLabel}`,
-      description:
-        locale === "en"
-          ? `Products in the ${categoryName} category.`
-          : `Productos en la categoría ${categoryName}.`,
+      description,
       alternates: { canonical: `/catalog/${category.slug}` },
+      ...socialMetadata({
+        title: `${categoryName} | ${catalogLabel} | Global Computers USA`,
+        description,
+        path: `/catalog/${category.slug}`,
+      }),
     };
   }
 
@@ -76,15 +98,34 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       subcategory.nameEn,
     );
     const catalogLabel = locale === "en" ? "Catalog" : "Catálogo";
+    // Conteo real de productos activos de la subcategoría (SEO 2026-12-09).
+    let productCount: number | null = null;
+    try {
+      const supabase = await getCatalogSupabase();
+      const { count } = await supabase
+        .from("products")
+        .select("id", { count: "exact", head: true })
+        .eq("active", true)
+        .eq("subcategory_id", subcategory.id);
+      productCount = count ?? null;
+    } catch {
+      productCount = null;
+    }
+    const description =
+      locale === "en"
+        ? `Buy ${subcategoryName} (${categoryName}) at Global Computers USA${productCount ? `: ${productCount} products` : ""} with shipping across the US.`
+        : `Compra ${subcategoryName} (${categoryName}) en Global Computers USA${productCount ? `: ${productCount} productos` : ""} con envío a todo EE. UU.`;
     return {
       title: `${categoryName} — ${subcategoryName} | ${catalogLabel}`,
-      description:
-        locale === "en"
-          ? `Products in ${subcategoryName} (${categoryName}).`
-          : `Productos en ${subcategoryName} (${categoryName}).`,
+      description,
       alternates: {
         canonical: `/catalog/${category.slug}/${subcategory.slug}`,
       },
+      ...socialMetadata({
+        title: `${categoryName} — ${subcategoryName} | ${catalogLabel} | Global Computers USA`,
+        description,
+        path: `/catalog/${category.slug}/${subcategory.slug}`,
+      }),
     };
   }
 
@@ -113,6 +154,22 @@ export default async function CatalogoSlugPage({ params, searchParams }: Props) 
 
     return (
       <main className="min-h-[60vh] bg-gradient-to-b from-muted/25 to-background">
+        <JsonLd
+          data={breadcrumbJsonLd([
+            { name: locale === "en" ? "Home" : "Inicio", path: "/" },
+            {
+              name: locale === "en" ? "Catalog" : "Catálogo",
+              path: "/products",
+            },
+            {
+              name: storefrontLocalizedText(
+                locale,
+                category.name,
+                category.nameEn,
+              ),
+            },
+          ])}
+        />
         <StorefrontCatalogDocumentTitle
           categoryName={category.name}
           categoryNameEn={category.nameEn}
@@ -143,6 +200,7 @@ export default async function CatalogoSlugPage({ params, searchParams }: Props) 
           <div className="mx-auto max-w-7xl px-4 pb-3 sm:px-6 md:pb-4 lg:px-8">
             <div className="mt-2">
               <HomeSectionHeading
+              headingLevel="h1"
                 align="left"
                 title={
                   <StorefrontLocalizedName
@@ -192,6 +250,30 @@ export default async function CatalogoSlugPage({ params, searchParams }: Props) 
 
     return (
       <main className="min-h-[60vh] bg-gradient-to-b from-muted/25 to-background">
+        <JsonLd
+          data={breadcrumbJsonLd([
+            { name: locale === "en" ? "Home" : "Inicio", path: "/" },
+            {
+              name: locale === "en" ? "Catalog" : "Catálogo",
+              path: "/products",
+            },
+            {
+              name: storefrontLocalizedText(
+                locale,
+                category.name,
+                category.nameEn,
+              ),
+              path: `/catalog/${category.slug}`,
+            },
+            {
+              name: storefrontLocalizedText(
+                locale,
+                subcategory.name,
+                subcategory.nameEn,
+              ),
+            },
+          ])}
+        />
         <StorefrontCatalogDocumentTitle
           categoryName={category.name}
           categoryNameEn={category.nameEn}
@@ -234,6 +316,7 @@ export default async function CatalogoSlugPage({ params, searchParams }: Props) 
           <div className="mx-auto max-w-7xl px-4 pb-3 sm:px-6 md:pb-4 lg:px-8">
             <div className="mt-2">
               <HomeSectionHeading
+              headingLevel="h1"
                 align="left"
                 title={
                   <StorefrontLocalizedName

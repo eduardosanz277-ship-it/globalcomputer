@@ -8,6 +8,13 @@ type HomeSectionHeadingProps = {
   title: ReactNode;
   description?: ReactNode;
   align?: "left" | "center";
+  /**
+   * Nivel del encabezado. Por defecto h2 (secciones dentro de una
+   * página); las páginas cuyo título principal es este bloque (marca,
+   * categoría, servicios, contacto) pasan "h1" para tener un H1 real en
+   * el HTML servido (auditoría SEO 2026-12-09).
+   */
+  headingLevel?: "h1" | "h2";
   className?: string;
   /** Clases extra para el título (p. ej. tamaño expresivo en home) */
   titleClassName?: string;
@@ -26,10 +33,12 @@ export function HomeSectionHeading({
   title,
   description,
   align = "center",
+  headingLevel = "h2",
   className,
   titleClassName,
   descriptionClassName,
 }: HomeSectionHeadingProps) {
+  const HeadingTag = headingLevel;
   return (
     <div
       className={cn(
@@ -44,7 +53,7 @@ export function HomeSectionHeading({
           {eyebrow}
         </p>
       ) : null}
-      <h2
+      <HeadingTag
         className={cn(
           poppins.className,
           "text-balance text-2xl font-semibold tracking-tight text-foreground sm:text-3xl sm:leading-tight",
@@ -54,7 +63,7 @@ export function HomeSectionHeading({
         )}
       >
         {title}
-      </h2>
+      </HeadingTag>
       {description ? (
         <p
           className={cn(

@@ -4,10 +4,15 @@ import { getCatalogSupabase } from "@/lib/supabaseCatalogClient";
 
 /**
  * Sitemap público del sitio: portada, páginas fijas, hojas de categoría
- * vivas (marcas, tipos de marca y catálogo) y TODOS los productos activos.
- * Se regenera como máximo cada hora (ISR).
+ * vivas (marcas, tipos de marca y catálogo), servicios y TODOS los
+ * productos activos.
+ *
+ * Se genera en cada petición (force-dynamic): la versión ISR quedó
+ * congelada el 2026-12-06 y dejó fuera ~390 productos creados después
+ * (detectado en la auditoría SEO del 2026-12-09). Generarlo al momento
+ * garantiza que el sitemap siempre refleje el catálogo vivo.
  */
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 1000;
 
@@ -116,6 +121,24 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           url: url(`/catalog/${categorySlug}/${subcategory.slug}`),
           changeFrequency: "weekly",
           priority: 0.7,
+        });
+      }
+    }
+
+    // Páginas de servicio (/services/<slug>): no estaban en el sitemap.
+    const { data: services, error: servicesError } = await supabase
+      .from("services")
+      .select("slug")
+      .order("name", { ascending: true });
+    if (servicesError) {
+      console.warn("[sitemap] services", servicesError.message);
+    }
+    for (const service of (services ?? []) as { slug: string | null }[]) {
+      if (service.slug) {
+        entries.push({
+          url: url(`/services/${service.slug}`),
+          changeFrequency: "monthly",
+          priority: 0.6,
         });
       }
     }

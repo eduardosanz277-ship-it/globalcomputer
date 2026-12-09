@@ -12,6 +12,11 @@ import {
 
 
 export const metadata: Metadata = {
+  // Título y descripción propios (auditoría SEO 2026-12-09: heredaba
+  // los genéricos del layout).
+  title: "Contacto",
+  description:
+    "Contacta a Global Computers USA: 11629 SW 216th St, Miami, FL 33170. Teléfono 786-395-1076, lunes a viernes de 8 AM a 5 PM. Cámaras, alarmas y control de acceso.",
   alternates: { canonical: "/contact" },
 };
 
@@ -41,6 +46,7 @@ export default async function ContactPage({ searchParams }: Props) {
           />
           <div className="mt-4">
             <HomeSectionHeading
+              headingLevel="h1"
               align="left"
               title={<LocalizedText es="Contáctanos" en="Contact us" />}
               description={

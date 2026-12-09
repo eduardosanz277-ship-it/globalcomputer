@@ -43,6 +43,29 @@ export const metadata: Metadata = {
   description:
     "Tienda online de seguridad, cámaras IP, grabadoras y kits. Envíos, garantía y soporte.",
   alternates: { canonical: "/" },
+  openGraph: {
+    title: "Global Computers USA | Cámaras de Seguridad, Alarmas y Control de Acceso",
+    description:
+      "Tienda online de seguridad, cámaras IP, grabadoras y kits. Envíos a todo EE. UU. e instalación en Florida.",
+    url: "https://www.globalcomputersusa.com/",
+    siteName: "Global Computers USA",
+    type: "website",
+    images: [
+      {
+        url: "https://www.globalcomputersusa.com/images/camaras_de_seguridad.webp",
+        alt: "Global Computers USA | Cámaras de Seguridad, Alarmas y Control de Acceso",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Global Computers USA | Cámaras de Seguridad, Alarmas y Control de Acceso",
+    description:
+      "Tienda online de seguridad, cámaras IP, grabadoras y kits. Envíos a todo EE. UU. e instalación en Florida.",
+    images: [
+      "https://www.globalcomputersusa.com/images/camaras_de_seguridad.webp",
+    ],
+  },
 };
 
 const CATEGORIES: Array<{

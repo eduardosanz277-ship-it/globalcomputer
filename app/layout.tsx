@@ -18,6 +18,8 @@ import { getServerLocale } from "@/lib/i18n/server-locale";
 import { getCurrentUserService } from "@/modules/auth/auth.service";
 import { getPublicSiteContact } from "@/lib/site-contact.server";
 import { SITE_URL } from "@/lib/site-url";
+import { localBusinessJsonLd, socialMetadata } from "@/lib/seo";
+import { JsonLd } from "@/components/seo/JsonLd";
 import { type ReactNode } from "react";
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
@@ -48,6 +50,15 @@ export const metadata: Metadata = {
     template: "%s | Global Computers USA",
   },
   description: "Cámaras de Seguridad, Alarmas y Control de Acceso",
+  // Open Graph / Twitter por defecto de todo el sitio (auditoría SEO
+  // 2026-12-09: ninguna página emitía estas etiquetas). Cada página que
+  // define las suyas las sustituye; las demás heredan estas.
+  ...socialMetadata({
+    title: "Global Computers USA",
+    description:
+      "Cámaras de seguridad, alarmas y control de acceso. Venta a todo EE. UU. e instalación en Florida.",
+    path: "/",
+  }),
   // Iconos pequeños dedicados: el navegador descarga el favicon en cada visita.
   icons: {
     icon: "/logos/favicon-48.png",
@@ -85,6 +96,7 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <body className="min-h-screen bg-background font-sans text-foreground antialiased">
+        <JsonLd data={localBusinessJsonLd(contact)} />
         <I18nProvider initialLocale={locale}>
           <a
             href="#contenido-principal"

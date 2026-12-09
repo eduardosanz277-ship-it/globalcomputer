@@ -12,6 +12,8 @@ import {
   getServiceBySlugOrId,
   listStorefrontServiceCards,
 } from "@/modules/catalog/storefront-services.service";
+import { resolvePrimaryServiceImage } from "@/components/marketing/service-card-shared";
+import { socialMetadata } from "@/lib/seo";
 
 
 type Props = {
@@ -29,11 +31,19 @@ export async function generateMetadata({ params }: Props) {
       ?.replace(/<[^>]+>/g, " ")
       .slice(0, 155)
       .trim();
+  const description =
+    short || `${service.name} · Servicios de Global Computers USA.`;
   return {
     title: service.name,
-    description:
-      short || `${service.name} · Servicios de Global Computers USA.`,
+    description,
     alternates: { canonical: `/services/${service.slug}` },
+    // OG/Twitter con la imagen real del servicio (SEO 2026-12-09).
+    ...socialMetadata({
+      title: `${service.name} | Global Computers USA`,
+      description,
+      path: `/services/${service.slug}`,
+      image: resolvePrimaryServiceImage(service.images),
+    }),
   };
 }
 

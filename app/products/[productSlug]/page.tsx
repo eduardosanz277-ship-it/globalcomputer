@@ -26,6 +26,9 @@ import { listProductReviewsByProductId } from "@/modules/site/leave-review-data.
 import type { Metadata } from "next";
 import { inter } from "@/lib/fonts/inter";
 import { notFound, redirect } from "next/navigation";
+import { breadcrumbJsonLd, cleanMetaDescription, socialMetadata } from "@/lib/seo";
+import { SITE_URL } from "@/lib/site-url";
+import { JsonLd } from "@/components/seo/JsonLd";
 
 export const dynamic = "force-dynamic";
 
@@ -82,14 +85,27 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       product.description_en,
     ),
   );
+  const description =
+    cleanMetaDescription(descriptionText) ||
+    (locale === "en"
+      ? `${displayName} · ${brandName}. Buy at Global Computers USA.`
+      : `${displayName} · ${brandName}. Compra en Global Computers USA.`);
+  const primaryImage =
+    product.images.find((img) => img.is_primary)?.url ??
+    product.images[0]?.url ??
+    null;
   return {
     title: displayName,
-    description:
-      descriptionText.slice(0, 155).trim() ||
-      (locale === "en"
-        ? `${displayName} · ${brandName}. Buy at Global Computer USA.`
-        : `${displayName} · ${brandName}. Compra en Global Computer USA.`),
+    description,
     alternates: { canonical: `/products/${product.slug}` },
+    // Open Graph / Twitter de la ficha con la foto real del producto
+    // (auditoría SEO 2026-12-09: ninguna ficha emitía estas etiquetas).
+    ...socialMetadata({
+      title: `${displayName} | Global Computers USA`,
+      description,
+      path: `/products/${product.slug}`,
+      image: primaryImage,
+    }),
   };
 }
 
@@ -147,8 +163,82 @@ export default async function ProductoDetallePage({
 
   const priceTier = resolveStorefrontPriceTier(user?.role);
 
+  // Datos estructurados de la ficha (auditoría SEO 2026-12-09): Product
+  // con Offer real del catálogo y BreadcrumbList con la ruta real de
+  // navegación (marca → tipo → producto). La valoración agregada solo
+  // se emite si el producto tiene reseñas reales registradas.
+  const seoLocale = await getServerLocale();
+  const seoName = storefrontProductDisplayName(product, seoLocale);
+  const seoBrand = storefrontLocalizedText(
+    seoLocale,
+    product.brand_name,
+    product.brand_name_en,
+  );
+  const seoDescription = cleanMetaDescription(
+    plainTextFromHtml(
+      resolveLocalizedRichHtml(
+        seoLocale,
+        product.description,
+        product.description_en,
+      ),
+    ),
+    500,
+  );
+  const ratedReviews = productReviews.filter((r) => r.rating > 0);
+  const productJsonLd: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: seoName,
+    sku: product.sku,
+    mpn: product.sku,
+    brand: { "@type": "Brand", name: seoBrand },
+    description: seoDescription || seoName,
+    image: product.images.map((img) => img.url),
+    url: `${SITE_URL}/products/${product.slug}`,
+    offers: {
+      "@type": "Offer",
+      url: `${SITE_URL}/products/${product.slug}`,
+      priceCurrency: "USD",
+      price: product.price_client.toFixed(2),
+      availability:
+        product.stock > 0
+          ? "https://schema.org/InStock"
+          : "https://schema.org/BackOrder",
+      itemCondition: "https://schema.org/NewCondition",
+    },
+    ...(ratedReviews.length > 0
+      ? {
+          aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: (
+              ratedReviews.reduce((sum, r) => sum + r.rating, 0) /
+              ratedReviews.length
+            ).toFixed(1),
+            reviewCount: ratedReviews.length,
+          },
+        }
+      : {}),
+  };
+  const breadcrumbItems: { name: string; path?: string }[] = [
+    { name: seoLocale === "en" ? "Home" : "Inicio", path: "/" },
+    { name: seoBrand, path: `/brands/${product.brand_slug}` },
+  ];
+  if (product.brand_type_slug) {
+    breadcrumbItems.push({
+      name: storefrontLocalizedText(
+        seoLocale,
+        product.brand_type_name,
+        product.brand_type_name_en,
+      ),
+      path: `/brands/${product.brand_slug}/${product.brand_type_slug}`,
+    });
+  }
+  breadcrumbItems.push({ name: seoName });
+
   return (
     <main className="min-h-[60vh] bg-gradient-to-b from-muted/25 to-background">
+      <JsonLd data={productJsonLd} />
+      <JsonLd data={breadcrumbJsonLd(breadcrumbItems)} />
       {/*
         Barra «Volver» persistente: queda fija bajo el header del sitio
         durante todo el scroll de la ficha (móvil y escritorio), para que
