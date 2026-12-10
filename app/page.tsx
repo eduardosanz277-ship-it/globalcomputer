@@ -13,6 +13,9 @@ import { SimilarProducts } from "@/components/SimilarProducts";
 import { StorefrontProductGrid } from "@/components/store/StorefrontProductGrid";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { getPublicSiteContact } from "@/lib/site-contact.server";
+import { getServerLocale } from "@/lib/i18n/server-locale";
+import { faqPageJsonLd } from "@/lib/seo";
+import { JsonLd } from "@/components/seo/JsonLd";
 import { isNetworkActionError } from "@/lib/errors/network-action-error";
 import { throwRemoteError } from "@/lib/errors/rsc-network-error";
 import { resolveStorefrontPriceTier } from "@/lib/storefront-pricing";
@@ -38,35 +41,47 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 
-export const metadata: Metadata = {
-  title: "Global Computers USA | Cámaras de Seguridad, Alarmas y Control de Acceso",
-  description:
-    "Tienda online de seguridad, cámaras IP, grabadoras y kits. Envíos, garantía y soporte.",
-  alternates: { canonical: "/" },
-  openGraph: {
-    title: "Global Computers USA | Cámaras de Seguridad, Alarmas y Control de Acceso",
-    description:
-      "Tienda online de seguridad, cámaras IP, grabadoras y kits. Envíos a todo EE. UU. e instalación en Florida.",
-    url: "https://www.globalcomputersusa.com/",
-    siteName: "Global Computers USA",
-    type: "website",
-    images: [
-      {
-        url: "https://www.globalcomputersusa.com/images/camaras_de_seguridad.webp",
-        alt: "Global Computers USA | Cámaras de Seguridad, Alarmas y Control de Acceso",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Global Computers USA | Cámaras de Seguridad, Alarmas y Control de Acceso",
-    description:
-      "Tienda online de seguridad, cámaras IP, grabadoras y kits. Envíos a todo EE. UU. e instalación en Florida.",
-    images: [
-      "https://www.globalcomputersusa.com/images/camaras_de_seguridad.webp",
-    ],
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  // Localizada (SEO ronda 2, 2026-12-10): la versión indexada se sirve en
+  // inglés; en español los textos quedan idénticos a los históricos.
+  const locale = await getServerLocale();
+  const en = locale === "en";
+  const title = en
+    ? "Global Computers USA | Security Cameras, Alarms and Access Control"
+    : "Global Computers USA | Cámaras de Seguridad, Alarmas y Control de Acceso";
+  const description = en
+    ? "Online security store: IP cameras, recorders and kits. Shipping, warranty and support."
+    : "Tienda online de seguridad, cámaras IP, grabadoras y kits. Envíos, garantía y soporte.";
+  const socialDescription = en
+    ? "Online security store: IP cameras, recorders and kits. Shipping across the US and installation in Florida."
+    : "Tienda online de seguridad, cámaras IP, grabadoras y kits. Envíos a todo EE. UU. e instalación en Florida.";
+  return {
+    title,
+    description,
+    alternates: { canonical: "/" },
+    openGraph: {
+      title,
+      description: socialDescription,
+      url: "https://www.globalcomputersusa.com/",
+      siteName: "Global Computers USA",
+      type: "website",
+      images: [
+        {
+          url: "https://www.globalcomputersusa.com/images/camaras_de_seguridad.webp",
+          alt: title,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description: socialDescription,
+      images: [
+        "https://www.globalcomputersusa.com/images/camaras_de_seguridad.webp",
+      ],
+    },
+  };
+}
 
 const CATEGORIES: Array<{
   title: string;
@@ -164,8 +179,18 @@ export default async function HomePage() {
       imageUrl: brandImageById.get(brand.id) ?? null,
     }));
 
+  // FAQPage JSON-LD con las mismas preguntas reales que la sección FAQ
+  // muestra visibles en esta página (SEO ronda 2, 2026-12-10).
+  const homeLocale = await getServerLocale();
+  const faqJsonLd = faqPageJsonLd(
+    siteFaqs.map((faq) => ({
+      question: homeLocale === "en" ? faq.questionEn || faq.question : faq.question,
+      answer: homeLocale === "en" ? faq.answerEn || faq.answer : faq.answer,
+    })),
+  );
   return (
     <main className="overflow-x-hidden">
+      {faqJsonLd ? <JsonLd data={faqJsonLd} /> : null}
       <StoreHero
         categories={nav?.catalogCategories ?? []}
         contact={contact}

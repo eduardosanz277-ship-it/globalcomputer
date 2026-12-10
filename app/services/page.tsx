@@ -10,18 +10,27 @@ import {
   type ServiceRow,
 } from "@/components/marketing/service-card-shared";
 import { getPublicSiteContact } from "@/lib/site-contact.server";
+import { getServerLocale } from "@/lib/i18n/server-locale";
 import { getCatalogSupabase } from "@/lib/supabaseCatalogClient";
 import { assertRemoteOk } from "@/lib/errors/rsc-network-error";
 
 
-export const metadata: Metadata = {
+export async function generateMetadata(): Promise<Metadata> {
   // Título y descripción propios (auditoría SEO 2026-12-09: la página
-  // heredaba los genéricos del layout y no posicionaba para servicios).
-  title: "Servicios de instalación de cámaras, alarmas y control de acceso en Florida",
-  description:
-    "Instalación profesional de cámaras de seguridad, sistemas de alarma, control de acceso y mantenimiento en Florida. Evaluación gratuita: 786-395-1076.",
-  alternates: { canonical: "/services" },
-};
+  // heredaba los genéricos del layout y no posicionaba para servicios),
+  // localizados según el idioma servido (ronda 2, 2026-12-10).
+  const locale = await getServerLocale();
+  const en = locale === "en";
+  return {
+    title: en
+      ? "Security camera, alarm and access control installation services in Florida"
+      : "Servicios de instalación de cámaras, alarmas y control de acceso en Florida",
+    description: en
+      ? "Professional installation of security cameras, alarm systems, access control and maintenance in Florida. Free evaluation: 786-395-1076."
+      : "Instalación profesional de cámaras de seguridad, sistemas de alarma, control de acceso y mantenimiento en Florida. Evaluación gratuita: 786-395-1076.",
+    alternates: { canonical: "/services" },
+  };
+}
 
 export default async function ServicesPage() {
   const supabase = await getCatalogSupabase();

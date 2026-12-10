@@ -1,15 +1,24 @@
 import type { Metadata } from "next";
+import { getServerLocale } from "@/lib/i18n/server-locale";
 import Link from "next/link";
 import { LocalizedText } from "@/components/i18n/LocalizedText";
 import { AdvisorCallButton } from "@/components/marketing/AdvisorCallButton";
 import { LocalizedContent } from "@/components/i18n/LocalizedContent";
 
-export const metadata: Metadata = {
-  title: "Política de privacidad | Global Computers USA",
-  description:
-    "Conoce cómo Global Computers USA recopila, utiliza y protege tu información personal.",
-  alternates: { canonical: "/privacy" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  // Localizada según el idioma servido y sin duplicar la marca: la
+  // plantilla del layout ya añade «| Global Computers USA» (SEO ronda 2,
+  // 2026-12-10: el título salía con la marca dos veces).
+  const locale = await getServerLocale();
+  const en = locale === "en";
+  return {
+    title: en ? "Privacy Policy" : "Política de privacidad",
+    description: en
+      ? "Learn how Global Computers USA collects, uses and protects your personal information."
+      : "Conoce cómo Global Computers USA recopila, utiliza y protege tu información personal.",
+    alternates: { canonical: "/privacy" },
+  };
+}
 
 function ContactInfo({ lang }: { lang: "es" | "en" }) {
   return (

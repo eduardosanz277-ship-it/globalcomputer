@@ -14,6 +14,8 @@ import {
 } from "@/modules/catalog/storefront-services.service";
 import { resolvePrimaryServiceImage } from "@/components/marketing/service-card-shared";
 import { socialMetadata } from "@/lib/seo";
+import { getServerLocale } from "@/lib/i18n/server-locale";
+import { storefrontLocalizedText } from "@/modules/catalog/storefront-product.shared";
 
 
 type Props = {
@@ -25,21 +27,38 @@ export async function generateMetadata({ params }: Props) {
   const resolved = await getServiceBySlugOrId(serviceSlug);
   const service = resolved?.service;
   if (!service) return { title: "Servicio" };
+  // Localizada según el idioma servido (SEO ronda 2, 2026-12-10): usa los
+  // campos *_en reales del servicio cuando la versión servida es inglés.
+  const locale = await getServerLocale();
+  const displayName = storefrontLocalizedText(locale, service.name, service.name_en);
+  const shortDescription = storefrontLocalizedText(
+    locale,
+    service.short_description ?? "",
+    service.short_description_en,
+  );
+  const longDescription = storefrontLocalizedText(
+    locale,
+    service.description ?? "",
+    service.description_en,
+  );
   const short =
-    service.short_description?.trim() ||
-    service.description
-      ?.replace(/<[^>]+>/g, " ")
+    shortDescription.trim() ||
+    longDescription
+      .replace(/<[^>]+>/g, " ")
       .slice(0, 155)
       .trim();
   const description =
-    short || `${service.name} · Servicios de Global Computers USA.`;
+    short ||
+    (locale === "en"
+      ? `${displayName} · Services by Global Computers USA.`
+      : `${displayName} · Servicios de Global Computers USA.`);
   return {
-    title: service.name,
+    title: displayName,
     description,
     alternates: { canonical: `/services/${service.slug}` },
     // OG/Twitter con la imagen real del servicio (SEO 2026-12-09).
     ...socialMetadata({
-      title: `${service.name} | Global Computers USA`,
+      title: `${displayName} | Global Computers USA`,
       description,
       path: `/services/${service.slug}`,
       image: resolvePrimaryServiceImage(service.images),

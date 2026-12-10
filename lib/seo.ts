@@ -76,12 +76,15 @@ export function cleanMetaDescription(
 }
 
 /** JSON-LD LocalBusiness/Store del negocio (datos públicos reales). */
-export function localBusinessJsonLd(contact: {
-  address: string;
-  email: string;
-  phoneDisplay: string;
-  phoneTel: string;
-}): Record<string, unknown> {
+export function localBusinessJsonLd(
+  contact: {
+    address: string;
+    email: string;
+    phoneDisplay: string;
+    phoneTel: string;
+  },
+  locale: string = "es",
+): Record<string, unknown> {
   return {
     "@context": "https://schema.org",
     "@type": "Store",
@@ -91,7 +94,9 @@ export function localBusinessJsonLd(contact: {
     image: `${SITE_URL}${DEFAULT_OG_IMAGE}`,
     logo: `${SITE_URL}/logos/logo.png`,
     description:
-      "Tienda de cámaras de seguridad, alarmas y control de acceso en Miami. Venta de equipos a todo Estados Unidos e instalación profesional en Florida.",
+      locale === "en"
+        ? "Security camera, alarm and access control store in Miami. Equipment sales across the United States and professional installation in Florida."
+        : "Tienda de cámaras de seguridad, alarmas y control de acceso en Miami. Venta de equipos a todo Estados Unidos e instalación profesional en Florida.",
     telephone: contact.phoneTel,
     email: contact.email,
     priceRange: "$$",
@@ -112,6 +117,33 @@ export function localBusinessJsonLd(contact: {
         closes: "17:00",
       },
     ],
+  };
+}
+
+/**
+ * JSON-LD FAQPage construido SOLO con las preguntas y respuestas reales
+ * que la página ya muestra visibles (auditoría SEO ronda 2, 2026-12-10:
+ * la home renderiza la sección FAQ desde la tabla `faqs`; el esquema usa
+ * exactamente esos mismos textos, en el idioma servido).
+ */
+export function faqPageJsonLd(
+  items: { question: string; answer: string }[],
+): Record<string, unknown> | null {
+  const valid = items.filter(
+    (item) => item.question.trim().length > 0 && item.answer.trim().length > 0,
+  );
+  if (valid.length === 0) return null;
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: valid.map((item) => ({
+      "@type": "Question",
+      name: item.question.trim(),
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: item.answer.trim(),
+      },
+    })),
   };
 }
 

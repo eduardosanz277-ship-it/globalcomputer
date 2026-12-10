@@ -42,21 +42,31 @@ const fontRoboto = Roboto({
   variable: "--font-roboto",
   display: "swap",
 });
-export const metadata: Metadata = {
+export async function generateMetadata(): Promise<Metadata> {
+  // Metadata por defecto localizada (auditoría SEO ronda 2, 2026-12-10):
+  // la versión que indexa Google se sirve en inglés (cookie → Accept-Language
+  // → en), así que los textos por defecto salen en el idioma servido; en
+  // español quedan idénticos a los históricos.
+  const locale = await getServerLocale();
+  const en = locale === "en";
+  return {
   // Base oficial: las canónicas relativas de cada página se resuelven aquí.
   metadataBase: new URL(SITE_URL),
   title: {
     default: "Global Computers USA",
     template: "%s | Global Computers USA",
   },
-  description: "Cámaras de Seguridad, Alarmas y Control de Acceso",
+  description: en
+    ? "Security Cameras, Alarms and Access Control"
+    : "Cámaras de Seguridad, Alarmas y Control de Acceso",
   // Open Graph / Twitter por defecto de todo el sitio (auditoría SEO
   // 2026-12-09: ninguna página emitía estas etiquetas). Cada página que
   // define las suyas las sustituye; las demás heredan estas.
   ...socialMetadata({
     title: "Global Computers USA",
-    description:
-      "Cámaras de seguridad, alarmas y control de acceso. Venta a todo EE. UU. e instalación en Florida.",
+    description: en
+      ? "Security cameras, alarms and access control. Sales across the US and installation in Florida."
+      : "Cámaras de seguridad, alarmas y control de acceso. Venta a todo EE. UU. e instalación en Florida.",
     path: "/",
   }),
   // Iconos pequeños dedicados: el navegador descarga el favicon en cada visita.
@@ -75,7 +85,8 @@ export const metadata: Metadata = {
   other: {
     google: "notranslate",
   },
-};
+  };
+}
 
 export default async function RootLayout({
   children,
@@ -96,7 +107,7 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <body className="min-h-screen bg-background font-sans text-foreground antialiased">
-        <JsonLd data={localBusinessJsonLd(contact)} />
+        <JsonLd data={localBusinessJsonLd(contact, locale)} />
         <I18nProvider initialLocale={locale}>
           <a
             href="#contenido-principal"

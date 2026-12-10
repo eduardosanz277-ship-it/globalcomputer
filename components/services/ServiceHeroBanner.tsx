@@ -34,6 +34,13 @@ type HeroOverlayProps = {
   contentOffsetClass: string;
   usingDefaults?: boolean;
   textAlign: TextAlign;
+  /**
+   * El banner renderiza el overlay dos veces (móvil y escritorio) y el
+   * HTML servido traía dos <h1> idénticos (SEO ronda 2, 2026-12-10).
+   * Solo la primera instancia usa <h1>; la otra usa <p> con las mismas
+   * clases, sin cambio visual.
+   */
+  headingTag?: "h1" | "p";
 };
 
 function resolveTextAlign(value?: TextAlign | null): TextAlign {
@@ -62,8 +69,10 @@ function HeroBannerOverlay({
   contentOffsetClass,
   usingDefaults = false,
   textAlign,
+  headingTag = "h1",
 }: HeroOverlayProps) {
   const useSoftHeroText = usingDefaults || textAlign === "center";
+  const HeadingTag = headingTag;
 
   return (
     <div className="absolute inset-0 z-10 flex flex-col">
@@ -83,7 +92,7 @@ function HeroBannerOverlay({
       >
         <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className={cn("w-full", textBlockAlignClass(textAlign))}>
-            <h1
+            <HeadingTag
               className={cn(
                 inter.className,
                 "text-[24px] font-bold leading-tight tracking-[0.006em] sm:text-[28px] lg:text-[35px] lg:leading-[2.5rem]",
@@ -91,7 +100,7 @@ function HeroBannerOverlay({
               )}
             >
               <LocalizedText es={serviceName} en={serviceNameEn} />
-            </h1>
+            </HeadingTag>
             {summaryEs || summaryEn ? (
               <p
                 className={cn(
@@ -196,6 +205,7 @@ export function ServiceHeroBanner({
           }
           usingDefaults={content.usingDefaults}
           textAlign={resolvedAlign}
+          headingTag="p"
         />
       </div>
     </section>

@@ -1,14 +1,23 @@
 import type { Metadata } from "next";
+import { getServerLocale } from "@/lib/i18n/server-locale";
 import Link from "next/link";
 import { LocalizedText } from "@/components/i18n/LocalizedText";
 import { LocalizedContent } from "@/components/i18n/LocalizedContent";
 
-export const metadata: Metadata = {
-  title: "Garantía | Global Computers USA",
-  description:
-    "Cómo funciona la garantía de los productos de Global Computers USA y cómo iniciar un reclamo.",
-  alternates: { canonical: "/warranty" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  // Localizada según el idioma servido y sin duplicar la marca: la
+  // plantilla del layout ya añade «| Global Computers USA» (SEO ronda 2,
+  // 2026-12-10: el título salía con la marca dos veces).
+  const locale = await getServerLocale();
+  const en = locale === "en";
+  return {
+    title: en ? "Warranty" : "Garantía",
+    description: en
+      ? "How product warranty works at Global Computers USA and how to start a claim."
+      : "Cómo funciona la garantía de los productos de Global Computers USA y cómo iniciar un reclamo.",
+    alternates: { canonical: "/warranty" },
+  };
+}
 
 const SALES_EMAIL = "globalcomputerusasales@gmail.com";
 

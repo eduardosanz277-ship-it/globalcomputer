@@ -1,14 +1,23 @@
 import type { Metadata } from "next";
+import { getServerLocale } from "@/lib/i18n/server-locale";
 import Link from "next/link";
 import { LocalizedText } from "@/components/i18n/LocalizedText";
 import { LocalizedContent } from "@/components/i18n/LocalizedContent";
 
-export const metadata: Metadata = {
-  title: "Envíos y devoluciones | Global Computers USA",
-  description:
-    "Información sobre el envío de pedidos y cómo solicitar una devolución en Global Computers USA.",
-  alternates: { canonical: "/shipping-returns" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  // Localizada según el idioma servido y sin duplicar la marca: la
+  // plantilla del layout ya añade «| Global Computers USA» (SEO ronda 2,
+  // 2026-12-10: el título salía con la marca dos veces).
+  const locale = await getServerLocale();
+  const en = locale === "en";
+  return {
+    title: en ? "Shipping and Returns" : "Envíos y devoluciones",
+    description: en
+      ? "Information about order shipping and how to request a return at Global Computers USA."
+      : "Información sobre el envío de pedidos y cómo solicitar una devolución en Global Computers USA.",
+    alternates: { canonical: "/shipping-returns" },
+  };
+}
 
 const SALES_EMAIL = "globalcomputerusasales@gmail.com";
 

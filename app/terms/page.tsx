@@ -1,15 +1,24 @@
 import type { Metadata } from "next";
+import { getServerLocale } from "@/lib/i18n/server-locale";
 import Link from "next/link";
 import { LocalizedText } from "@/components/i18n/LocalizedText";
 import { AdvisorCallButton } from "@/components/marketing/AdvisorCallButton";
 import { LocalizedContent } from "@/components/i18n/LocalizedContent";
 
-export const metadata: Metadata = {
-  title: "Términos y condiciones | Global Computers USA",
-  description:
-    "Conoce los términos que regulan el uso del sitio, las compras en la tienda en línea y el programa de mensajes de texto de Global Computers USA.",
-  alternates: { canonical: "/terms" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  // Localizada según el idioma servido y sin duplicar la marca: la
+  // plantilla del layout ya añade «| Global Computers USA» (SEO ronda 2,
+  // 2026-12-10: el título salía con la marca dos veces).
+  const locale = await getServerLocale();
+  const en = locale === "en";
+  return {
+    title: en ? "Terms and Conditions" : "Términos y condiciones",
+    description: en
+      ? "Learn about the terms that govern use of the site, purchases in the online store and the text messaging program of Global Computers USA."
+      : "Conoce los términos que regulan el uso del sitio, las compras en la tienda en línea y el programa de mensajes de texto de Global Computers USA.",
+    alternates: { canonical: "/terms" },
+  };
+}
 
 function ContactInfo({ lang }: { lang: "es" | "en" }) {
   return (

@@ -1,14 +1,23 @@
 import type { Metadata } from "next";
+import { getServerLocale } from "@/lib/i18n/server-locale";
 import Link from "next/link";
 import { LocalizedText } from "@/components/i18n/LocalizedText";
 import { LocalizedContent } from "@/components/i18n/LocalizedContent";
 
-export const metadata: Metadata = {
-  title: "Accesibilidad | Global Computers USA",
-  description:
-    "Nuestro compromiso con la accesibilidad web en Global Computers USA y cómo reportar una barrera de acceso.",
-  alternates: { canonical: "/accessibility" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  // Localizada según el idioma servido y sin duplicar la marca: la
+  // plantilla del layout ya añade «| Global Computers USA» (SEO ronda 2,
+  // 2026-12-10: el título salía con la marca dos veces).
+  const locale = await getServerLocale();
+  const en = locale === "en";
+  return {
+    title: en ? "Accessibility" : "Accesibilidad",
+    description: en
+      ? "Our commitment to web accessibility at Global Computers USA and how to report an access barrier."
+      : "Nuestro compromiso con la accesibilidad web en Global Computers USA y cómo reportar una barrera de acceso.",
+    alternates: { canonical: "/accessibility" },
+  };
+}
 
 const SALES_EMAIL = "globalcomputerusasales@gmail.com";
 

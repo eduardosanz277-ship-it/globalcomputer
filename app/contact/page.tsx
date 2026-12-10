@@ -5,20 +5,27 @@ import { MarketingBreadcrumb } from "@/components/marketing/MarketingBreadcrumb"
 import { HomeSectionHeading } from "@/components/marketing/HomeSectionHeading";
 import { ContactPageClient } from "@/components/site/ContactPageClient";
 import { getPublicSiteContact } from "@/lib/site-contact.server";
+import { getServerLocale } from "@/lib/i18n/server-locale";
 import {
   getContactServiceOption,
   type ContactServiceValue,
 } from "@/modules/site/contact-requests.schema";
 
 
-export const metadata: Metadata = {
+export async function generateMetadata(): Promise<Metadata> {
   // Título y descripción propios (auditoría SEO 2026-12-09: heredaba
-  // los genéricos del layout).
-  title: "Contacto",
-  description:
-    "Contacta a Global Computers USA: 11629 SW 216th St, Miami, FL 33170. Teléfono 786-395-1076, lunes a viernes de 8 AM a 5 PM. Cámaras, alarmas y control de acceso.",
-  alternates: { canonical: "/contact" },
-};
+  // los genéricos del layout), localizados según el idioma servido
+  // (ronda 2, 2026-12-10).
+  const locale = await getServerLocale();
+  const en = locale === "en";
+  return {
+    title: en ? "Contact" : "Contacto",
+    description: en
+      ? "Contact Global Computers USA: 11629 SW 216th St, Miami, FL 33170. Phone 786-395-1076, Monday to Friday 8 AM to 5 PM. Cameras, alarms and access control."
+      : "Contacta a Global Computers USA: 11629 SW 216th St, Miami, FL 33170. Teléfono 786-395-1076, lunes a viernes de 8 AM a 5 PM. Cámaras, alarmas y control de acceso.",
+    alternates: { canonical: "/contact" },
+  };
+}
 
 type Props = {
   searchParams: Promise<{ subject?: string; service?: string }>;
