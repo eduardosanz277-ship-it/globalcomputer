@@ -7,12 +7,13 @@ import { getCatalogSupabase } from "@/lib/supabaseCatalogClient";
  * vivas (marcas, tipos de marca y catálogo), servicios y TODOS los
  * productos activos.
  *
- * Se genera en cada petición (force-dynamic): la versión ISR quedó
- * congelada el 2026-12-06 y dejó fuera ~390 productos creados después
- * (detectado en la auditoría SEO del 2026-12-09). Generarlo al momento
- * garantiza que el sitemap siempre refleje el catálogo vivo.
+ * ISR con revalidación horaria. Nota (auditoría SEO 2026-12-09): la
+ * versión servida quedó congelada el 2026-12-06 y dejó fuera ~390
+ * productos creados después; se probó force-dynamic y en Vercel la
+ * ruta devolvía 404, así que se mantiene ISR y cada despliegue lo
+ * regenera completo.
  */
-export const dynamic = "force-dynamic";
+export const revalidate = 3600;
 
 const PAGE_SIZE = 1000;
 
