@@ -1533,9 +1533,7 @@ export function StorefrontProductDetailView({
       {accessoryProducts.filter(
         (a) =>
           !purchaseSuggestions.some(
-            (s) =>
-              (s.kind === "mount" || s.kind === "access-part") &&
-              s.product.id === a.id,
+            (s) => s.kind !== "poe-switch" && s.product.id === a.id,
           ),
       ).length > 0 ? (
         <div
@@ -1548,9 +1546,7 @@ export function StorefrontProductDetailView({
             products={accessoryProducts.filter(
               (a) =>
                 !purchaseSuggestions.some(
-                  (s) =>
-                    (s.kind === "mount" || s.kind === "access-part") &&
-                    s.product.id === a.id,
+                  (s) => s.kind !== "poe-switch" && s.product.id === a.id,
                 ),
             )}
             priceTier={priceTier}

@@ -130,6 +130,7 @@ export type PurchaseSuggestion =
       upsWatts: number;
     }
   | { kind: "mount"; product: StorefrontProduct }
+  | { kind: "documented"; product: StorefrontProduct }
   | {
       kind: "access-part";
       product: StorefrontProduct;
@@ -267,17 +268,57 @@ const getSwitchCandidates = withCatalogCache(
 
 type PoolProduct = { productId: string; watts?: number; capacityTB?: number };
 
-const getDiskProduct = withCatalogCache(
-  "suggestions:disk",
-  async (): Promise<PoolProduct | null> => {
-    const row = await fetchSpecRowBySku("WD60PURXDN");
-    if (!row) return null;
-    const text = `${row.name} ${plainText(row.description)} ${plainText(row.description_en)}`;
-    const m = /(\d+(?:[.,]\d+)?)\s*TB/i.exec(text);
-    if (!m) return null;
-    return { productId: row.id, capacityTB: Number.parseFloat(m[1].replace(",", ".")) };
+/**
+ * Pool de discos de vigilancia SUELTOS activos. Antes el nodo apuntaba a
+ * un único SKU fijo (WD60PURXDN) que Jose retiró de la tienda («No vendo
+ * 6 tb», 2026-12-06): el nodo quedó muerto en silencio. Ahora el pool se
+ * descubre del catálogo vivo: producto activo cuyo nombre declara disco
+ * de vigilancia (WD Purple, SkyHawk, «disco duro»/«hard drive») con
+ * capacidad en TB legible, excluyendo grabadores, kits y servidores de
+ * almacenamiento (esos no son el disco que se monta en la bahía). Si el
+ * pool está vacío (hoy no hay disco suelto activo en la tienda), el nodo
+ * simplemente no dispara: no se sugiere lo que no se vende.
+ */
+const getDiskProducts = withCatalogCache(
+  "suggestions:disk-pool",
+  async (): Promise<PoolProduct[]> => {
+    const supabase = await getCatalogSupabase();
+    const { data, error } = await supabase
+      .from("products")
+      .select(SPEC_SELECT)
+      .eq("active", true)
+      .or(
+        "name.ilike.%purple%,name.ilike.%skyhawk%,name.ilike.%disco duro%,name.ilike.%hard drive%",
+      );
+    if (error || !data) return [];
+    const out: PoolProduct[] = [];
+    for (const row of data as SpecRowLite[]) {
+      const name = row.name ?? "";
+      if (/NVR|DVR|XVR|recorder|grabador|\bkit\b|slot|storage server/i.test(name)) {
+        continue;
+      }
+      const text = `${name} ${plainText(row.description)} ${plainText(row.description_en)}`;
+      const m = /(\d+(?:[.,]\d+)?)\s*TB/i.exec(text);
+      if (!m) continue;
+      out.push({
+        productId: row.id,
+        capacityTB: Number.parseFloat(m[1].replace(",", ".")),
+      });
+    }
+    return out;
   },
 );
+
+/** El disco sugerido: el de mayor capacidad que cabe en la bahía según la ficha del grabador. */
+function pickDisk(
+  pool: PoolProduct[],
+  maxPerBayTB: number,
+): PoolProduct | null {
+  const fitting = pool
+    .filter((d) => d.capacityTB != null && d.capacityTB <= maxPerBayTB)
+    .sort((a, b) => (b.capacityTB ?? 0) - (a.capacityTB ?? 0));
+  return fitting[0] ?? null;
+}
 
 const getUpsProducts = withCatalogCache(
   "suggestions:ups",
@@ -1016,8 +1057,8 @@ export async function getPurchaseSuggestions(
     const hasDiskVariants = variants.some((v) => v.option_values?.hardDrive);
     const nameSaysDisk = /\bHDD\b|WD PURPLE|disco incluido/i.test(product.name);
     const sata = recorderSata(rows);
-    const disk = await getDiskProduct();
-    if (!hasDiskVariants && !nameSaysDisk && sata && disk?.capacityTB != null && disk.capacityTB <= sata.maxPerBayTB) {
+    const disk = sata ? pickDisk(await getDiskProducts(), sata.maxPerBayTB) : null;
+    if (!hasDiskVariants && !nameSaysDisk && sata && disk?.capacityTB != null) {
       const [card] = await cardsFor([disk.productId]);
       if (card) {
         suggestions.push({
@@ -1196,21 +1237,45 @@ export async function getPurchaseSuggestions(
     }
   }
 
-  // ---------- Intercomunicadores: pantalla y cerradura documentadas ----------
-  if (/^(Intercomunicadores|Videoporteros)$/i.test(typeName)) {
-    if (classifyIntercomName(product.name) === "door") {
-      for (const accessory of accessoryProducts) {
-        if (classifyIntercomName(accessory.name) === "monitor") {
-          suggestions.push({ kind: "intercom-monitor", product: accessory });
-        }
-      }
-      if (relayOutputDocumented(ownRows)) {
-        for (const accessory of accessoryProducts) {
-          if (classifyAccessory(accessory) === "lock") {
-            suggestions.push({ kind: "intercom-lock", product: accessory });
-          }
-        }
-      }
+  // ---------- Compatibilidades documentadas (product_accessories) ----------
+  // Orden de Jose: lo documentado por el fabricante para el modelo exacto
+  // va PRIMERO en la ficha. Cada fila cargada produce una sugerencia
+  // visible en el bloque principal: con su texto específico cuando la
+  // clase se reconoce (montaje, pantalla de intercomunicador, parte de
+  // control de acceso) y con el texto genérico de compatibilidad
+  // documentada en cualquier otro caso. Antes de este pase, una fila cuya
+  // clase no calzaba en ninguna categoría —p. ej. la barra 803XA-0050 de
+  // la barrera CAME 803BB-0420— no entraba al bloque de sugerencias y
+  // solo aparecía, sin explicación, en la parrilla genérica de
+  // accesorios: la sugerencia que vende no se veía.
+  const documentedSuggestions: PurchaseSuggestion[] = [];
+  const isIntercomDoor =
+    /^(Intercomunicadores|Videoporteros)$/i.test(typeName) &&
+    classifyIntercomName(product.name) === "door";
+  const isAccessBaseDoc =
+    /control de acceso/i.test(typeName) ||
+    /control de acceso|access control|kit de acceso/i.test(product.name);
+  for (const accessory of accessoryProducts) {
+    if (accessory.id === product.id) continue;
+    const cls = classifyAccessory(accessory);
+    if (isIntercomDoor && classifyIntercomName(accessory.name) === "monitor") {
+      documentedSuggestions.push({ kind: "intercom-monitor", product: accessory });
+    } else if (
+      isIntercomDoor &&
+      cls === "lock" &&
+      relayOutputDocumented(ownRows)
+    ) {
+      documentedSuggestions.push({ kind: "intercom-lock", product: accessory });
+    } else if (cls === "mount") {
+      documentedSuggestions.push({ kind: "mount", product: accessory });
+    } else if (cls && isAccessBaseDoc) {
+      documentedSuggestions.push({
+        kind: "access-part",
+        product: accessory,
+        role: cls,
+      });
+    } else {
+      documentedSuggestions.push({ kind: "documented", product: accessory });
     }
   }
 
@@ -1368,18 +1433,18 @@ export async function getPurchaseSuggestions(
     }
   }
 
-  // ---------- Compatibilidades documentadas: montajes y control de acceso ----------
-  const isAccessBase =
-    /control de acceso/i.test(typeName) ||
-    /control de acceso|access control|kit de acceso/i.test(product.name);
-  for (const accessory of accessoryProducts) {
-    const cls = classifyAccessory(accessory);
-    if (cls === "mount") {
-      suggestions.push({ kind: "mount", product: accessory });
-    } else if (cls && isAccessBase) {
-      suggestions.push({ kind: "access-part", product: accessory, role: cls });
+  // Lo documentado va primero (orden de Jose) y ningún producto se
+  // sugiere dos veces en la misma ficha: si un nodo de cruce también
+  // eligió un producto ya documentado, manda la fila documentada.
+  const seenIds = new Set<string>();
+  const merged: PurchaseSuggestion[] = [];
+  for (const s of [...documentedSuggestions, ...suggestions]) {
+    const pid = s.kind === "poe-switch" ? null : s.product.id;
+    if (pid) {
+      if (seenIds.has(pid)) continue;
+      seenIds.add(pid);
     }
+    merged.push(s);
   }
-
-  return suggestions;
+  return merged;
 }

@@ -134,6 +134,12 @@ export function PurchaseSuggestions({
         product: s.product,
         reason: t("storefront.productDetail.suggestMount"),
       });
+    } else if (s.kind === "documented") {
+      rendered.push({
+        key: `doc-${s.product.id}`,
+        product: s.product,
+        reason: t("storefront.productDetail.suggestDocumented"),
+      });
     } else if (s.kind === "poe-injector") {
       rendered.push({
         key: `injector-${s.product.id}`,

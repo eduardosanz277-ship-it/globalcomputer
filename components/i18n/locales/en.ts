@@ -712,6 +712,8 @@ export const en = {
         "The {recorder} recorder draws {watts} W per its official datasheet. This {upsWatts} W UPS keeps it recording through a power outage, so you do not lose video.",
       suggestMount:
         "Recommended mount: the manufacturer documents this accessory as compatible with this model.",
+      suggestDocumented:
+        "Manufacturer-documented compatibility: this equipment's official documentation lists this product as its accessory.",
       suggestPoeInjector:
         "This device is powered over PoE and does not include an injector. Per its official datasheet it needs up to {need} W over PoE: this injector delivers {injectorW} W and powers it through the same network cable.",
       suggestDcPsu:

@@ -718,6 +718,8 @@ export const es = {
         "El grabador {recorder} consume {watts} W según su ficha oficial. Este UPS de {upsWatts} W lo mantiene grabando durante un corte de luz, para que no pierdas video.",
       suggestMount:
         "Montaje recomendado: el fabricante documenta este accesorio como compatible con este modelo.",
+      suggestDocumented:
+        "Compatibilidad documentada por el fabricante: la documentación oficial de este equipo lista este producto como su accesorio.",
       suggestPoeInjector:
         "Este equipo se alimenta por PoE y no incluye inyector. Según su ficha oficial necesita hasta {need} W por PoE: este inyector entrega {injectorW} W y lo alimenta por el mismo cable de red.",
       suggestDcPsu:
