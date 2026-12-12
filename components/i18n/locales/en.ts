@@ -210,6 +210,8 @@ export const en = {
       description:
         "Something went wrong while processing the request. Please try again in a few seconds.",
     },
+    staleBuildReloading:
+      "The store was just updated. Reloading with the latest version…",
   },
   header: {
     brandTagline: "Security and Surveillance Solutions",

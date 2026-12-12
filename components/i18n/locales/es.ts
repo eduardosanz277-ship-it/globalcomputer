@@ -214,6 +214,8 @@ export const es = {
       description:
         "Ocurrió un problema al procesar la solicitud. Vuelve a intentarlo en unos segundos.",
     },
+    staleBuildReloading:
+      "La tienda se acaba de actualizar. Recargando con la versión más reciente…",
   },
   header: {
     brandTagline: "Soluciones de seguridad y vigilancia",
