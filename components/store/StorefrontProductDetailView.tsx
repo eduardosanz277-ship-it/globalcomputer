@@ -865,6 +865,16 @@ export function StorefrontProductDetailView({
   // efecto desplaza la pista hasta esa foto. Un clic sin arrastre sigue
   // abriendo el lightbox.
   const galleryTrackRef = useRef<HTMLDivElement | null>(null);
+  // Mientras dura un desplazamiento PROGRAMADO (miniaturas, flechas o el
+  // configurador de kits), el onScroll de la pista NO debe reescribir
+  // activeIdx con las posiciones intermedias de la animación: cada evento
+  // intermedio volvía a disparar el efecto de scroll hacia esa posición
+  // intermedia y el salto largo (p. ej. del montaje de 8 al de 32 cámaras)
+  // se quedaba atrapado a mitad de camino (visto en producción local,
+  // 2026-12-11). La bandera se levanta al llegar al destino, en
+  // 'scrollend' o por un temporizador de seguridad.
+  const galleryProgrammaticRef = useRef(false);
+  const galleryProgrammaticTimerRef = useRef<number | null>(null);
   const galleryDragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -883,6 +893,12 @@ export function StorefrontProductDetailView({
     const el = galleryTrackRef.current;
     if (!el || el.clientWidth === 0) return;
     const idx = galleryIndexFromScroll(el);
+    if (galleryProgrammaticRef.current) {
+      // Desplazamiento programado en curso: solo se acepta la llegada al
+      // destino; las posiciones intermedias no tocan activeIdx.
+      if (idx === activeIdx) galleryProgrammaticRef.current = false;
+      return;
+    }
     setActiveIdx((current) => (current === idx ? current : idx));
   };
 
@@ -890,14 +906,34 @@ export function StorefrontProductDetailView({
     const el = galleryTrackRef.current;
     if (!el || el.clientWidth === 0) return;
     if (Math.round(el.scrollLeft / el.clientWidth) !== activeIdx) {
+      galleryProgrammaticRef.current = true;
+      if (galleryProgrammaticTimerRef.current) {
+        window.clearTimeout(galleryProgrammaticTimerRef.current);
+      }
+      galleryProgrammaticTimerRef.current = window.setTimeout(() => {
+        galleryProgrammaticRef.current = false;
+      }, 1500);
       el.scrollTo({ left: activeIdx * el.clientWidth, behavior: "smooth" });
     }
   }, [activeIdx]);
+
+  useEffect(() => {
+    const el = galleryTrackRef.current;
+    if (!el) return;
+    const onScrollEnd = () => {
+      galleryProgrammaticRef.current = false;
+    };
+    el.addEventListener("scrollend", onScrollEnd);
+    return () => el.removeEventListener("scrollend", onScrollEnd);
+  }, []);
 
   const handleGalleryPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.pointerType !== "mouse" || e.button !== 0) return;
     const el = galleryTrackRef.current;
     if (!el) return;
+    // El usuario toma el control: cualquier desplazamiento programado
+    // en curso deja de mandar sobre activeIdx.
+    galleryProgrammaticRef.current = false;
     galleryDragRef.current = {
       pointerId: e.pointerId,
       startX: e.clientX,
