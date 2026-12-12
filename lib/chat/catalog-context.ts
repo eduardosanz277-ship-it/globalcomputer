@@ -942,6 +942,27 @@ function parseAttributesFromText(text: string): PartialAttributes {
     attrs.kind = null;
   }
 
+  // El precio de la INSTALACIÓN no es un producto: en «cuanto
+  // cuesta instalar 4 camaras en una casa?» el sujeto es el
+  // SERVICIO (lo cotiza un técnico y el chat deriva a un asesor);
+  // las «camaras» son lo que se instala. Con el pool de la familia,
+  // esa mención devolvía 6 tarjetas de cámaras en una pregunta de
+  // servicio que debe ir sin tarjetas (regresión detectada por la
+  // batería de 78, 2026-12-12). Solo el precio DEL SERVICIO anula
+  // la familia: «quiero instalar un kit, ¿cuál me recomiendas?»
+  // sigue siendo un pedido de producto.
+  const servicePriceAsk =
+    /(cuanto|que)\s+(cuesta|vale|sale|cobran?)\s+(instalar|la instalacion|instalacion)/.test(
+      t,
+    ) ||
+    /(precio|costo)\s+de\s+(instalacion|instalar)/.test(t) ||
+    /how much.*\binstall/.test(t) ||
+    /\binstall(ation)?\s+(cost|price|quote)/.test(t);
+  if (servicePriceAsk && (attrs.kind === "camera" || attrs.kind === "kit")) {
+    attrs.kind = null;
+    attrs.channels = null;
+  }
+
   // La clase-sustantivo manda sobre la mención de propósito: en
   // «fuente de poder pa las camaras» la familia cámara salió de la
   // mención de propósito, no del producto pedido; si se queda, el
