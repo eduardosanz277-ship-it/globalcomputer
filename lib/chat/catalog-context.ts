@@ -931,6 +931,17 @@ function parseAttributesFromText(text: string): PartialAttributes {
     attrs.kind = "alarm";
   }
 
+  // El dron NO es una cámara de vigilancia: en «venden drones con
+  // camara?» el sujeto es el dron (la tienda no vende drones) y la
+  // «camara» es SU atributo. Con el pool de evidencia de la familia
+  // cámaras, esa mención subordinada devolvía cámaras de
+  // vigilancia por un producto que no existe en el catálogo
+  // (regresión detectada por la batería de 78, 2026-12-12): la
+  // respuesta honesta vuelve a ser el cero por conceptos.
+  if (attrs.kind === "camera" && /\bdron(es)?\b|\bdrones?\b/.test(t)) {
+    attrs.kind = null;
+  }
+
   // La clase-sustantivo manda sobre la mención de propósito: en
   // «fuente de poder pa las camaras» la familia cámara salió de la
   // mención de propósito, no del producto pedido; si se queda, el
