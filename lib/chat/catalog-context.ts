@@ -435,6 +435,13 @@ type DetectedAttributes = {
   photocell: boolean;
   format: ProductFormat | null;
   kind: ProductKind | null;
+  /**
+   * La clase-sustantivo del mensaje (disco/fuente/red) anuló la
+   * familia porque el producto pedido ES la clase y la familia
+   * solo iba de complemento («un disco de 4tb pa ese nvr»): la
+   * fusión con el historial no debe resucitar esa familia.
+   */
+  classSubject?: boolean;
   alarmDevice: AlarmDevice | null;
   channels: number | null;
   poe: boolean;
@@ -974,6 +981,7 @@ function parseAttributesFromText(text: string): PartialAttributes {
         !/\bkit\b/.test(t)))
   ) {
     attrs.kind = null;
+    attrs.classSubject = true;
   }
 
   const channelsMatch = t.match(
@@ -1205,7 +1213,12 @@ async function detectAttributes(
         barrier: current.barrier || fromHistory.barrier,
         photocell: current.photocell || fromHistory.photocell,
         format: current.format ?? fromHistory.format,
-        kind: current.kind ?? fromHistory.kind,
+        // Si la clase-sustantivo del mensaje anuló la familia
+        // («un disco pa ese nvr»), la familia del historial NO se
+        // hereda: resucitaba y la búsqueda volvía al grabador.
+        kind: current.classSubject
+          ? null
+          : (current.kind ?? fromHistory.kind),
         alarmDevice: current.alarmDevice ?? fromHistory.alarmDevice,
         channels: current.channels ?? fromHistory.channels,
         poe: current.poe || fromHistory.poe,
