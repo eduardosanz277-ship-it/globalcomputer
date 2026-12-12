@@ -181,6 +181,52 @@ export function serviceJsonLd({
   };
 }
 
+/**
+ * JSON-LD ItemList de un listado (vuelta SEO 7, 2026-12-12): las páginas
+ * de marca y de marca/tipo solo servían BreadcrumbList, sin ningún schema
+ * del listado en sí. Los elementos salen EXACTAMENTE de los productos que
+ * la página ya cargó y muestra (nombre localizado y URL de ficha de cada
+ * uno, en el orden servido y con su posición real dentro del total
+ * filtrado); no se inventa ni se omite ningún producto visible. Devuelve
+ * null si el listado servido está vacío, para no emitir un ItemList sin
+ * elementos.
+ */
+export function itemListJsonLd({
+  name,
+  path,
+  totalItems,
+  startPosition = 1,
+  items,
+}: {
+  name: string;
+  path: string;
+  totalItems?: number;
+  /** Posición (1-based) del primer elemento dentro del total filtrado. */
+  startPosition?: number;
+  items: { name: string; path: string }[];
+}): Record<string, unknown> | null {
+  const valid = items.filter(
+    (item) => item.name.trim().length > 0 && item.path.trim().length > 0,
+  );
+  if (valid.length === 0) return null;
+  return {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name,
+    url: `${SITE_URL}${path}`,
+    numberOfItems: totalItems ?? valid.length,
+    itemListElement: valid.map((item, index) => ({
+      "@type": "ListItem",
+      position: startPosition + index,
+      item: {
+        "@type": "Product",
+        name: item.name.trim(),
+        url: `${SITE_URL}${item.path}`,
+      },
+    })),
+  };
+}
+
 /** JSON-LD BreadcrumbList con rutas reales del sitio. */
 export function breadcrumbJsonLd(
   items: { name: string; path?: string }[],

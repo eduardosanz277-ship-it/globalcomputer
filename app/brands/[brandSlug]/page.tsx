@@ -11,9 +11,12 @@ import { getCurrentUserService } from "@/modules/auth/auth.service";
 import { loadStorefrontCatalogPage } from "@/modules/catalog/storefront-catalog.service";
 import { getBrandBySlug } from "@/modules/catalog/storefront-products.service";
 import { getCatalogSupabase } from "@/lib/supabaseCatalogClient";
-import { breadcrumbJsonLd, socialMetadata } from "@/lib/seo";
+import { breadcrumbJsonLd, itemListJsonLd, socialMetadata } from "@/lib/seo";
 import { JsonLd } from "@/components/seo/JsonLd";
-import { storefrontLocalizedText } from "@/modules/catalog/storefront-product.shared";
+import {
+  storefrontLocalizedText,
+  storefrontProductDisplayName,
+} from "@/modules/catalog/storefront-product.shared";
 import type { Metadata } from "next";
 import { inter } from "@/lib/fonts/inter";
 import { notFound, redirect } from "next/navigation";
@@ -95,9 +98,22 @@ export default async function BrandPage({ params, searchParams }: Props) {
     priceTier,
     locale,
   );
+  // ItemList del listado (vuelta SEO 7): solo los productos que esta
+  // página sirve, con su posición real dentro del total filtrado.
+  const catalogItemList = itemListJsonLd({
+    name: storefrontLocalizedText(locale, brand.name, brand.nameEn),
+    path: `/brands/${brand.slug}`,
+    totalItems: catalog.filteredCount,
+    startPosition: catalog.query.page * catalog.query.pageSize + 1,
+    items: catalog.products.map((product) => ({
+      name: storefrontProductDisplayName(product, locale),
+      path: `/products/${product.slug}`,
+    })),
+  });
 
   return (
     <main className="min-h-[60vh] bg-gradient-to-b from-muted/25 to-background">
+      {catalogItemList ? <JsonLd data={catalogItemList} /> : null}
       <JsonLd
         data={breadcrumbJsonLd([
           { name: locale === "en" ? "Home" : "Inicio", path: "/" },
