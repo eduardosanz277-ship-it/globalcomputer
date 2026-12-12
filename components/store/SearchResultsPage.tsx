@@ -17,9 +17,20 @@ type Props = {
   priceTier: StorefrontPriceTier;
   query: string;
   locale: Locale;
+  /**
+   * Árbol público cacheable `(pub)`: se reenvía al catálogo para que no
+   * lea `useSearchParams()` (bailout CSR que impide el ISR).
+   */
+  staticQueryString?: string;
 };
 
-export function SearchResultsPage({ catalog, priceTier, query, locale }: Props) {
+export function SearchResultsPage({
+  catalog,
+  priceTier,
+  query,
+  locale,
+  staticQueryString,
+}: Props) {
   const title =
     query && locale === "en"
       ? `Search results for "${query}"`
@@ -79,7 +90,11 @@ export function SearchResultsPage({ catalog, priceTier, query, locale }: Props) 
       </div>
 
       <div className="mx-auto max-w-7xl px-4 pb-6 sm:px-6 lg:px-8">
-        <StorefrontProductCatalog catalog={catalog} priceTier={priceTier} />
+        <StorefrontProductCatalog
+          catalog={catalog}
+          priceTier={priceTier}
+          staticQueryString={staticQueryString}
+        />
       </div>
     </main>
   );

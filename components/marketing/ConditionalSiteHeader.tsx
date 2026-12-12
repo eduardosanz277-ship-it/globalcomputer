@@ -23,10 +23,22 @@ type Props = {
   /** Datos de navegación resueltos en el servidor (layout): los menús nacen
    *  completos en el HTML, sin esperar un fetch en cliente. */
   initialNavData?: NavigationData | null;
+  /** Árbol público cacheable `(pub)`: buscador sin `useSearchParams()`. */
+  staticSearch?: boolean;
 };
 
-export function ConditionalSiteHeader({ user, initialNavData }: Props) {
+export function ConditionalSiteHeader({
+  user,
+  initialNavData,
+  staticSearch,
+}: Props) {
   const pathname = usePathname();
   if (!shouldShowMarketingHeader(pathname)) return null;
-  return <SiteHeader user={user} initialNavData={initialNavData} />;
+  return (
+    <SiteHeader
+      user={user}
+      initialNavData={initialNavData}
+      staticSearch={staticSearch}
+    />
+  );
 }

@@ -85,7 +85,40 @@ export type StorefrontProductCardProps = {
   imagePriority?: boolean;
 };
 
-export function StorefrontProductCard({
+export function StorefrontProductCard(
+  props: StorefrontProductCardProps & {
+    /**
+     * Árbol público cacheable `(pub)` (proyecto de caché de borde,
+     * 2026-12-12): la query de la URL llega por prop (la fija el
+     * servidor al generar la variante) y la tarjeta NO lee
+     * `useSearchParams()`, cuyo bailout CSR impediría el prerender ISR.
+     * Sin esta prop, la tarjeta lee la query viva como siempre.
+     */
+    staticQueryString?: string;
+  },
+) {
+  if (props.staticQueryString !== undefined) {
+    return (
+      <StorefrontProductCardInner
+        {...props}
+        searchParamsString={props.staticQueryString}
+      />
+    );
+  }
+  return <StorefrontProductCardWithParams {...props} />;
+}
+
+function StorefrontProductCardWithParams(props: StorefrontProductCardProps) {
+  const searchParams = useSearchParams();
+  return (
+    <StorefrontProductCardInner
+      {...props}
+      searchParamsString={searchParams.toString()}
+    />
+  );
+}
+
+function StorefrontProductCardInner({
   product: p,
   priceTier,
   className,
@@ -93,13 +126,13 @@ export function StorefrontProductCard({
   embedPlain = false,
   imageClassName,
   imagePriority = false,
-}: StorefrontProductCardProps) {
+  searchParamsString,
+}: StorefrontProductCardProps & { searchParamsString: string }) {
   const { locale, t } = useI18n();
   const pathname = usePathname();
-  const searchParams = useSearchParams();
   const productHref = useMemo(
-    () => buildStorefrontProductHref(p.slug, pathname, searchParams.toString()),
-    [p.slug, pathname, searchParams],
+    () => buildStorefrontProductHref(p.slug, pathname, searchParamsString),
+    [p.slug, pathname, searchParamsString],
   );
   const [addingProductId, setAddingProductId] = useState<string | null>(null);
   const displayName = storefrontProductDisplayName(p, locale);

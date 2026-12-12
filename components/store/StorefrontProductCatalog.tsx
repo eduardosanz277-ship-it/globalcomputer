@@ -220,9 +220,46 @@ type Props = {
   /** Página ya filtrada, ordenada y paginada en servidor (`loadStorefrontCatalogPage`). */
   catalog: StorefrontCatalogPageData;
   priceTier: StorefrontPriceTier;
+  /**
+   * Árbol público cacheable `(pub)` (proyecto de caché de borde,
+   * 2026-12-12): la query de la URL llega por prop (la fija el servidor
+   * al generar la variante: "" o `page=N`) y el catálogo NO lee
+   * `useSearchParams()`, cuyo bailout CSR impediría el prerender ISR.
+   * Sin esta prop, el catálogo lee la query viva como siempre. Los
+   * filtros en el árbol público navegan a URLs con parámetros, que el
+   * proxy deja en el árbol dinámico: la interacción completa sigue ahí.
+   */
+  staticQueryString?: string;
 };
 
-export function StorefrontProductCatalog({ catalog, priceTier }: Props) {
+export function StorefrontProductCatalog(props: Props) {
+  if (props.staticQueryString !== undefined) {
+    return (
+      <StorefrontProductCatalogInner
+        {...props}
+        searchParamsString={props.staticQueryString}
+      />
+    );
+  }
+  return <StorefrontProductCatalogWithParams {...props} />;
+}
+
+function StorefrontProductCatalogWithParams(props: Props) {
+  const searchParams = useSearchParams();
+  return (
+    <StorefrontProductCatalogInner
+      {...props}
+      searchParamsString={searchParams.toString()}
+    />
+  );
+}
+
+function StorefrontProductCatalogInner({
+  catalog,
+  priceTier,
+  staticQueryString,
+  searchParamsString,
+}: Props & { searchParamsString: string }) {
   const {
     products,
     facets,
@@ -233,7 +270,7 @@ export function StorefrontProductCatalog({ catalog, priceTier }: Props) {
   const { locale, t } = useI18n();
   const router = useRouter();
   const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const searchParams = searchParamsString;
   const collatorLocale = locale === "en" ? "en" : "es";
 
   const sortOptions = useMemo<SortOption[]>(
@@ -270,7 +307,7 @@ export function StorefrontProductCatalog({ catalog, priceTier }: Props) {
     (next: StorefrontCatalogQuery) => {
       const qs = writeStorefrontCatalogQuery(
         next,
-        new URLSearchParams(searchParams.toString()),
+        new URLSearchParams(searchParams),
       ).toString();
       startNavigation(() => {
         setOptimisticQuery(next);
@@ -292,7 +329,7 @@ export function StorefrontProductCatalog({ catalog, priceTier }: Props) {
     (next: StorefrontCatalogQuery) => {
       const qs = writeStorefrontCatalogQuery(
         next,
-        new URLSearchParams(searchParams.toString()),
+        new URLSearchParams(searchParams),
       ).toString();
       startNavigation(() => {
         setOptimisticQuery(next);
@@ -552,7 +589,7 @@ export function StorefrontProductCatalog({ catalog, priceTier }: Props) {
   const pageHref = (pageIndex: number) => {
     const qs = writeStorefrontCatalogQuery(
       { ...current, page: pageIndex },
-      new URLSearchParams(searchParams.toString()),
+      new URLSearchParams(searchParams),
     ).toString();
     return qs ? `${pathname}?${qs}` : pathname;
   };
@@ -608,7 +645,7 @@ export function StorefrontProductCatalog({ catalog, priceTier }: Props) {
    * imágenes, recortando la posición guardada y dejando la vista arriba.
    */
   const listingHref = useMemo(() => {
-    const qs = searchParams.toString();
+    const qs = searchParams;
     return qs ? `${pathname}?${qs}` : pathname;
   }, [pathname, searchParams]);
   const listingHrefRef = useRef(listingHref);
@@ -1496,6 +1533,7 @@ export function StorefrontProductCatalog({ catalog, priceTier }: Props) {
               products={products}
               priceTier={priceTier}
               prioritizeFirstImage
+              staticQueryString={staticQueryString}
             />
           </div>
           {filteredCount > 0 ? (

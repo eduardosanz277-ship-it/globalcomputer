@@ -13,10 +13,17 @@ export function StorefrontProductGrid({
   priceTier,
   gridClassName,
   prioritizeFirstImage = false,
+  staticQueryString,
 }: {
   products: StorefrontProduct[];
   priceTier: StorefrontPriceTier;
   gridClassName?: string;
+  /**
+   * Árbol público cacheable `(pub)`: se reenvía a las tarjetas para que
+   * no lean `useSearchParams()` (bailout CSR que impide el ISR). Sin
+   * esta prop, las tarjetas leen la query viva como siempre.
+   */
+  staticQueryString?: string;
   /**
    * SEO4-3 (2026-12-12): solo los listados principales lo activan; la imagen
    * de la primera tarjeta se sirve con priority + fetchPriority="high" por
@@ -58,6 +65,7 @@ export function StorefrontProductGrid({
           priceTier={priceTier}
           interClassName={inter.className}
           imagePriority={prioritizeFirstImage && index === 0}
+          staticQueryString={staticQueryString}
         />
       ))}
     </ul>

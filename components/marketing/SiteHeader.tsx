@@ -3,7 +3,10 @@
 import { AppLogo } from "@/components/brand/AppLogo";
 import { StoreLanguageSwitch } from "@/components/marketing/StoreLanguageSwitch";
 import { useI18n } from "@/components/i18n/I18nProvider";
-import { SearchAutocompleteDropdown } from "@/components/marketing/SearchAutocompleteDropdown";
+import {
+  SearchAutocompleteDropdown,
+  SearchAutocompleteDropdownStatic,
+} from "@/components/marketing/SearchAutocompleteDropdown";
 import { useDropdownPresence } from "@/components/marketing/useDropdownPresence";
 import { StoreCartDrawer } from "@/components/store/StoreCartDrawer";
 import { useGcCart } from "@/components/store/useGcCart";
@@ -321,6 +324,14 @@ type Props = {
    *  los menús se renderizan completos desde el primer HTML y no se hace
    *  ningún fetch en cliente; sin ellos se cae a la carga con reintentos. */
   initialNavData?: NavigationData | null;
+  /**
+   * Árbol público cacheable `(pub)` (proyecto de caché de borde,
+   * 2026-12-12): el buscador se renderiza en su variante sin
+   * `useSearchParams()` para no impedir el prerender ISR. Solo cambia
+   * la fuente de la query inicial (siempre "" en ese árbol); el aspecto
+   * y el comportamiento son los mismos.
+   */
+  staticSearch?: boolean;
 };
 
 const ensureSlug = (name: string, slug?: string | null) =>
@@ -487,7 +498,10 @@ function MobileNavAccordionRow({
   );
 }
 
-export function SiteHeader({ user, initialNavData }: Props) {
+export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
+  const SearchDropdown = staticSearch
+    ? SearchAutocompleteDropdownStatic
+    : SearchAutocompleteDropdown;
   const pathname = usePathname();
   const [accountOpen, setAccountOpen] = useState(false);
   const accountMenuPresence = useDropdownPresence(accountOpen);
@@ -944,7 +958,7 @@ export function SiteHeader({ user, initialNavData }: Props) {
                 </span>
               </Link>
 
-              <SearchAutocompleteDropdown
+              <SearchDropdown
                 priceTier={storefrontPriceTier}
                 className="col-span-4 row-start-2 block min-w-0 sm:col-span-1 sm:col-start-3 sm:row-start-1"
                 inputClassName="h-10 w-full rounded-full border border-border/70 bg-white/80 py-2 pl-3 pr-[4.25rem] text-sm text-foreground outline-none transition placeholder:text-muted-foreground/80 focus-visible:border-primary/40 focus-visible:ring-2 focus-visible:ring-primary/25 sm:h-9 sm:py-1.5 sm:text-[13px]"
@@ -1159,7 +1173,7 @@ export function SiteHeader({ user, initialNavData }: Props) {
               </div>
 
               <div className="w-full min-w-[min(100%,12rem)] px-1 sm:px-2 lg:px-3 xl:px-4">
-                <SearchAutocompleteDropdown
+                <SearchDropdown
                   priceTier={storefrontPriceTier}
                   inputClassName="h-11 w-full rounded-full border border-border/70 bg-white/80 py-2 pl-4 pr-[4.25rem] text-sm outline-none ring-offset-background transition placeholder:text-brand-gray-light focus-visible:border-primary/40 focus-visible:ring-2 focus-visible:ring-primary/25 sm:h-12 sm:pl-5 sm:pr-20"
                 />

@@ -46,6 +46,11 @@ export type SimilarProductsProps = {
   subtitle?: string;
   /** Clases extra para la imagen de cada card (p. ej. más altura en destacados). */
   productImageClassName?: string;
+  /**
+   * Árbol público cacheable `(pub)`: se reenvía a las tarjetas para que
+   * no lean `useSearchParams()` (bailout CSR que impide el ISR).
+   */
+  staticQueryString?: string;
 };
 
 /**
@@ -60,6 +65,7 @@ export function SimilarProducts({
   title,
   subtitle,
   productImageClassName,
+  staticQueryString,
 }: SimilarProductsProps) {
   const { t } = useI18n();
   const headingId = useId();
@@ -381,6 +387,7 @@ export function SimilarProducts({
               priceTier={priceTier}
               interClassName={inter.className}
               embedPlain
+              staticQueryString={staticQueryString}
               imageClassName={productImageClassName}
               className={cn(
                 "w-[min(17.5rem,calc(100vw-2.5rem))] shrink-0 snap-start sm:w-[17.5rem]",

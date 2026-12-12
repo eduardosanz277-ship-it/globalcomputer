@@ -106,23 +106,52 @@ function ProductMetaLine({ brand, sku }: { brand: string; sku: string }) {
   );
 }
 
-export function SearchAutocompleteDropdown({
+export function SearchAutocompleteDropdown(props: Props) {
+  const searchParams = useSearchParams();
+  return (
+    <SearchAutocompleteDropdownInner
+      {...props}
+      initialQuery={searchParams.get("q") ?? ""}
+      urlSearchString={searchParams.toString()}
+    />
+  );
+}
+
+/**
+ * Variante para el árbol público cacheable `(pub)` (proyecto de caché
+ * de borde, 2026-12-12): NO lee `useSearchParams()` (su bailout CSR
+ * impediría el prerender ISR del header). En ese árbol la URL nunca
+ * trae `?q=` (la búsqueda vive en el árbol dinámico), así que la query
+ * inicial es siempre "" — el mismo valor que daría el hook allí.
+ */
+export function SearchAutocompleteDropdownStatic(props: Props) {
+  return (
+    <SearchAutocompleteDropdownInner
+      {...props}
+      initialQuery=""
+      urlSearchString=""
+    />
+  );
+}
+
+function SearchAutocompleteDropdownInner({
   priceTier,
   className,
   inputClassName,
   dropdownClassName,
-}: Props) {
+  initialQuery,
+  urlSearchString,
+}: Props & { initialQuery: string; urlSearchString: string }) {
   const { locale, t } = useI18n();
   const router = useRouter();
   const pathname = usePathname();
-  const searchParams = useSearchParams();
   const inputId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const fetchGenRef = useRef(0);
 
-  const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
+  const [query, setQuery] = useState(() => initialQuery);
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -163,9 +192,9 @@ export function SearchAutocompleteDropdown({
   }, [showPopular, suggestions, popularSearches]);
 
   useEffect(() => {
-    setQuery(searchParams.get("q") ?? "");
+    setQuery(new URLSearchParams(urlSearchString).get("q") ?? "");
     setIsOpen(false);
-  }, [pathname, searchParams]);
+  }, [pathname, urlSearchString]);
 
   useEffect(() => {
     if (!isOpen || showPopular) {
