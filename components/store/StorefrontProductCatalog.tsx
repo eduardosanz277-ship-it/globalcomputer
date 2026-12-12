@@ -130,6 +130,33 @@ function productSlugFromAnchor(anchor: HTMLAnchorElement): string | null {
 }
 
 /**
+ * Altura de la pila pegajosa que queda sobre el contenido al desplazar.
+ * Desde 640px es la suma de las constantes CSS puras (header + banda
+ * «Volver» + barra de migas). En móvil (mejora 2026-12-12) la banda y
+ * las migas ya no son pegajosas (`.gc-m-unstick`) y el header se
+ * compacta al bajar, así que la altura real es la del propio header en
+ * ese instante: se mide el elemento (medir para un cálculo de scroll
+ * no es reescribir la variable; la regla iOS del 2026-12-06 prohíbe
+ * reescribirla, no leer el layout).
+ */
+function stickyStackHeightPx(): number {
+  if (window.matchMedia("(max-width: 639.98px)").matches) {
+    const header = document.querySelector("header");
+    return header ? header.offsetHeight : 105;
+  }
+  const rootStyle = getComputedStyle(document.documentElement);
+  return [
+    "--site-header-height",
+    "--site-back-band-height",
+    "--site-crumb-bar-height",
+  ].reduce(
+    (sum, name) =>
+      sum + (Number.parseFloat(rootStyle.getPropertyValue(name)) || 0),
+    0,
+  );
+}
+
+/**
  * Respaldo de la restauración de scroll: si la posición guardada ya no
  * se puede alcanzar (la página quedó más corta de lo que era), se lleva
  * la vista a la tarjeta del producto que se abrió, bajo la pila pegajosa
@@ -154,16 +181,7 @@ function scrollToListingProductAnchor(slug: string): void {
     }
   }
   if (!card) return;
-  const rootStyle = getComputedStyle(document.documentElement);
-  const stackHeight = [
-    "--site-header-height",
-    "--site-back-band-height",
-    "--site-crumb-bar-height",
-  ].reduce(
-    (sum, name) =>
-      sum + (Number.parseFloat(rootStyle.getPropertyValue(name)) || 0),
-    0,
-  );
+  const stackHeight = stickyStackHeightPx();
   const top =
     card.getBoundingClientRect().top + window.scrollY - stackHeight - 8;
   window.scrollTo({ top: Math.max(0, top), behavior: "auto" });
@@ -616,19 +634,10 @@ function StorefrontProductCatalogInner({
      * (header + banda «Volver» + barra de migas, constantes CSS puras):
      * la barra de filtros se pega exactamente a esa altura, así que el
      * salto de página la deja apoyada en su umbral, sin tapar la banda
-     * ni las migas ni quedar tapada por ellas.
+     * ni las migas ni quedar tapada por ellas. En móvil la pila real es
+     * solo el header (ver `stickyStackHeightPx`).
      */
-    const rootStyle = getComputedStyle(document.documentElement);
-    const stackHeight = [
-      "--site-header-height",
-      "--site-back-band-height",
-      "--site-crumb-bar-height",
-    ].reduce(
-      (sum, name) =>
-        sum +
-        (Number.parseFloat(rootStyle.getPropertyValue(name)) || 0),
-      0,
-    );
+    const stackHeight = stickyStackHeightPx();
     const top =
       el.getBoundingClientRect().top + window.scrollY - stackHeight;
     window.scrollTo({ top: Math.max(0, top), behavior: "auto" });
@@ -1017,7 +1026,7 @@ function StorefrontProductCatalogInner({
     <div className="mt-2 notranslate" ref={catalogRootRef} translate="no">
       <div
         className={cn(
-          "sticky z-40 -mx-4 mb-2 flex flex-col gap-3 bg-background px-4 py-3 sm:-mx-6 sm:flex-row sm:items-center sm:px-6 lg:-mx-8 lg:px-8 lg:py-4",
+          "gc-m-unstick sticky z-40 -mx-4 mb-2 flex flex-col gap-3 bg-background px-4 py-3 sm:-mx-6 sm:flex-row sm:items-center sm:px-6 lg:-mx-8 lg:px-8 lg:py-4",
           "top-[calc(var(--site-header-height)+var(--site-back-band-height)+var(--site-crumb-bar-height))]",
         )}
       >

@@ -254,7 +254,7 @@ export async function ProductDetailPublic({
     <main className="min-h-[60vh] bg-gradient-to-b from-muted/25 to-background">
       <JsonLd data={productJsonLd} />
       <JsonLd data={breadcrumbJsonLd(breadcrumbItems)} />
-      <div className="sticky top-[var(--site-header-height)] z-40 h-[var(--site-back-band-height)] border-b border-border/60 bg-card/85 backdrop-blur-md">
+      <div className="gc-m-unstick sticky top-[var(--site-header-height)] z-40 h-[var(--site-back-band-height)] border-b border-border/60 bg-card/85 backdrop-blur-md">
         <div className="mx-auto flex h-full max-w-7xl items-center px-4 sm:px-6 lg:px-8">
           <StorefrontProductBackLink
             className={inter.className}

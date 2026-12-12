@@ -68,6 +68,24 @@
   }
 }
 
+/**
+ * Encabezado móvil compacto (mejora 2026-12-12): por debajo de 640px la
+ * banda «Volver», la barra de migas y la barra de filtros del catálogo
+ * dejan de ser pegajosas y se desplazan con la página. La única pieza
+ * fija en móvil es el header, que además se compacta al bajar (ver
+ * `SiteHeader`). Sin esta regla la pila fija móvil medía 224px
+ * (105 + 51 + 68) antes del primer producto. Las constantes de arriba
+ * NO cambian: desde 640px todo sigue pegajoso exactamente igual, y los
+ * `top` calculados con las variables solo aplican donde la pieza sigue
+ * siendo `sticky`. Ningún runtime escribe las variables (regla iOS del
+ * 2026-12-06 intacta).
+ */
+@media (max-width: 639.98px) {
+  .gc-m-unstick {
+    position: static !important;
+  }
+}
+
 .dark {
   --app-scrollbar-thumb: rgba(255, 255, 255, 0.16);
   --app-scrollbar-thumb-hover: rgba(53, 127, 210, 0.62);

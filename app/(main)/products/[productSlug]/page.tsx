@@ -250,7 +250,7 @@ export default async function ProductoDetallePage({
         el regreso al listado esté siempre a mano sin tapar el contenido
         ni la barra de compra fija inferior.
       */}
-      <div className="sticky top-[var(--site-header-height)] z-40 h-[var(--site-back-band-height)] border-b border-border/60 bg-card/85 backdrop-blur-md">
+      <div className="gc-m-unstick sticky top-[var(--site-header-height)] z-40 h-[var(--site-back-band-height)] border-b border-border/60 bg-card/85 backdrop-blur-md">
         <div className="mx-auto flex h-full max-w-7xl items-center px-4 sm:px-6 lg:px-8">
           <StorefrontProductBackLink
             className={inter.className}

@@ -60,7 +60,7 @@ export function SearchResultsPage({
         que comparten esta plantilla.
       */}
       <StorefrontListingBackLink className={inter.className} fallbackHref="/" />
-      <div className="sticky top-[calc(var(--site-header-height)+var(--site-back-band-height))] z-30 h-[var(--site-crumb-bar-height)] bg-card/85 backdrop-blur-md">
+      <div className="gc-m-unstick sticky top-[calc(var(--site-header-height)+var(--site-back-band-height))] z-30 h-[var(--site-crumb-bar-height)] bg-card/85 backdrop-blur-md">
         <div className="mx-auto flex h-full max-w-7xl items-center px-4 sm:px-6 lg:px-8">
           <MarketingBreadcrumb
             items={[

@@ -196,7 +196,22 @@ function useResponsiveProductReviewsPageSize(): number {
 
 function scrollToListStart(el: HTMLElement | null) {
   if (!el) return;
-  /** Header del sitio (medido en `--site-header-height`) + barra «Volver» persistente de la ficha. */
+  /**
+   * Header del sitio (medido en `--site-header-height`) + barra «Volver»
+   * persistente de la ficha. En móvil (mejora 2026-12-12) la banda ya no
+   * es pegajosa y el header se compacta al bajar, así que el offset real
+   * es la altura del header en ese instante.
+   */
+  if (window.matchMedia("(max-width: 639.98px)").matches) {
+    const header = document.querySelector("header");
+    const mobileOffset = header ? header.offsetHeight : 105;
+    const mobileTop = Math.max(
+      0,
+      el.getBoundingClientRect().top + window.scrollY - mobileOffset,
+    );
+    window.scrollTo({ top: mobileTop, behavior: "smooth" });
+    return;
+  }
   const headerPx = Number.parseFloat(
     window
       .getComputedStyle(document.documentElement)

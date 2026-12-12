@@ -531,6 +531,17 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
   const suppressNavStripCleanupRef = useRef<(() => void) | null>(null);
   const [mounted, setMounted] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
+  /**
+   * Repisa móvil compacta al bajar (mejora 2026-12-12): por debajo de
+   * 640px, al desplazar hacia abajo la repisa de dos filas (104px) pasa
+   * a una sola fila de 60px con menú, logo, buscador, cuenta y carrito;
+   * al subir o al acercarse al tope se expande. Es un estado visual de
+   * esta repisa solamente: `--site-header-height` sigue siendo la
+   * constante CSS pura de siempre (ningún runtime la escribe, regla iOS
+   * del 2026-12-06) y en móvil ninguna otra pieza de la pila es
+   * pegajosa (ver `.gc-m-unstick` en `globals.css`).
+   */
+  const [mobileCompact, setMobileCompact] = useState(false);
   const cartItems = useGcCart();
   const cartCount = gcCartTotalUnits(cartItems);
   const cartBadgeText = cartCount > 99 ? "99+" : String(cartCount);
@@ -892,6 +903,51 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
     };
   }, [mobileNavOpen]);
 
+  /** Al navegar, la repisa móvil nace expandida (como el resto del header). */
+  useEffect(() => {
+    setMobileCompact(false);
+  }, [pathname]);
+
+  /**
+   * Compactación de la repisa móvil por dirección de scroll, con
+   * histéresis: baja más de 150px en movimiento descendente → compacta;
+   * cualquier movimiento ascendente claro o estar a menos de 48px del
+   * tope → expande. Con el menú móvil, el menú de cuenta o el cajón del
+   * carrito abiertos nunca compacta (esas capas cuelgan del header).
+   */
+  useEffect(() => {
+    if (mobileNavOpen || accountOpen || cartOpen) {
+      setMobileCompact(false);
+      return;
+    }
+    const mq = window.matchMedia("(max-width: 639.98px)");
+    let raf = 0;
+    let lastY = window.scrollY;
+    const apply = () => {
+      raf = 0;
+      const y = window.scrollY;
+      const dy = y - lastY;
+      lastY = y;
+      if (!mq.matches) {
+        setMobileCompact(false);
+        return;
+      }
+      if (y < 48) setMobileCompact(false);
+      else if (dy > 4 && y > 150) setMobileCompact(true);
+      else if (dy < -4) setMobileCompact(false);
+    };
+    const onScroll = () => {
+      if (!raf) raf = window.requestAnimationFrame(apply);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    mq.addEventListener("change", apply);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      mq.removeEventListener("change", apply);
+      if (raf) window.cancelAnimationFrame(raf);
+    };
+  }, [mobileNavOpen, accountOpen, cartOpen]);
+
   /**
    * SIN medición en runtime de la altura del header: las filas tienen
    * alturas FIJAS (repisa móvil 104px, sm 60px, escritorio 92px +
@@ -921,7 +977,9 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
           <div className="min-h-0 overflow-visible">
             <div
               className={cn(
-                "mx-auto grid h-[104px] max-w-7xl grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-1.5 gap-y-2 px-2.5 py-2 sm:h-[60px] sm:grid-cols-[auto_auto_minmax(10rem,1fr)_auto_auto] sm:items-center sm:gap-x-2.5 sm:px-3 sm:pb-2",
+                "mx-auto grid h-[104px] max-w-7xl grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-1.5 gap-y-2 px-2.5 py-2 transition-[height] duration-200 ease-out motion-reduce:transition-none sm:h-[60px] sm:grid-cols-[auto_auto_minmax(10rem,1fr)_auto_auto] sm:items-center sm:gap-x-2.5 sm:px-3 sm:pb-2",
+                mobileCompact &&
+                  "max-sm:h-[60px] max-sm:grid-cols-[auto_auto_minmax(0,1fr)_auto_auto] max-sm:gap-y-0",
               )}
             >
               <button
@@ -952,7 +1010,10 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
                 />
                 <span
                   translate="no"
-                  className="notranslate truncate font-roboto text-sm font-light leading-tight tracking-tight text-[#040b1f] sm:text-[0.95rem]"
+                  className={cn(
+                    "notranslate truncate font-roboto text-sm font-light leading-tight tracking-tight text-[#040b1f] sm:text-[0.95rem]",
+                    mobileCompact && "max-sm:hidden",
+                  )}
                 >
                   {SITE_BRAND_NAME}
                 </span>
@@ -960,13 +1021,20 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
 
               <SearchDropdown
                 priceTier={storefrontPriceTier}
-                className="col-span-4 row-start-2 block min-w-0 sm:col-span-1 sm:col-start-3 sm:row-start-1"
+                className={cn(
+                  "col-span-4 row-start-2 block min-w-0 sm:col-span-1 sm:col-start-3 sm:row-start-1",
+                  mobileCompact &&
+                    "max-sm:col-span-1 max-sm:col-start-3 max-sm:row-start-1",
+                )}
                 inputClassName="h-10 w-full rounded-full border border-border/70 bg-white/80 py-2 pl-3 pr-[4.25rem] text-sm text-foreground outline-none transition placeholder:text-muted-foreground/80 focus-visible:border-primary/40 focus-visible:ring-2 focus-visible:ring-primary/25 sm:h-9 sm:py-1.5 sm:text-[13px]"
                 dropdownClassName="left-0 right-0"
               />
               <div
                 ref={accountRefMobile}
-                className="relative row-start-1 col-start-3 justify-self-end sm:col-start-4"
+                className={cn(
+                  "relative row-start-1 col-start-3 justify-self-end sm:col-start-4",
+                  mobileCompact && "max-sm:col-start-4",
+                )}
                 onMouseEnter={user ? () => setAccountOpen(true) : undefined}
                 onMouseLeave={user ? () => setAccountOpen(false) : undefined}
               >
@@ -1120,7 +1188,10 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
                 variant="ghost"
                 size="icon"
                 type="button"
-                className="relative -ml-1.5 row-start-1 col-start-4 shrink-0 justify-self-end rounded-xl hover:bg-transparent sm:col-start-5"
+                className={cn(
+                  "relative -ml-1.5 row-start-1 col-start-4 shrink-0 justify-self-end rounded-xl hover:bg-transparent sm:col-start-5",
+                  mobileCompact && "max-sm:col-start-5",
+                )}
                 aria-label={`${t("header.nav.cart")} (${cartCount} ${cartCount === 1 ? t("header.itemOne") : t("header.itemMany")})`}
                 onClick={handleCartIconClick}
               >
