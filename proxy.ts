@@ -25,6 +25,14 @@ const PUBLIC_CACHE_ENABLED_KINDS: ReadonlySet<PublicStorefrontRoute["kind"]> =
     "brand",
     "brandType",
     "catalog",
+    // Etapa 3 (2026-12-12): ficha, categorías, servicios, contacto y
+    // legales ya tienen ruta en el árbol `(pub)`.
+    "productDetail",
+    "categories",
+    "services",
+    "serviceDetail",
+    "contact",
+    "legal",
   ]);
 
 /** Next.js 16+: sustituye la convención `middleware.ts` (renombrada a proxy). */
