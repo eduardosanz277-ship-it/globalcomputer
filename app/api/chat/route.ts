@@ -34,9 +34,14 @@ const chatRequestSchema = z.object({
       z.object({
         role: z.enum(["user", "assistant"]),
         content: historyContentSchema,
+        // SKU de los productos enseñados con ese turno del asistente,
+        // en orden de pantalla: la memoria exacta de «qué se le
+        // mostró» con la que el servidor resuelve referencias como
+        // «la segunda» sin adivinar desde la prosa.
+        shownSkus: z.array(z.string().min(1).max(80)).max(8).optional(),
       }),
     )
-    .max(24)
+    .max(40)
     .optional(),
 });
 

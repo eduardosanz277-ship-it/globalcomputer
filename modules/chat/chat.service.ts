@@ -26,7 +26,12 @@ import { checkRateLimit, getClientIp } from "@/lib/chat/rate-limit";
  * Ningún fallo auxiliar (registro, CRM) rompe la respuesta al cliente.
  */
 
-export type ChatHistoryItem = { role: "user" | "assistant"; content: string };
+export type ChatHistoryItem = {
+  role: "user" | "assistant";
+  content: string;
+  /** SKU mostrados con ese turno del asistente, en orden de pantalla. */
+  shownSkus?: string[];
+};
 
 export type ChatServiceInput = {
   sessionId: string;
@@ -51,7 +56,14 @@ export class ChatRateLimitError extends Error {
   }
 }
 
-const MAX_HISTORY_FOR_MODEL = 12;
+/**
+ * Ventana de historial que ve el modelo: una conversación larga de
+ * verdad (15 turnos = 30 mensajes) entra ENTERA. Antes eran 12
+ * mensajes y todo lo dicho al principio desaparecía del contexto:
+ * el chat perdía la cantidad, la marca y lo ya recomendado a mitad
+ * de la secuencia (queja de Jose, 2026-12-12).
+ */
+const MAX_HISTORY_FOR_MODEL = 30;
 const MAX_MESSAGE_CHARS = 1000;
 
 const HANDOFF_KEYWORDS = [
@@ -247,9 +259,18 @@ export async function handleChatMessage(
 
   const { locale } = input;
   const message = input.message.slice(0, MAX_MESSAGE_CHARS);
-  const history = input.history
+  const history: ChatHistoryItem[] = input.history
     .slice(-MAX_HISTORY_FOR_MODEL)
-    .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_MESSAGE_CHARS) }));
+    .map((m) => ({
+      role: m.role,
+      content: m.content.slice(0, MAX_MESSAGE_CHARS),
+      shownSkus: Array.isArray(m.shownSkus)
+        ? m.shownSkus
+            .filter((s): s is string => typeof s === "string")
+            .map((s) => s.slice(0, 80))
+            .slice(0, 8)
+        : undefined,
+    }));
 
   // Contacto dejado por el cliente -> lead al CRM (nunca lanza).
   const contact = detectContact(message);
@@ -273,12 +294,13 @@ export async function handleChatMessage(
     locale,
     history
       .filter((m) => m.role === "user")
-      .slice(-3)
+      .slice(-6)
       .map((m) => m.content),
     history
       .filter((m) => m.role === "assistant")
       .slice(-1)
       .map((m) => m.content)[0],
+    history,
   );
 
   const whatsappUrl = buildChatWhatsappUrl(
@@ -293,6 +315,9 @@ export async function handleChatMessage(
   if (llmConfigured) {
     const systemPrompt = [
       getChatSystemPrompt(locale),
+      catalog.conversationState
+        ? `\nESTADO DE LA CONVERSACIÓN (memoria de esta sesión: lo ya pedido y lo ya mostrado; úsalo para referencias, correcciones y continuidad):\n${catalog.conversationState}`
+        : "",
       catalog.contextText
         ? `\nCONTEXTO DEL CATÁLOGO PARA ESTA CONSULTA:\n${catalog.contextText}`
         : "\nCONTEXTO DEL CATÁLOGO: la búsqueda no encontró productos relacionados con esta consulta. Si el cliente busca un producto, dile que no lo ves en el catálogo y ofrécele WhatsApp; no inventes existencias.",
@@ -302,7 +327,7 @@ export async function handleChatMessage(
     ].join("\n");
 
     const modelMessages: ChatLlmMessage[] = [
-      ...history,
+      ...history.map((m) => ({ role: m.role, content: m.content })),
       { role: "user", content: message },
     ];
     reply = await generateChatReply({

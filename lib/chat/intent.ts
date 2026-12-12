@@ -174,6 +174,11 @@ const INTENT_SYSTEM_PROMPT = [
   "productType: una frase corta que diga qué producto es (ejemplo: «detector de humo para alarma Ajax»).",
   "",
   "Usa el historial de la conversación para resolver fragmentos: si antes se habló de contactos de alarma Ajax y el cliente dice «y de humo», está pidiendo detectores de humo de alarma Ajax.",
+  "MEMORIA DE LA CONVERSACIÓN (la conversación es UNA secuencia, no turnos sueltos):",
+  "- Los requisitos se ACUMULAN entre turnos: la cantidad de cámaras/canales, la tecnología, la marca, el formato y demás datos que el cliente ya dio siguen vigentes en los turnos siguientes. Si antes pidió 8 cámaras y ahora pide el grabador o el kit, query.channels es 8.",
+  "- Si el cliente CORRIGE un dato («no, eran 6, no 8», «mejor IP, no análogas»), manda el dato CORREGIDO: la última versión que el cliente dio es la que vale, en la consulta estructurada y en los conceptos.",
+  "- El contexto puede traer los productos YA MOSTRADOS al cliente, numerados. Si el cliente se refiere a uno («la segunda opción», «ese», «la misma», «el primero que me mostraste»), la consulta estructurada es la de ESE producto (su familia, su marca y sus atributos según el contexto), salvo que en el mismo mensaje cambie un requisito, y entonces se aplica el cambio sobre ese producto.",
+  "- Si el cliente retoma un tema de varios turnos atrás, el contexto de turnos recientes manda sobre el mensaje suelto: interpreta el mensaje COMO CONTINUACIÓN de ese tema.",
   "Si el mensaje actual nombra una función DISTINTA a la de los turnos anteriores (monóxido después de humo, movimiento después de contacto), los conceptos son SOLO de la función nueva: no repitas los conceptos de turnos anteriores.",
   "Interpreta también descripciones sin nombre técnico: «el que detecta cuando abren la puerta» es un contacto magnético / sensor de apertura.",
   "Si el mensaje NO es la búsqueda de un producto (saludo, horarios, envíos, pagos, garantías, instalación, hablar con un humano, texto sin sentido), devuelve {\"concepts\": [], \"productType\": null, \"query\": null}.",
@@ -327,10 +332,16 @@ export async function interpretChatIntent(input: {
   message: string;
   historyUserTexts: string[];
   locale: Locale;
+  /**
+   * Resumen compacto de la conversación (turnos recientes de ambas
+   * voces y productos ya mostrados, numerados) para resolver
+   * referencias y acumular requisitos entre turnos.
+   */
+  digest?: string;
 }): Promise<ChatIntent | null> {
   if (!isChatLlmConfigured()) return null;
   const history = input.historyUserTexts
-    .slice(-3)
+    .slice(-6)
     .map((t) => t.slice(0, 300))
     .filter(Boolean);
   const userText = [
@@ -340,6 +351,9 @@ export async function interpretChatIntent(input: {
             .map((t) => `- ${t}`)
             .join("\n")}`,
         ]
+      : []),
+    ...(input.digest
+      ? [`Contexto de la conversación:\n${input.digest}`]
       : []),
     `Mensaje actual del cliente: ${input.message.slice(0, 500)}`,
   ].join("\n\n");

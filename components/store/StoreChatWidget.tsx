@@ -367,10 +367,25 @@ export function StoreChatWidget() {
     if (!text || sending) return;
     setInput("");
     setPhotoMenuOpen(false);
+    // Historial amplio (30 mensajes: una conversación larga entra
+    // entera) y, en los turnos del asistente con tarjetas, los SKU
+    // mostrados en orden: el servidor resuelve con eso las
+    // referencias («la segunda», «ese») y la memoria de la sesión.
     const history = messages
       .filter((m) => !m.photoPreview)
-      .slice(-12)
-      .map((m) => ({ role: m.role, content: m.content.slice(0, 1000) }));
+      .slice(-30)
+      .map((m) => ({
+        role: m.role,
+        content: m.content.slice(0, 1000),
+        ...(m.role === "assistant" && m.products && m.products.length > 0
+          ? {
+              shownSkus: m.products
+                .map((p) => p.sku)
+                .filter(Boolean)
+                .slice(0, 8),
+            }
+          : {}),
+      }));
     pushMessage({ role: "user", content: text });
     setSending(true);
     try {

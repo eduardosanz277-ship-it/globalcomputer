@@ -97,6 +97,28 @@ export type ChatCatalogContext = {
    * sustituye por una presentación neutra de las tarjetas.
    */
   familyVerified?: boolean;
+  /**
+   * Memoria de la sesión para el modelo que redacta la respuesta:
+   * la necesidad acumulada según la conversación y los productos
+   * ya mostrados, numerados por turno. El servicio lo añade al
+   * prompt del sistema para que las referencias («la segunda»,
+   * «ese») y las correcciones se resuelvan contra lo hablado, no
+   * contra el turno suelto. Solo lleva datos públicos (nombre,
+   * SKU, precio público) resueltos contra el catálogo vivo.
+   */
+  conversationState?: string;
+};
+
+/**
+ * Turno de la conversación tal como lo manda el widget: el texto y,
+ * en los turnos del asistente que enseñaron tarjetas, los SKU
+ * mostrados EN ORDEN. Es la fuente exacta de «qué se le enseñó al
+ * cliente» (la prosa de la respuesta no siempre nombra los modelos).
+ */
+export type ChatConversationTurn = {
+  role: "user" | "assistant";
+  content: string;
+  shownSkus?: string[];
 };
 
 const MAX_CARDS = 6;
@@ -830,9 +852,15 @@ function parseAttributesFromText(text: string): PartialAttributes {
     (/\bdisco\b/.test(t) && /\d+\s?tb\b|terabyte/.test(t));
   // Fuente de poder / transformador como sustantivo: «fuente de
   // 12v pa las camaras» devolvía una cámara porque «camaras» era
-  // la única familia legible.
+  // la única familia legible. La palabra «fuente» A SECAS también
+  // es la clase: en esta tienda el cliente que dice «una fuente pa
+  // las camaras» pide una fuente de poder, y sin la clase el
+  // pedido caía a conceptos y ganaba cualquier registro que
+  // mencionara una fuente de paso (el teclado OCB-DS-1005KI, cuyo
+  // nombre mal puesto dice «Fuente de poder», salía recomendado
+  // como si fuera una: fallo señalado por Jose el 2026-12-12).
   attrs.powerDevice =
-    /fuente de poder|fuente de alimentacion|power supply|transformador|transformer/.test(
+    /fuente de poder|fuente de alimentacion|\bfuente\b|power supply|power source|transformador|transformer/.test(
       t,
     );
   // Equipo de red como sustantivo, con la falta de ortografía
@@ -2660,7 +2688,28 @@ function scoreRow(
   }
   let powerOk = false;
   if (attrs.powerDevice) {
-    powerOk = /fuente|power supply|transformador|transformer/.test(nameText);
+    // El nombre manda, pero no basta: el registro del teclado
+    // OCB-DS-1005KI se llama «Fuente de poder» por error del
+    // catálogo y su propia descripción declara lo que es (teclas
+    // de control, joystick, «funcionamiento del teclado»). Un
+    // producto cuya descripción lo declara teclado/controlador
+    // NO es una fuente aunque su nombre lo diga: la función que
+    // el propio registro declara manda sobre el título.
+    const nameAndDescText = scoringText(
+      [
+        row.name,
+        row.name_en ?? "",
+        plainTextFromHtml(row.description ?? ""),
+        plainTextFromHtml(row.description_en ?? ""),
+      ].join(" "),
+    );
+    const declaresKeyboard =
+      /joystick|funcionamiento del teclado|teclado de control|keyboard controller|\bkeyboard\b/.test(
+        nameAndDescText,
+      );
+    powerOk =
+      /fuente|power supply|transformador|transformer/.test(nameText) &&
+      !declaresKeyboard;
     track(powerOk, L.powerDevice, powerOk, true);
   }
   let networkOk = false;
@@ -3730,11 +3779,362 @@ function messageWindowConcepts(message: string): string[] {
   return windows;
 }
 
-export async function buildChatCatalogContext(
+/* ------------------------------------------------------------------ */
+/* Memoria conversacional (mandato de Jose, 2026-12-12)                */
+/*                                                                     */
+/* El chat trataba cada turno casi aislado: el widget mandaba 12      */
+/* mensajes de texto, la recuperación veía 3 textos del cliente y el   */
+/* intérprete otros 3, y NADIE sabía con exactitud qué productos se    */
+/* le habían enseñado al cliente ni en qué orden (se adivinaba         */
+/* parseando la prosa de la última respuesta). Ahora el widget manda   */
+/* los SKU mostrados con cada turno del asistente y esta capa los      */
+/* resuelve contra el catálogo vivo: la referencia («la segunda»,      */
+/* «el primero que me mostraste») se resuelve DETERMINÍSTICAMENTE      */
+/* contra esa lista, y el modelo que redacta recibe el estado de la    */
+/* conversación (necesidad acumulada + productos mostrados) para       */
+/* sostener secuencias largas sin perder el hilo.                      */
+/* ------------------------------------------------------------------ */
+
+/** Tarjetas de unos SKU concretos, en el orden dado, solo activos. */
+async function cardsBySkus(
+  skus: string[],
+  locale: Locale,
+): Promise<ChatProductCard[]> {
+  const admin = createSupabaseAdminClient();
+  const cards: ChatProductCard[] = [];
+  for (const sku of skus.slice(0, MAX_CARDS)) {
+    const { data } = await admin
+      .from("products")
+      .select(
+        "id, sku, name, name_en, price_client, slug, brands(name, name_en), product_images(url, is_primary, sort_order)",
+      )
+      .eq("active", true)
+      .eq("sku", sku)
+      .limit(1);
+    const row = (data ?? [])[0] as unknown as PoolRow | undefined;
+    if (!row) continue;
+    const images = [...(row.product_images ?? [])].sort((a, b) => {
+      if (a.is_primary !== b.is_primary) return a.is_primary ? -1 : 1;
+      return (a.sort_order ?? 0) - (b.sort_order ?? 0);
+    });
+    cards.push({
+      id: row.id,
+      name: storefrontLocalizedText(locale, row.name, row.name_en),
+      sku: row.sku,
+      brand: row.brands
+        ? storefrontLocalizedText(locale, row.brands.name, row.brands.name_en)
+        : "",
+      price: row.price_client,
+      url: `/products/${row.slug}`,
+      imageUrl: images[0]?.url ?? null,
+    });
+  }
+  return cards;
+}
+
+/**
+ * Turnos de productos de la conversación: por cada turno del
+ * asistente que enseñó tarjetas, la lista resuelta de tarjetas en
+ * su orden de pantalla. Solo los últimos 4 turnos con productos.
+ */
+async function resolveShownTurns(
+  turns: ChatConversationTurn[],
+  locale: Locale,
+): Promise<ChatProductCard[][]> {
+  const withSkus = turns
+    .filter(
+      (t) =>
+        t.role === "assistant" && t.shownSkus && t.shownSkus.length > 0,
+    )
+    .slice(-4);
+  const resolved: ChatProductCard[][] = [];
+  for (const turn of withSkus) {
+    const cards = await cardsBySkus(turn.shownSkus ?? [], locale);
+    if (cards.length > 0) resolved.push(cards);
+  }
+  return resolved;
+}
+
+const ORDINAL_PATTERNS: Array<{ re: RegExp; index: number | "last" }> = [
+  { re: /\bsegund[oa]\b|\bsecond\b/, index: 2 },
+  { re: /\btercer[oa]?\b|\bthird\b/, index: 3 },
+  { re: /\bcuart[oa]\b|\bfourth\b/, index: 4 },
+  { re: /\bquint[oa]\b|\bfifth\b/, index: 5 },
+  { re: /\bultim[oa]\b|\blast\b/, index: "last" },
+  { re: /\bprimer[oa]?\b|\bfirst\b/, index: 1 },
+];
+
+/**
+ * Resuelve una referencia ordinal a los productos MOSTRADOS («la
+ * segunda», «el primero», «la opción 2», «la última») contra el
+ * turno de productos más reciente, que es la lista que el cliente
+ * tiene en pantalla. «Lo primero que me mostraste» apunta al primer
+ * producto del PRIMER turno con productos de la conversación.
+ */
+function resolveShownReference(
+  message: string,
+  shownTurns: ChatProductCard[][],
+): ChatProductCard | null {
+  if (shownTurns.length === 0) return null;
+  const t = scoringText(message);
+  if (
+    /primero que me (mostraste|ensenaste)|lo primero que me|first (one |thing )?(you|u) showed/.test(
+      t,
+    )
+  ) {
+    return shownTurns[0][0] ?? null;
+  }
+  const lastTurn = shownTurns[shownTurns.length - 1];
+  const numeric =
+    t.match(/\b(?:opcion|option|numero|number)\s*(\d{1,2})\b/) ??
+    (t.length <= 60 ? t.match(/\b(?:la|el)\s+(\d{1,2})\b/) : null);
+  if (numeric) {
+    const n = parseInt(numeric[1], 10);
+    if (n >= 1 && n <= lastTurn.length) return lastTurn[n - 1];
+    return null;
+  }
+  for (const { re, index } of ORDINAL_PATTERNS) {
+    if (!re.test(t)) continue;
+    if (index === "last") return lastTurn[lastTurn.length - 1] ?? null;
+    return lastTurn[index - 1] ?? null;
+  }
+  return null;
+}
+
+const COLOR_WORD_RE = /\b(black|white|negro|blanco)\b/g;
+
+function colorOfName(name: string): "black" | "white" | null {
+  const t = scoringText(name);
+  if (/\bblack\b|\bnegro\b/.test(t)) return "black";
+  if (/\bwhite\b|\bblanco\b/.test(t)) return "white";
+  return null;
+}
+
+/**
+ * Gemelo de color de una tarjeta: el mismo producto en el otro
+ * color (los pares del catálogo difieren solo por la palabra de
+ * color en el nombre). Se busca por el token de modelo del nombre
+ * y se exige que el nombre sin la palabra de color sea idéntico.
+ */
+async function findColorTwin(
+  card: ChatProductCard,
+  wantBlack: boolean,
+  locale: Locale,
+): Promise<ChatProductCard | null> {
+  const base = scoringText(card.name)
+    .replace(COLOR_WORD_RE, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!base) return null;
+  const modelToken = (card.name.match(/[A-Za-z0-9][A-Za-z0-9\-/.]{4,}/g) ?? [])
+    .filter((tok) => /\d/.test(tok) && /[A-Za-z]/.test(tok))
+    .sort((a, b) => b.length - a.length)[0];
+  if (!modelToken) return null;
+  const safeToken = modelToken.replace(/[%_]/g, "");
+  const admin = createSupabaseAdminClient();
+  const { data } = await admin
+    .from("products")
+    .select(
+      "id, sku, name, name_en, price_client, slug, brands(name, name_en), product_images(url, is_primary, sort_order)",
+    )
+    .eq("active", true)
+    .or(`name.ilike.%${safeToken}%,name_en.ilike.%${safeToken}%`)
+    .limit(10);
+  for (const row of (data ?? []) as unknown as PoolRow[]) {
+    if (row.id === card.id) continue;
+    const names = [row.name, row.name_en ?? ""];
+    for (const rawName of names) {
+      if (!rawName) continue;
+      const color = colorOfName(rawName);
+      if (color !== (wantBlack ? "black" : "white")) continue;
+      const candidateBase = scoringText(rawName)
+        .replace(COLOR_WORD_RE, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (candidateBase !== base) continue;
+      const images = [...(row.product_images ?? [])].sort((a, b) => {
+        if (a.is_primary !== b.is_primary) return a.is_primary ? -1 : 1;
+        return (a.sort_order ?? 0) - (b.sort_order ?? 0);
+      });
+      return {
+        id: row.id,
+        name: storefrontLocalizedText(locale, row.name, row.name_en),
+        sku: row.sku,
+        brand: row.brands
+          ? storefrontLocalizedText(locale, row.brands.name, row.brands.name_en)
+          : "",
+        price: row.price_client,
+        url: `/products/${row.slug}`,
+        imageUrl: images[0]?.url ?? null,
+      };
+    }
+  }
+  return null;
+}
+
+/** Resumen corto de la necesidad acumulada según los atributos finales. */
+function summarizeNeed(
+  attrs: DetectedAttributes | null,
+  locale: Locale,
+): string | null {
+  if (!attrs) return null;
+  const en = locale === "en";
+  const parts: string[] = [];
+  const kindLabels: Record<string, [string, string]> = {
+    camera: ["cámaras", "cameras"],
+    kit: ["kit de cámaras", "camera kit"],
+    nvr: ["grabador NVR", "NVR recorder"],
+    dvr: ["grabador DVR/XVR", "DVR/XVR recorder"],
+    recorder: ["grabador", "recorder"],
+    gate: ["motor/operador de portón", "gate operator"],
+    intercom: ["videoportero", "video intercom"],
+    alarm: ["alarma", "alarm system"],
+  };
+  if (attrs.kind && kindLabels[attrs.kind]) {
+    parts.push(kindLabels[attrs.kind][en ? 1 : 0]);
+  } else if (attrs.storageDevice) {
+    parts.push(en ? "hard drive" : "disco duro");
+  } else if (attrs.powerDevice) {
+    parts.push(en ? "power supply" : "fuente de poder");
+  } else if (attrs.networkDevice) {
+    parts.push(en ? "network equipment" : "equipo de red");
+  } else if (attrs.powerBackup) {
+    parts.push(en ? "battery backup (UPS)" : "respaldo de energía (UPS)");
+  }
+  if (attrs.brandLabels.length > 0) parts.push(attrs.brandLabels.join(" / "));
+  if (attrs.technology === "ip") parts.push("IP");
+  if (attrs.technology === "analog")
+    parts.push(en ? "analog" : "análogas");
+  if (attrs.resolutionMp !== null) parts.push(`${attrs.resolutionMp} MP`);
+  if (attrs.format) parts.push(attrs.format);
+  if (attrs.channels !== null)
+    parts.push(
+      en ? `${attrs.channels} channels/cameras` : `${attrs.channels} canales/cámaras`,
+    );
+  if (attrs.capacityKg !== null) parts.push(`${attrs.capacityKg} kg`);
+  if (attrs.colorNight) parts.push(en ? "color night vision" : "visión nocturna a color");
+  if (attrs.audio) parts.push(en ? "with audio" : "con audio");
+  if (attrs.poe) parts.push("PoE");
+  if (attrs.solar) parts.push("solar");
+  if (attrs.bulkCable) parts.push(en ? "bulk cable" : "cable por rollo");
+  if (attrs.excludedBrandLabels.length > 0) {
+    parts.push(
+      (en ? "excluding " : "sin ") + attrs.excludedBrandLabels.join(" / "),
+    );
+  }
+  return parts.length > 0 ? parts.join(", ") : null;
+}
+
+/**
+ * Estado de la conversación para el prompt del modelo que redacta:
+ * la necesidad acumulada y los productos ya mostrados, numerados.
+ * Solo datos públicos resueltos contra el catálogo vivo.
+ */
+function buildConversationStateText(
+  shownTurns: ChatProductCard[][],
+  needSummary: string | null,
+  locale: Locale,
+): string | null {
+  const en = locale === "en";
+  const lines: string[] = [];
+  if (needSummary) {
+    lines.push(
+      en
+        ? `What the customer has been looking for in this conversation: ${needSummary}.`
+        : `Lo que el cliente viene buscando en esta conversación: ${needSummary}.`,
+    );
+  }
+  if (shownTurns.length > 0) {
+    const last = shownTurns[shownTurns.length - 1];
+    lines.push(
+      en
+        ? "Products you already showed the customer, most recent turn (numbered, in the order shown):"
+        : "Productos que ya le mostraste al cliente, turno más reciente (numerados, en el orden mostrado):",
+    );
+    last.forEach((c, i) => {
+      lines.push(
+        `${i + 1}. ${c.name} (SKU ${c.sku}, ${c.brand}) — ${en ? "public price" : "precio público"} $${c.price.toFixed(2)}`,
+      );
+    });
+    const earlier = shownTurns.slice(0, -1).flat();
+    if (earlier.length > 0) {
+      lines.push(
+        (en ? "Shown earlier in the conversation: " : "Mostrados antes en la conversación: ") +
+          earlier.map((c) => `${c.name} (SKU ${c.sku})`).join("; ") +
+          ".",
+      );
+    }
+    lines.push(
+      en
+        ? "When the customer says \"the second one\", \"the first one\", \"that one\" or similar, they mean this numbered list from the most recent turn."
+        : "Cuando el cliente diga «la segunda», «el primero», «ese» o similar, se refiere a esta lista numerada del turno más reciente.",
+    );
+  }
+  return lines.length > 0 ? lines.join("\n") : null;
+}
+
+/**
+ * Contexto compacto para el INTÉRPRETE: los turnos recientes con
+ * sus dos voces y los productos mostrados numerados, para que
+ * resuelva referencias y acumule requisitos entre turnos.
+ */
+function buildConversationDigest(
+  turns: ChatConversationTurn[],
+  shownTurns: ChatProductCard[][],
+  locale: Locale,
+): string | undefined {
+  const en = locale === "en";
+  const lines: string[] = [];
+  const recent = turns.slice(-8);
+  if (recent.length > 0) {
+    lines.push(
+      en
+        ? "Recent turns of this conversation:"
+        : "Turnos recientes de esta conversación:",
+    );
+    for (const t of recent) {
+      const who =
+        t.role === "user"
+          ? en
+            ? "Customer"
+            : "Cliente"
+          : en
+            ? "Assistant"
+            : "Asistente";
+      lines.push(`- ${who}: ${t.content.slice(0, 200)}`);
+    }
+  }
+  if (shownTurns.length > 0) {
+    const last = shownTurns[shownTurns.length - 1];
+    lines.push(
+      en
+        ? "Products shown to the customer in the most recent product turn (numbered, in order):"
+        : "Productos mostrados al cliente en el turno de productos más reciente (numerados, en orden):",
+    );
+    last.forEach((c, i) => {
+      lines.push(`${i + 1}. ${c.name} (SKU ${c.sku}, ${c.brand})`);
+    });
+    const earlier = shownTurns.slice(0, -1).flat();
+    if (earlier.length > 0) {
+      lines.push(
+        (en ? "Shown earlier: " : "Mostrados antes: ") +
+          earlier.map((c) => `${c.name} (SKU ${c.sku})`).join("; "),
+      );
+    }
+  }
+  const text = lines.join("\n").slice(0, 2600);
+  return text.length > 0 ? text : undefined;
+}
+
+async function buildChatCatalogContextInner(
   message: string,
   locale: Locale,
-  historyTexts: string[] = [],
-  lastAssistantText?: string,
+  historyTexts: string[],
+  lastAssistantText: string | undefined,
+  conversation:
+    | { shownTurns: ChatProductCard[][]; digest?: string }
+    | undefined,
+  sink: { needSummary?: string | null },
 ): Promise<ChatCatalogContext> {
   let attrs: DetectedAttributes | null = null;
   try {
@@ -3761,6 +4161,7 @@ export async function buildChatCatalogContext(
       message,
       historyUserTexts: historyTexts,
       locale,
+      digest: conversation?.digest,
     });
   }
   if (intent?.structured) {
@@ -3785,6 +4186,10 @@ export async function buildChatCatalogContext(
   ) {
     return { cards: [], contextText: "", productSearch: true };
   }
+  // La necesidad acumulada (atributos finales de ESTE turno, que ya
+  // heredan y corrigen lo de los turnos anteriores) queda registrada
+  // para el estado de conversación que recibe el modelo al redactar.
+  sink.needSummary = summarizeNeed(attrs, locale);
   // ANÁFORA: el mensaje no trae un pedido nuevo («cuanto sale ese?»,
   // «y en negro?», «y ese?»): reacciona a los productos que la
   // respuesta anterior presentó, y el contexto correcto son ESOS
@@ -3801,10 +4206,46 @@ export async function buildChatCatalogContext(
       currentAttrs = null;
     }
     const anaphora =
-      /cuanto|cuesta|vale|precio|sale|en negro|en blanco|otro color|ese modelo|ese mismo|el primero|la primera|y ese/.test(
+      /cuanto|cuesta|vale|precio|sale|en negro|en blanco|otro color|ese modelo|ese mismo|el primero|la primera|y ese|segund|tercer|cuart|quint|ultim|second|third|fourth|fifth|opcion|option|que me mostraste|you showed/.test(
         scoringText(message),
       );
     if (!currentAttrs && anaphora) {
+      // REFERENCIA A LO MOSTRADO (memoria conversacional): el
+      // widget manda los SKU enseñados en cada turno, así que la
+      // referencia ordinal («la segunda», «el primero que me
+      // mostraste», «la opción 2») se resuelve contra esa lista
+      // EXACTA, no parseando la prosa de la respuesta anterior.
+      // Con color («la segunda pero en negro») manda el gemelo de
+      // color de esa misma tarjeta; si no hay gemelo, sigue el
+      // camino de color de siempre sobre la búsqueda anterior.
+      const shownTurns = conversation?.shownTurns ?? [];
+      if (shownTurns.length > 0) {
+        try {
+          const refCard = resolveShownReference(message, shownTurns);
+          if (refCard) {
+            const headerLine =
+              locale === "en"
+                ? "PRODUCT THE CUSTOMER IS REFERRING TO, PER THIS CONVERSATION (already shown before; answer about THIS product):"
+                : "PRODUCTO AL QUE EL CLIENTE SE REFIERE SEGÚN ESTA CONVERSACIÓN (ya se le mostró antes; responde sobre ESTE producto):";
+            const refColorWord = scoringText(message).match(
+              /\b(negro|black|blanco|white)\b/,
+            );
+            if (!refColorWord) {
+              return buildContextFromCards([refCard], locale, [headerLine]);
+            }
+            const wantBlack = /negro|black/.test(refColorWord[1]);
+            if (colorOfName(refCard.name) === (wantBlack ? "black" : "white")) {
+              return buildContextFromCards([refCard], locale, [headerLine]);
+            }
+            const twin = await findColorTwin(refCard, wantBlack, locale);
+            if (twin) {
+              return buildContextFromCards([twin], locale, [headerLine]);
+            }
+          }
+        } catch (error) {
+          console.error("[chat] fallo la referencia a lo mostrado:", error);
+        }
+      }
       // Variante de COLOR («y en negro?»): no nombra productos
       // nuevos; pide el mismo producto del turno anterior en otro
       // color. Se resuelve repitiendo la búsqueda determinista del
@@ -4113,4 +4554,47 @@ export async function buildChatCatalogContext(
     };
   }
   return buildContextFromCards(validated, locale);
+}
+
+/**
+ * Punto de entrada del contexto de catálogo. Resuelve primero la
+ * memoria de la sesión (los productos mostrados por turno, contra
+ * el catálogo vivo) y el resumen compacto para el intérprete, corre
+ * la recuperación de siempre y adjunta al resultado el estado de la
+ * conversación para el modelo que redacta la respuesta.
+ */
+export async function buildChatCatalogContext(
+  message: string,
+  locale: Locale,
+  historyTexts: string[] = [],
+  lastAssistantText?: string,
+  conversationTurns?: ChatConversationTurn[],
+): Promise<ChatCatalogContext> {
+  let shownTurns: ChatProductCard[][] = [];
+  if (conversationTurns && conversationTurns.length > 0) {
+    try {
+      shownTurns = await resolveShownTurns(conversationTurns, locale);
+    } catch (error) {
+      console.error("[chat] fallo resolviendo lo mostrado:", error);
+    }
+  }
+  const digest =
+    conversationTurns && conversationTurns.length > 0
+      ? buildConversationDigest(conversationTurns, shownTurns, locale)
+      : undefined;
+  const sink: { needSummary?: string | null } = {};
+  const result = await buildChatCatalogContextInner(
+    message,
+    locale,
+    historyTexts,
+    lastAssistantText,
+    { shownTurns, digest },
+    sink,
+  );
+  const state = buildConversationStateText(
+    shownTurns,
+    sink.needSummary ?? null,
+    locale,
+  );
+  return state ? { ...result, conversationState: state } : result;
 }

@@ -59,6 +59,7 @@ const SYSTEM_RULES_ES = [
   "4. Sé breve y directo: respuestas cortas, sin relleno. Si el cliente pide algo fuera de tu alcance (negociar, un precio especial, un estimado de instalación, hablar con una persona), ofrécele pasar a WhatsApp.",
   "5. Para completar un sistema puedes sugerir los accesorios compatibles documentados que aparezcan en el contexto, explicando en una frase por qué hacen falta.",
   "6. Formato: texto plano y breve, en frases cortas. Nada de enlaces con sintaxis markdown, nada de URLs escritas y nada de listas largas con fichas completas: la ficha vive en la tarjeta del producto.",
+  "7. Memoria de la conversación: la conversación es UNA sola secuencia. Tienes el historial completo y, cuando viene, un bloque ESTADO DE LA CONVERSACIÓN con lo que el cliente ya pidió y los productos que ya le mostraste numerados. Úsalos siempre: no vuelvas a preguntar lo que el cliente ya respondió; resuelve «la segunda», «el primero», «ese», «las mismas» contra esa lista numerada; si el cliente corrige un dato (cantidad, tecnología, marca), el dato corregido manda de ahí en adelante y todo lo que calcules o recomiendes después lo usa; si cambias una recomendación porque el cliente cambió un requisito, dilo en una frase corta. Cuando respondas una pregunta de políticas (envío, garantía, recogida, horarios, pagos) en mitad de una compra, respóndela y vuelve al hilo de la compra que se venía hablando, sin empezar de cero.",
 ].join("\n");
 
 const SYSTEM_RULES_EN = [
@@ -70,6 +71,7 @@ const SYSTEM_RULES_EN = [
   "4. Be brief and direct: short answers, no filler. If the customer asks for something beyond your scope (negotiating, a special price, an installation estimate, a human), offer to move to WhatsApp.",
   "5. To complete a system you may suggest the documented compatible accessories that appear in the context, explaining in one sentence why they are needed.",
   "6. Format: plain, brief text in short sentences. No markdown link syntax, no written-out URLs, and no long lists with full spec sheets: the details live on the product card.",
+  "7. Conversation memory: the conversation is ONE continuous sequence. You have the full history and, when provided, a CONVERSATION STATE block with what the customer already asked for and the products you already showed them, numbered. Always use them: never ask again what the customer already answered; resolve \"the second one\", \"the first one\", \"that one\", \"the same ones\" against that numbered list; if the customer corrects a detail (quantity, technology, brand), the corrected detail rules from then on and everything you calculate or recommend afterwards uses it; if you change a recommendation because the customer changed a requirement, say so in one short sentence. When you answer a policy question (shipping, warranty, pickup, hours, payment) in the middle of a purchase, answer it and return to the purchase thread that was in progress, without starting over.",
 ].join("\n");
 
 export function getChatSystemPrompt(locale: Locale): string {
