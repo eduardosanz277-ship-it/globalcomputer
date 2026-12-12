@@ -1993,6 +1993,18 @@ async function fetchEvidenceIds(
       ),
     );
   }
+  if (attrs.kind === "camera") {
+    // La familia cámaras también trae su evidencia por nombre:
+    // sin este grupo, un pedido de cámara sin atributos de
+    // detalle («necesito camaras pa mi casa») no reunía pool
+    // alguno y el resultado dependía por entero de los conceptos
+    // del intérprete: si este lo leía como saludo, el chat negaba
+    // la familia entera que sí vende (fallo en vivo del
+    // 2026-12-12, con y sin «hola»). Los accesorios de montaje
+    // cuyo nombre menciona cámaras los expulsa scoreRow, no el
+    // pool: aquí manda reunir la familia.
+    groups.push(orIlike(["camara", "cámara", "camera"]));
+  }
   if (attrs.poe) {
     groups.push(orIlike(["poe"]));
   }
