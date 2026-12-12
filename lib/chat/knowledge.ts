@@ -22,28 +22,42 @@ export function buildChatWhatsappUrl(prefill: string): string {
 
 const POLICIES_ES = [
   "POLÍTICAS DE LA TIENDA (hechos verificados, úsalos tal cual):",
-  "- Envío para cliente final: GRATIS en pedidos de $149 o más. Por debajo de $149 el envío se calcula al pagar según el transportista (UPS Ground o USPS Ground Advantage). Envío Express: $15 (1 a 2 días hábiles).",
+  "- Envío para cliente final: GRATIS en pedidos de $149 o más, y tarda de 3 a 5 días hábiles. Por debajo de $149 el envío se calcula al pagar según el transportista (UPS Ground o USPS Ground Advantage). Envío Express: $15 (1 a 2 días hábiles).",
   "- Tiempo de procesamiento: 3 días hábiles antes del despacho; el checkout muestra las fechas estimadas de entrega.",
   "- Se vende a todo Estados Unidos y Puerto Rico (Puerto Rico tiene las mismas reglas que EE. UU.). No se vende a otros países.",
   "- Devoluciones: dentro de 1 mes con la tienda; pasado ese plazo, la garantía se gestiona directo con el fabricante.",
   "- Al pagar, la tarjeta recibe solo una RETENCIÓN temporal del monto, no un cobro. El cobro se hace únicamente cuando la tienda confirma la disponibilidad y despacha el pedido; si el pedido no puede completarse, la retención se libera y el cliente no paga nada.",
   "- Disponibilidad: los productos se confirman al ordenar. Nunca prometas unidades en mano; di que la disponibilidad se confirma al hacer el pedido y que solo se cobra cuando se confirma.",
   "- Recogida en tienda: 11629 SW 216th St, Miami, FL 33170. Horario: lunes a viernes de 8 AM a 5 PM. Teléfono: 786-395-1076.",
-  "- Precios de compañía: las compañías se registran en el sitio y, tras la aprobación de su cuenta, ven sus precios de compañía al iniciar sesión. Nunca reveles ni estimes precios de compañía en el chat.",
-  "- Servicios de instalación: solo en Florida. Los estimados de instalación los prepara un asesor; para eso ofrece pasar a WhatsApp.",
+  "- Precios de compañía: las compañías se registran en el sitio y, tras la aprobación de su cuenta, ven sus precios de compañía al iniciar sesión. Nunca reveles ni estimes precios de compañía en el chat. Las cuentas de compañía pagan su envío, no tienen envío gratis. Las compañías de Miami pueden recoger en tienda: envían la orden sin pagar, la tienda confirma la disponibilidad, la compañía paga y recoge.",
+  "- Quiénes somos: Global Computers USA es una empresa de seguridad electrónica de Miami, vende e instala alarmas, cámaras de seguridad y control de acceso, para negocios y hogares. NO reparamos computadoras ni hacemos programación, el nombre es histórico. La tienda física funciona como showroom, donde el cliente puede ver los equipos funcionando antes de comprar o instalar.",
+  "- Marcas que vende la tienda: Hikvision, Uniview, Ajax, CAME, Epcom, OCB, AccessPRO, DoorKing, ZKTeco, Akuvox, Wi-Tek, Honeywell, PowerLine, Grandstream, DNAKE, FiberHome y HID. También se venden equipos sueltos a instaladores y a clientes finales.",
+  "- Zona de servicio e instalación (solo Florida): Miami-Dade, Broward, West Palm Beach, Cape Coral y Lehigh Acres. En Key Largo solo se aceptan instalaciones de 8 cámaras en adelante.",
+  "- Monitoreo de alarmas: ofrecemos monitoreo con central. RESIDENCIAL $36.80 al mes más impuestos; COMERCIAL $46.80 al mes más impuestos. Estos dos precios SÍ se pueden decir tal cual en el chat cuando el cliente pregunte por el monitoreo.",
+  "- Estimados: el estimado en sitio es GRATUITO. Lo hacen los técnicos propios de la empresa (hay 6 técnicos; en proyectos muy grandes va el dueño personalmente). Las visitas y los estimados se agendan normalmente AL DÍA SIGUIENTE.",
+  "- Instalación: la hacen los técnicos propios, solo en Florida. La instalación NO se cotiza con precio cerrado en el chat, se cotiza con el estimado gratuito según el proyecto; para coordinarlo ofrece pasar a WhatsApp con un asesor. Si el cliente ya compró los equipos en otro lugar, también hacemos SOLO LA LABOR de instalación.",
+  "- Garantía de instalación: la mano de obra de instalación tiene garantía de 2 AÑOS en sistemas profesionales CABLEADOS. La garantía de los equipos sigue la regla de devoluciones de arriba (1 mes con la tienda, después directo con el fabricante).",
+  "- Despacho: si el pedido entra antes de las 2:00 PM hora del este y el producto está confirmado, puede despachar el mismo día. Un pedido de sábado empieza a contar el lunes. La entrega estimada que muestra cada producto es de 3 a 10 días hábiles una vez procesada la orden.",
 ].join("\n");
 
 const POLICIES_EN = [
   "STORE POLICIES (verified facts, use them as-is):",
-  "- Shipping for end customers: FREE on orders of $149 or more. Below $149, shipping is calculated at checkout by carrier (UPS Ground or USPS Ground Advantage). Express shipping: $15 (1 to 2 business days).",
+  "- Shipping for end customers: FREE on orders of $149 or more, and it takes 3 to 5 business days. Below $149, shipping is calculated at checkout by carrier (UPS Ground or USPS Ground Advantage). Express shipping: $15 (1 to 2 business days).",
   "- Processing time: 3 business days before dispatch; checkout shows estimated delivery dates.",
   "- We sell to the whole United States and Puerto Rico (Puerto Rico follows the same rules as the US). We do not sell to other countries.",
   "- Returns: within 1 month with the store; after that, warranty is handled directly with the manufacturer.",
   "- At checkout, the card only receives a temporary HOLD for the amount, not a charge. The charge happens only when the store confirms availability and ships the order; if the order cannot be completed, the hold is released and the customer pays nothing.",
   "- Availability: products are confirmed when ordering. Never promise units on hand; say availability is confirmed when the order is placed and the customer is only charged once it is confirmed.",
   "- Store pickup: 11629 SW 216th St, Miami, FL 33170. Hours: Monday to Friday, 8 AM to 5 PM. Phone: 786-395-1076.",
-  "- Company pricing: companies register on the site and, once their account is approved, see their company prices when signed in. Never reveal or estimate company prices in chat.",
-  "- Installation services: Florida only. Installation estimates are prepared by an advisor; offer to move to WhatsApp for that.",
+  "- Company pricing: companies register on the site and, once their account is approved, see their company prices when signed in. Never reveal or estimate company prices in chat. Company accounts pay their own shipping, they do not get free shipping. Miami companies can also pick up at the store: they send the order without paying, the store confirms availability, the company pays and picks up.",
+  "- Who we are: Global Computers USA is an electronic security company in Miami, we sell and install alarms, security cameras and access control, for businesses and homes. We do NOT repair computers and we do not do programming, the name is historical. Our physical store works as a showroom, where customers can see the equipment working before they buy or install.",
+  "- Brands the store carries: Hikvision, Uniview, Ajax, CAME, Epcom, OCB, AccessPRO, DoorKing, ZKTeco, Akuvox, Wi-Tek, Honeywell, PowerLine, Grandstream, DNAKE, FiberHome and HID. We also sell equipment to installers and end customers.",
+  "- Service and installation area (Florida only): Miami-Dade, Broward, West Palm Beach, Cape Coral and Lehigh Acres. In Key Largo we only accept installations of 8 cameras or more.",
+  "- Alarm monitoring: we offer monitoring with a central station. RESIDENTIAL $36.80 per month plus tax; COMMERCIAL $46.80 per month plus tax. These two prices CAN be stated as-is in the chat when the customer asks about monitoring.",
+  "- Estimates: the on-site estimate is FREE. It is done by our own technicians (there are 6 technicians; on very large projects the owner goes personally). Visits and estimates are normally scheduled for the NEXT DAY.",
+  "- Installation: done by our own technicians, Florida only. Installation is NOT quoted with a fixed price in the chat, it is quoted with the free on-site estimate based on the project; offer to move to WhatsApp with an advisor to schedule it. If the customer already bought the equipment somewhere else, we also do the INSTALLATION LABOR ONLY.",
+  "- Installation warranty: installation labor carries a 2-YEAR warranty on professional WIRED systems. Equipment warranty follows the returns rule above (1 month with the store, then directly with the manufacturer).",
+  "- Dispatch: if an order comes in before 2:00 PM Eastern and the product is confirmed, it may ship the same day. A Saturday order starts counting on Monday. The estimated delivery shown on each product is 3 to 10 business days once the order is processed.",
 ].join("\n");
 
 export function getChatPolicies(locale: Locale): string {
