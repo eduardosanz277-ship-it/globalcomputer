@@ -1,4 +1,7 @@
-import { getCatalogSupabase } from "@/lib/supabaseCatalogClient";
+import {
+  getCatalogSupabase,
+  withCatalogCache,
+} from "@/lib/supabaseCatalogClient";
 import {
   mapStorefrontProductRow,
   STOREFRONT_PRODUCT_SELECT,
@@ -52,7 +55,7 @@ function mergeUnique(
  * (caso EK-S31P8DLT46, kit Uniview que recomendaba cerraduras Akuvox).
  * Decisión de Jose, 2026-12-02.
  */
-export async function listSimilarStorefrontProducts(
+async function listSimilarStorefrontProductsUncached(
   params: SimilarProductsParams,
 ): Promise<StorefrontProduct[]> {
   const supabase = await getCatalogSupabase();
@@ -142,3 +145,15 @@ export async function listSimilarStorefrontProducts(
 
   return out.slice(0, MAX_SIMILAR);
 }
+
+/**
+ * Los similares son datos de catálogo como la vitrina o las facetas, que ya
+ * se sirven con la caché compartida de 60 s (`withCatalogCache`, etiqueta
+ * «catalog»): sin ella, cada visita a una ficha repetía hasta 5 consultas
+ * en serie contra `products`. El resultado es el mismo cálculo; solo se
+ * comparte entre peticiones durante la ventana ya aceptada en el sitio.
+ */
+export const listSimilarStorefrontProducts = withCatalogCache(
+  "storefront-similar-products",
+  listSimilarStorefrontProductsUncached,
+);
