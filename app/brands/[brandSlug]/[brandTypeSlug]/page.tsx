@@ -172,10 +172,24 @@ export default async function BrandTypePage({ params, searchParams }: Props) {
               headingLevel="h1"
               align="left"
               title={
-                <StorefrontLocalizedName
-                  name={typeRow.name}
-                  nameEn={typeRow.nameEn}
-                />
+                <>
+                  {/*
+                    SEO vuelta 2 (2026-12-11): el H1 incluye la marca.
+                    Antes era solo el nombre del tipo y 105 de las 121
+                    páginas de tipo compartían H1 con las de otras marcas
+                    («Accessories» ×12, «Access Control» ×15…), igual que
+                    ya hace el title de la página («Marca — Tipo»).
+                  */}
+                  <StorefrontLocalizedName
+                    name={brand.name}
+                    nameEn={brand.nameEn}
+                  />
+                  {" — "}
+                  <StorefrontLocalizedName
+                    name={typeRow.name}
+                    nameEn={typeRow.nameEn}
+                  />
+                </>
               }
               titleClassName={`${inter.className} text-[28px] font-bold tracking-[0.006em] text-foreground sm:text-[32px]`}
             />

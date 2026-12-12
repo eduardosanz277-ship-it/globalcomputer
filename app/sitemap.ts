@@ -49,10 +49,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // anterior), para que un fallo de lectura nunca recorte el sitemap.
     const liveBrandIds = new Set<string>();
     const liveTypeIds = new Set<string>();
+    // SEO vuelta 2 (2026-12-11): el mismo criterio se extiende a las
+    // categorías y subcategorías de /catalog. La vuelta 1 filtró marcas
+    // y tipos, pero el sitemap seguía incluyendo 2 categorías sin
+    // productos (servicios, sin-marca) y las 4 subcategorías (ningún
+    // producto activo tiene subcategory_id), todas sirviendo listados
+    // vacíos «0 products» con HTTP 200. El menú ya las excluía con este
+    // mismo conteo (navigation.service), así que el sitemap queda
+    // consistente con la navegación.
+    const liveCategoryIds = new Set<string>();
+    const liveSubcategoryIds = new Set<string>();
     for (let from = 0; ; from += PAGE_SIZE) {
       const { data: liveRows, error: liveError } = await supabase
         .from("products")
-        .select("brand_id, brand_type_id")
+        .select("brand_id, brand_type_id, category_id, subcategory_id")
         .eq("active", true)
         .order("id", { ascending: true })
         .range(from, from + PAGE_SIZE - 1);
@@ -60,14 +70,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         console.warn("[sitemap] live brand/type read", liveError?.message);
         liveBrandIds.clear();
         liveTypeIds.clear();
+        liveCategoryIds.clear();
+        liveSubcategoryIds.clear();
         break;
       }
       for (const row of liveRows as {
         brand_id: string | null;
         brand_type_id: string | null;
+        category_id: string | null;
+        subcategory_id: string | null;
       }[]) {
         if (row.brand_id) liveBrandIds.add(row.brand_id);
         if (row.brand_type_id) liveTypeIds.add(row.brand_type_id);
+        if (row.category_id) liveCategoryIds.add(row.category_id);
+        if (row.subcategory_id) liveSubcategoryIds.add(row.subcategory_id);
       }
       if (liveRows.length < PAGE_SIZE) break;
     }
@@ -132,27 +148,34 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }[]) {
       if (category.slug) {
         categorySlugById.set(category.id, category.slug);
-        entries.push({
-          url: url(`/catalog/${category.slug}`),
-          changeFrequency: "weekly",
-          priority: 0.7,
-        });
+        if (!filterLive || liveCategoryIds.has(category.id)) {
+          entries.push({
+            url: url(`/catalog/${category.slug}`),
+            changeFrequency: "weekly",
+            priority: 0.7,
+          });
+        }
       }
     }
 
     const { data: subcategories, error: subcategoriesError } = await supabase
       .from("subcategories")
-      .select("slug, category_id")
+      .select("id, slug, category_id")
       .is("deleted_at", null);
     if (subcategoriesError) {
       console.warn("[sitemap] subcategories", subcategoriesError.message);
     }
     for (const subcategory of (subcategories ?? []) as {
+      id: string;
       slug: string | null;
       category_id: string;
     }[]) {
       const categorySlug = categorySlugById.get(subcategory.category_id);
-      if (categorySlug && subcategory.slug) {
+      if (
+        categorySlug &&
+        subcategory.slug &&
+        (!filterLive || liveSubcategoryIds.has(subcategory.id))
+      ) {
         entries.push({
           url: url(`/catalog/${categorySlug}/${subcategory.slug}`),
           changeFrequency: "weekly",
