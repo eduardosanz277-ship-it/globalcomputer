@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useForm, type Resolver } from "react-hook-form";
 
-import { sendLoginOtpAction, verifyLoginOtpAction } from "@/app/login/actions";
+import { sendLoginOtpAction, verifyLoginOtpAction } from "@/app/(main)/login/actions";
 import {
   AuthAlert,
   AuthBrandHeader,

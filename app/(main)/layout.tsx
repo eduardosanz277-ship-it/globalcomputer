@@ -1,6 +1,6 @@
-import "./globals.css";
+import "@/app/globals.css";
 import type { Metadata, Viewport } from "next";
-import "./globals.css";
+import "@/app/globals.css";
 import { Inter, Outfit, Roboto } from "next/font/google";
 import { ScrollToTopOnPathname } from "@/components/ScrollToTopOnPathname";
 import { AppLoadingListener } from "@/components/AppLoadingListener";

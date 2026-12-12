@@ -21,7 +21,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useServerAction } from "@/hooks/use-server-action";
 import { gcTakeAuthNext } from "@/lib/store-cart";
-import { registerAction } from "@/app/register/actions";
+import { registerAction } from "@/app/(main)/register/actions";
 import { useI18n } from "@/components/i18n/I18nProvider";
 
 export default function RegisterPersonalPage() {

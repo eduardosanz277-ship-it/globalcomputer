@@ -4,8 +4,8 @@ import {
   approveBusinessRegistrationAction,
   deleteUserAction,
   rejectBusinessRegistrationAction,
-} from "@/app/admin/(panel)/users/actions";
-import { UserDetailDrawer } from "@/app/admin/(panel)/users/UserDetailDrawer";
+} from "@/app/(main)/admin/(panel)/users/actions";
+import { UserDetailDrawer } from "@/app/(main)/admin/(panel)/users/UserDetailDrawer";
 import {
   AdminTableEmptyEmDash,
   adminTableOptionalString,

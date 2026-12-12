@@ -1,6 +1,6 @@
 "use client";
 
-import { registerBusinessAction } from "@/app/register/empresa/actions";
+import { registerBusinessAction } from "@/app/(main)/register/empresa/actions";
 import {
   AuthBrandHeader,
   AuthCard,

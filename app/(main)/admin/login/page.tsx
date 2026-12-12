@@ -17,7 +17,7 @@ import {
   AuthBackToHome,
 } from "@/components/auth";
 import { Form } from "@/components/ui/form";
-import { adminLoginAction } from "@/app/admin/login/actions";
+import { adminLoginAction } from "@/app/(main)/admin/login/actions";
 import { useServerAction } from "@/hooks/use-server-action";
 import { markLoginSuccessToast } from "@/lib/login-success-toast";
 import { loginSchema, type LoginSchema } from "@/modules/auth/auth.schema";
