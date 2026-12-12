@@ -86,6 +86,17 @@
   }
 }
 
+/**
+ * Barra fija de compra de la ficha (mejora 2026-12-12): cuando está
+ * visible (`ProductStickyBuyBar` marca el `body`), el botón flotante
+ * del chat sube por encima de la barra para no tapar su botón de
+ * compra ni quedar tapado por ella. La barra mide ~65px; el botón
+ * queda a 84px del borde inferior, con aire sobre la barra.
+ */
+body.gc-buybar-visible .gc-chat-fab {
+  bottom: calc(5.25rem + env(safe-area-inset-bottom));
+}
+
 .dark {
   --app-scrollbar-thumb: rgba(255, 255, 255, 0.16);
   --app-scrollbar-thumb-hover: rgba(53, 127, 210, 0.62);

@@ -45,6 +45,19 @@ export function ProductStickyBuyBar({
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  /**
+   * Mientras la barra está visible, el botón flotante del chat sube para
+   * no quedar sobre ella (regla en `globals.css`: `body.gc-buybar-visible
+   * .gc-chat-fab`). Sin esto la burbuja del chat tapa el botón de compra
+   * de la barra en la esquina inferior derecha (mejora 2026-12-12).
+   */
+  useEffect(() => {
+    document.body.classList.toggle("gc-buybar-visible", visible);
+    return () => {
+      document.body.classList.remove("gc-buybar-visible");
+    };
+  }, [visible]);
+
   return (
     <div
       aria-hidden={!visible}

@@ -681,6 +681,7 @@ export const en = {
       priceTierClient: "customer / guest",
       back: "Back",
       specsTab: "Technical specifications",
+      specsHighlightsTitle: "Key specifications",
       downloadsTab: "Downloads",
       downloadManual: "Download or view manual (PDF)",
       infoTabsAria: "Product information",

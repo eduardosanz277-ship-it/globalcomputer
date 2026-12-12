@@ -640,6 +640,49 @@ function splitEmbeddedSpecs(html: string | null): {
   };
 }
 
+/**
+ * Filas destacadas de la ficha técnica (mejora 2026-12-12): las primeras
+ * parejas etiqueta/valor REALES de la tabla de especificaciones ya
+ * publicada del producto, para leer lo esencial sin abrir el acordeón
+ * completo. Solo se extrae texto de esa tabla: la fila de encabezado y
+ * las filas de sección (valor vacío) se saltan, y con menos de dos
+ * parejas válidas no se muestra bloque alguno. Nada se inventa ni se
+ * resume con otras palabras: es el dato oficial tal como está cargado.
+ */
+function extractSpecHighlightRows(
+  html: string | null | undefined,
+  max = 6,
+): { label: string; value: string }[] {
+  if (!html) return [];
+  const textOf = (fragment: string): string =>
+    fragment
+      .replace(/<[^>]*>/g, " ")
+      .replace(/&nbsp;/gi, " ")
+      .replace(/&amp;/gi, "&")
+      .replace(/&quot;/gi, '"')
+      .replace(/&#0?39;|&apos;/gi, "'")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/\s+/g, " ")
+      .trim();
+  const rows: { label: string; value: string }[] = [];
+  const rowPattern = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
+  let rowMatch: RegExpExecArray | null;
+  while ((rowMatch = rowPattern.exec(html)) !== null && rows.length < max) {
+    const cells = Array.from(
+      rowMatch[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi),
+      (m) => textOf(m[1]),
+    );
+    if (cells.length < 2) continue;
+    const [label, value] = cells;
+    if (!label || !value) continue;
+    if (/^(feature|característica)$/i.test(label)) continue;
+    if (/^(specification|especificación)$/i.test(value)) continue;
+    rows.push({ label, value });
+  }
+  return rows;
+}
+
 function ProductDescriptionCollapsible({
   description,
   title,
@@ -798,6 +841,32 @@ export function StorefrontProductDetailView({
       viewerClassName="storefront-product-specs max-w-full break-words [&_img]:max-w-full"
     />
   ) : null;
+  // Destacadas de la ficha (mejora 2026-12-12): resumen legible con las
+  // primeras filas reales de la misma tabla, visible sin abrir el
+  // acordeón completo que queda justo debajo.
+  const specHighlightRows = hasSpecifications
+    ? extractSpecHighlightRows(specificationsForLocale)
+    : [];
+  const specHighlightsBlock =
+    specHighlightRows.length >= 2 ? (
+      <section className="overflow-hidden rounded-xl border border-border/70 bg-card/90 px-4 py-3 shadow-sm sm:py-4">
+        <h2 className="text-base font-semibold uppercase tracking-wider text-muted-foreground">
+          {t("storefront.productDetail.specsHighlightsTitle")}
+        </h2>
+        <dl className="mt-2 divide-y divide-border/50">
+          {specHighlightRows.map((row, i) => (
+            <div key={i} className="grid gap-0.5 py-2 sm:grid-cols-5 sm:gap-4">
+              <dt className="text-sm text-muted-foreground sm:col-span-2">
+                {row.label}
+              </dt>
+              <dd className="text-sm font-medium text-foreground sm:col-span-3">
+                {row.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    ) : null;
   const displayName = storefrontProductDisplayName(product, locale);
   const displayBrandName = storefrontLocalizedText(
     locale,
@@ -1261,6 +1330,10 @@ export function StorefrontProductDetailView({
             </div>
           ) : null}
 
+          {specHighlightsBlock ? (
+            <div className="hidden lg:block">{specHighlightsBlock}</div>
+          ) : null}
+
           {specsCollapsible ? (
             <div className="hidden lg:block">{specsCollapsible}</div>
           ) : null}
@@ -1498,6 +1571,10 @@ export function StorefrontProductDetailView({
                 description={descriptionForLocale ?? ""}
               />
             </div>
+          ) : null}
+
+          {specHighlightsBlock ? (
+            <div className="lg:hidden">{specHighlightsBlock}</div>
           ) : null}
 
           {specsCollapsible ? (
