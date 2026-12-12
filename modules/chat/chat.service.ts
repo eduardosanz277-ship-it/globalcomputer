@@ -424,6 +424,24 @@ export async function handleChatMessage(
     reply = parts.join("\n\n");
   }
 
+  // ACUSE DE CONTACTO GARANTIZADO: si el cliente dejó correo o
+  // teléfono, el lead YA quedó guardado en el CRM y la respuesta
+  // tiene que decirlo. El modelo a veces lo ignora y se pone a
+  // listar productos (visto en vivo en inglés, 2026-12-12): si el
+  // texto final no acusa recibo, se antepone el acuse.
+  if (
+    leadSynced &&
+    reply &&
+    !/gracias|thank|asesor|advisor|contactar|reach out|get in touch/i.test(reply)
+  ) {
+    reply = [
+      locale === "en"
+        ? "Thank you! I saved your contact details and an advisor will reach out to you."
+        : "¡Gracias! Ya guardé tus datos y un asesor te va a contactar.",
+      reply,
+    ].join("\n\n");
+  }
+
   await persistMessage({
     sessionId: input.sessionId,
     locale,

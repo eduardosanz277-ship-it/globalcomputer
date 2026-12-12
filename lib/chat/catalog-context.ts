@@ -3922,20 +3922,27 @@ async function cardsBySkus(
 /**
  * Turnos de productos de la conversación: por cada turno del
  * asistente que enseñó tarjetas, la lista resuelta de tarjetas en
- * su orden de pantalla. Solo los últimos 4 turnos con productos.
+ * su orden de pantalla. Se conservan el PRIMER turno con
+ * productos de la conversación y los 3 más recientes: sin el
+ * primero, «lo primero que me mostraste» resolvía contra el
+ * primer turno de la ventana reciente, que no es el primero de
+ * la conversación (fallo en vivo del 2026-12-12: a los 7 turnos
+ * respondió con una fotocelda en vez del motor inicial).
  */
 async function resolveShownTurns(
   turns: ChatConversationTurn[],
   locale: Locale,
 ): Promise<ChatProductCard[][]> {
-  const withSkus = turns
-    .filter(
-      (t) =>
-        t.role === "assistant" && t.shownSkus && t.shownSkus.length > 0,
-    )
-    .slice(-4);
+  const withSkus = turns.filter(
+    (t) =>
+      t.role === "assistant" && t.shownSkus && t.shownSkus.length > 0,
+  );
+  const kept = [
+    ...withSkus.slice(0, 1),
+    ...withSkus.slice(1).slice(-3),
+  ].filter((t, i, arr) => arr.indexOf(t) === i);
   const resolved: ChatProductCard[][] = [];
-  for (const turn of withSkus) {
+  for (const turn of kept) {
     const cards = await cardsBySkus(turn.shownSkus ?? [], locale);
     if (cards.length > 0) resolved.push(cards);
   }
