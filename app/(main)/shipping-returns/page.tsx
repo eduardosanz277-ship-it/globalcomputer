@@ -1,14 +1,21 @@
 import type { Metadata } from "next";
 import { getServerLocale } from "@/lib/i18n/server-locale";
+import type { Locale } from "@/components/i18n/translations";
 import Link from "next/link";
 import { LocalizedText } from "@/components/i18n/LocalizedText";
 import { LocalizedContent } from "@/components/i18n/LocalizedContent";
 
 export async function generateMetadata(): Promise<Metadata> {
-  // Localizada según el idioma servido y sin duplicar la marca: la
-  // plantilla del layout ya añade «| Global Computers USA» (SEO ronda 2,
-  // 2026-12-10: el título salía con la marca dos veces).
-  const locale = await getServerLocale();
+  return buildMetadataForLocale(await getServerLocale());
+}
+
+/**
+ * Metadatos parametrizados por idioma: el árbol público cacheable
+ * `(pub)` (proyecto de caché de borde, Etapa 3, 2026-12-12) los genera
+ * con el idioma del segmento `[locale]` sin leer cookies. El cuerpo de
+ * la página no usa el idioma del servidor (va por LocalizedText).
+ */
+export function buildMetadataForLocale(locale: Locale): Metadata {
   const en = locale === "en";
   return {
     title: en ? "Shipping and Returns" : "Envíos y devoluciones",

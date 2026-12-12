@@ -12,6 +12,13 @@ type Props = {
   priceTier: StorefrontPriceTier;
   /** Cantidad de cámaras de la configuración elegida (kits); null si no aplica. */
   selectedCameras: number | null;
+  /**
+   * Árbol público cacheable `(pub)` (proyecto de caché de borde,
+   * 2026-12-12): se reenvía a las tarjetas para que no lean
+   * `useSearchParams()` (bailout CSR que impide el ISR). Sin la prop el
+   * comportamiento es el de siempre.
+   */
+  staticQueryString?: string;
 };
 
 type RenderedSuggestion = {
@@ -51,6 +58,7 @@ export function PurchaseSuggestions({
   suggestions,
   priceTier,
   selectedCameras,
+  staticQueryString,
 }: Props) {
   const { t } = useI18n();
   const rendered: RenderedSuggestion[] = [];
@@ -278,6 +286,7 @@ export function PurchaseSuggestions({
                 <StorefrontProductCard
                   product={item.product}
                   priceTier={priceTier}
+                  staticQueryString={staticQueryString}
                 />
               </ul>
             </div>

@@ -98,6 +98,13 @@ type Props = {
   accessoryProducts: StorefrontProduct[];
   purchaseSuggestions?: PurchaseSuggestion[];
   colorVariants?: ProductColorVariantInfo | null;
+  /**
+   * Árbol público cacheable `(pub)` (proyecto de caché de borde,
+   * 2026-12-12): se reenvía a sugerencias y similares para que sus
+   * tarjetas no lean `useSearchParams()` (bailout CSR que impide el
+   * ISR). Sin la prop el comportamiento es el de siempre.
+   */
+  staticQueryString?: string;
 };
 
 type ProductDescriptionCollapsibleProps = {
@@ -689,6 +696,7 @@ export function StorefrontProductDetailView({
   accessoryProducts,
   purchaseSuggestions = [],
   colorVariants,
+  staticQueryString,
 }: Props) {
   const { t, locale } = useI18n();
   const router = useRouter();
@@ -1525,6 +1533,7 @@ export function StorefrontProductDetailView({
         <PurchaseSuggestions
           suggestions={purchaseSuggestions}
           priceTier={priceTier}
+          staticQueryString={staticQueryString}
           selectedCameras={
             selectedCameras ? Number.parseInt(selectedCameras, 10) : null
           }
@@ -1543,6 +1552,7 @@ export function StorefrontProductDetailView({
           )}
         >
           <SimilarProducts
+            staticQueryString={staticQueryString}
             products={accessoryProducts.filter(
               (a) =>
                 !purchaseSuggestions.some(
@@ -1563,6 +1573,7 @@ export function StorefrontProductDetailView({
           )}
         >
           <SimilarProducts
+            staticQueryString={staticQueryString}
             productId={product.id}
             categoriaId={product.category_id}
             subcategoryId={product.subcategory_id}
