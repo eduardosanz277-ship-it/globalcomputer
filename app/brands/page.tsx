@@ -47,6 +47,7 @@ export default async function BrandsPage() {
             ]}
           />
           <HomeSectionHeading
+            headingLevel="h1"
             eyebrow={<LocalizedText es="Tienda" en="Store" />}
             align="left"
             title={

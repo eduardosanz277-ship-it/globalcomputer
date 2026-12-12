@@ -12,7 +12,9 @@ import { getServerLocale } from "@/lib/i18n/server-locale";
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getServerLocale();
   return {
-    title: translate(locale, "orderLookup.metaTitle"),
+    // absolute: la cadena ya trae «| Global Computers USA» y la plantilla
+    // del layout lo duplicaba en el título servido (SEO vuelta 9).
+    title: { absolute: translate(locale, "orderLookup.metaTitle") },
     description: translate(locale, "orderLookup.metaDescription"),
   };
 }
@@ -35,6 +37,7 @@ export default function OrderLookupPage() {
           />
           <div className="mt-4">
             <HomeSectionHeading
+              headingLevel="h1"
               align="left"
               title={
                 <LocalizedText es="Consultar pedido" en="Track your order" />

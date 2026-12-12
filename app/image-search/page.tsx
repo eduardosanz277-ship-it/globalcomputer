@@ -8,6 +8,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: translate(locale, "storefront.imageSearch.pageTitle"),
     description: translate(locale, "storefront.imageSearch.pageSubtitle"),
+    alternates: { canonical: "/image-search" },
   };
 }
 

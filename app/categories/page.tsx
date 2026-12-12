@@ -48,6 +48,7 @@ export default async function CategoriasPage() {
         <div className="mx-auto max-w-7xl px-4 pb-3 sm:px-6 md:pb-4 lg:px-8">
           <div className="mt-2">
             <HomeSectionHeading
+              headingLevel="h1"
               className="max-w-none"
               align="left"
               title={<LocalizedText es="Categorías" en="Categories" />}
