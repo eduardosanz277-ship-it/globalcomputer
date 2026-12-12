@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { failOnNetworkError } from "@/lib/errors/rsc-network-error";
 import { getCatalogSupabase } from "@/lib/supabaseCatalogClient";
 import { slugify } from "@/lib/slugify";
@@ -332,41 +333,48 @@ async function withVariants(
   return detail;
 }
 
-export async function getStorefrontProductDetailById(
-  id: string,
-): Promise<StorefrontProductDetail | null> {
-  const supabase = await getCatalogSupabase();
-  const { data, error } = await supabase
-    .from("products")
-    .select(DETAIL_SELECT)
-    .eq("id", id)
-    .eq("active", true)
-    .maybeSingle();
+/**
+ * `cache()` de React: una sola ejecución por petición. La ficha ejecuta
+ * `generateMetadata` y la página sobre el mismo producto, y ambos resolvían
+ * el detalle por separado (consulta de producto + consulta de variantes,
+ * dos veces por visita). El dato devuelto es el mismo; solo se deduplica
+ * el trabajo dentro de la petición, sin caché entre peticiones.
+ */
+export const getStorefrontProductDetailById = cache(
+  async (id: string): Promise<StorefrontProductDetail | null> => {
+    const supabase = await getCatalogSupabase();
+    const { data, error } = await supabase
+      .from("products")
+      .select(DETAIL_SELECT)
+      .eq("id", id)
+      .eq("active", true)
+      .maybeSingle();
 
-  if (error) {
-    warnUnlessNetwork(error, `[storefront] getStorefrontProductDetailById ${id}`);
-    return null;
-  }
-  if (!data) return null;
-  return withVariants(mapDetailRow(data as Record<string, unknown>));
-}
+    if (error) {
+      warnUnlessNetwork(error, `[storefront] getStorefrontProductDetailById ${id}`);
+      return null;
+    }
+    if (!data) return null;
+    return withVariants(mapDetailRow(data as Record<string, unknown>));
+  },
+);
 
-export async function getStorefrontProductDetailBySlug(
-  slug: string,
-): Promise<StorefrontProductDetail | null> {
-  const normalizedSlug = slugify(slug);
-  const supabase = await getCatalogSupabase();
-  const { data, error } = await supabase
-    .from("products")
-    .select(DETAIL_SELECT)
-    .eq("slug", normalizedSlug)
-    .eq("active", true)
-    .maybeSingle();
+export const getStorefrontProductDetailBySlug = cache(
+  async (slug: string): Promise<StorefrontProductDetail | null> => {
+    const normalizedSlug = slugify(slug);
+    const supabase = await getCatalogSupabase();
+    const { data, error } = await supabase
+      .from("products")
+      .select(DETAIL_SELECT)
+      .eq("slug", normalizedSlug)
+      .eq("active", true)
+      .maybeSingle();
 
-  if (error) {
-    warnUnlessNetwork(error, `[storefront] getStorefrontProductDetailBySlug ${slug}`);
-    return null;
-  }
-  if (!data) return null;
-  return withVariants(mapDetailRow(data as Record<string, unknown>));
-}
+    if (error) {
+      warnUnlessNetwork(error, `[storefront] getStorefrontProductDetailBySlug ${slug}`);
+      return null;
+    }
+    if (!data) return null;
+    return withVariants(mapDetailRow(data as Record<string, unknown>));
+  },
+);
