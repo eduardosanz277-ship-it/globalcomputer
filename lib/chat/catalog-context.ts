@@ -3198,6 +3198,13 @@ async function attributeSearch(
       attrs.kind === "gate" ||
       attrs.kind === "intercom" ||
       attrs.kind === "kit" ||
+      // Cámara también: scoreRow filtra la familia por
+      // construcción (nombre/tipo de cámara, fuera intercom,
+      // grabadores y accesorios de montaje). Sin la marca, el
+      // modelo abría con «No tenemos cámaras de vigilancia
+      // específicamente…» ENSEÑANDO cámaras reales debajo
+      // (en vivo, 2026-12-12).
+      attrs.kind === "camera" ||
       attrs.kind === "nvr" ||
       attrs.kind === "dvr" ||
       attrs.kind === "recorder",
