@@ -6,6 +6,9 @@ import { getServerLocale } from "@/lib/i18n/server-locale";
 import { resolveStorefrontPriceTier } from "@/lib/storefront-pricing";
 import { getCurrentUserService } from "@/modules/auth/auth.service";
 import { loadStorefrontCatalogPage } from "@/modules/catalog/storefront-catalog.service";
+import { storefrontProductDisplayName } from "@/modules/catalog/storefront-product.shared";
+import { itemListJsonLd } from "@/lib/seo";
+import { JsonLd } from "@/components/seo/JsonLd";
 import type { Metadata } from "next";
 import { inter } from "@/lib/fonts/inter";
 
@@ -47,9 +50,22 @@ export default async function ProductosDestacadosPage({ searchParams }: Props) {
     priceTier,
     locale,
   );
+  // ItemList del listado (vuelta SEO 8): solo los productos que esta
+  // página sirve, con su posición real dentro del total filtrado.
+  const catalogItemList = itemListJsonLd({
+    name: locale === "en" ? "Featured products" : "Productos destacados",
+    path: "/products/featured",
+    totalItems: catalog.filteredCount,
+    startPosition: catalog.query.page * catalog.query.pageSize + 1,
+    items: catalog.products.map((product) => ({
+      name: storefrontProductDisplayName(product, locale),
+      path: `/products/${product.slug}`,
+    })),
+  });
 
   return (
     <main className="min-h-[60vh] bg-gradient-to-b from-muted/25 to-background">
+      {catalogItemList ? <JsonLd data={catalogItemList} /> : null}
       <div className="sticky top-[calc(var(--site-header-height)+var(--site-back-band-height))] z-30 h-[var(--site-crumb-bar-height)] bg-card/85 backdrop-blur-md">
         <div className="mx-auto flex h-full max-w-7xl items-center px-4 sm:px-6 lg:px-8">
           <MarketingBreadcrumb

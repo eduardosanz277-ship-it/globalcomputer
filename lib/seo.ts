@@ -182,11 +182,13 @@ export function serviceJsonLd({
 }
 
 /**
- * JSON-LD ItemList de un listado (vuelta SEO 7, 2026-12-12): las páginas
- * de marca y de marca/tipo solo servían BreadcrumbList, sin ningún schema
- * del listado en sí. Los elementos salen EXACTAMENTE de los productos que
- * la página ya cargó y muestra (nombre localizado y URL de ficha de cada
- * uno, en el orden servido y con su posición real dentro del total
+ * JSON-LD ItemList de un listado (vuelta SEO 7, 2026-12-12; extendido en
+ * la vuelta SEO 8 a /products, /products/featured, /products/offers y
+ * /catalog/<slug>): las páginas de marca y de marca/tipo solo servían
+ * BreadcrumbList, sin ningún schema del listado en sí. Los elementos
+ * salen EXACTAMENTE de los productos que la página ya cargó y muestra
+ * (nombre localizado y URL de ficha de cada uno, en el orden servido y
+ * con su posición real dentro del total
  * filtrado); no se inventa ni se omite ningún producto visible. Devuelve
  * null si el listado servido está vacío, para no emitir un ItemList sin
  * elementos.

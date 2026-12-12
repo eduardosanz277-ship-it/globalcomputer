@@ -6,6 +6,9 @@ import { StorefrontProductCatalog } from "@/components/store/StorefrontProductCa
 import type { Locale } from "@/components/i18n/translations";
 import type { StorefrontPriceTier } from "@/lib/storefront-pricing";
 import type { StorefrontCatalogPageData } from "@/modules/catalog/storefront-catalog.shared";
+import { storefrontProductDisplayName } from "@/modules/catalog/storefront-product.shared";
+import { itemListJsonLd } from "@/lib/seo";
+import { JsonLd } from "@/components/seo/JsonLd";
 import { inter } from "@/lib/fonts/inter";
 
 
@@ -23,9 +26,22 @@ export function SearchResultsPage({ catalog, priceTier, query, locale }: Props) 
       : query
         ? `Resultados para "${query}"`
         : null;
+  // ItemList del listado (vuelta SEO 8): solo los productos que esta
+  // página sirve, con su posición real dentro del total filtrado.
+  const catalogItemList = itemListJsonLd({
+    name: title ?? (locale === "en" ? "All products" : "Todos los productos"),
+    path: "/products",
+    totalItems: catalog.filteredCount,
+    startPosition: catalog.query.page * catalog.query.pageSize + 1,
+    items: catalog.products.map((product) => ({
+      name: storefrontProductDisplayName(product, locale),
+      path: `/products/${product.slug}`,
+    })),
+  });
 
   return (
     <main className="min-h-[60vh] bg-gradient-to-b from-muted/25 to-background">
+      {catalogItemList ? <JsonLd data={catalogItemList} /> : null}
       {/*
         Banda «Volver» fija bajo el header, como en la ficha: regreso con
         el historial real y, sin historial (aterrizaje directo), respaldo
