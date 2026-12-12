@@ -68,6 +68,7 @@ import {
   isNewFromCreatedAt,
   storefrontDefaultVariant,
   storefrontLocalizedText,
+  storefrontPhotoConfigCameras,
   storefrontProductDisplayName,
 } from "@/modules/catalog/storefront-product.shared";
 import { SimilarProducts } from "@/components/SimilarProducts";
@@ -794,17 +795,23 @@ export function StorefrontProductDetailView({
 
   // Kits configurables: imagen compuesta por cantidad de cámaras.
   // Convención de datos (2026-11-29): las imágenes compuestas de cada kit
-  // se registran en product_images con el token «-camaras-<n>» en el
-  // nombre del archivo (p. ej. «kit-ds-2cd2347g2-lu-camaras-8.png») y van
-  // anexadas al final de la galería, sin alterar el orden de las demás.
+  // se registran en product_images con la cantidad en el nombre del
+  // archivo, en cualquiera de las dos formas que usa el catálogo:
+  // «…-camaras-<n>.png» o «…-real-<n>-camaras.png». La lectura la hace
+  // `storefrontPhotoConfigCameras`, la MISMA función que usa la
+  // preselección de variante por foto; antes este efecto buscaba solo la
+  // primera forma con una regex local, el mapa quedaba vacío para la
+  // mayoría de los kits y la foto no cambiaba al personalizar (bug
+  // reportado por Jose, 2026-12-11). Las compuestas van anexadas al
+  // final de la galería, sin alterar el orden de las demás.
   // Al cambiar la cantidad de cámaras en el configurador, la imagen
   // principal pasa a la compuesta de esa cantidad; si esa cantidad no
   // tiene compuesta, la galería normal queda como respaldo.
   const composedImageIndexByCameras = useMemo(() => {
     const map = new Map<string, number>();
     images.forEach((img, i) => {
-      const match = /-camaras-(\d+)\.png/i.exec(img.url ?? "");
-      if (match) map.set(match[1], i);
+      const n = storefrontPhotoConfigCameras(img.url);
+      if (n != null) map.set(String(n), i);
     });
     return map;
   }, [images]);
@@ -1596,7 +1603,7 @@ export function StorefrontProductDetailView({
         productId={product.id}
         productName={displayName}
         priceLabel={formatUsd(sale)}
-        imageUrl={images[0]?.url ?? null}
+        imageUrl={images[activeIdx]?.url ?? images[0]?.url ?? null}
         canBuy={canBuy}
         variant={
           selectedVariant
