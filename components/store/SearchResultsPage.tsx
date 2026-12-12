@@ -52,6 +52,7 @@ export function SearchResultsPage({ catalog, priceTier, query, locale }: Props) 
           <div className="mt-2">
             <HomeSectionHeading
               align="left"
+              headingLevel="h1"
               title={
                 title ?? <LocalizedText es="Todos los productos" en="All products" />
               }

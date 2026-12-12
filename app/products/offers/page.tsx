@@ -70,6 +70,7 @@ export default async function ProductosOfertasPage({ searchParams }: Props) {
           <div className="mt-2">
             <HomeSectionHeading
               align="left"
+              headingLevel="h1"
               title={<LocalizedText es="Ofertas que suman" en="Great offers" />}
               titleClassName={`${inter.className} text-[28px] font-bold tracking-[0.006em] text-foreground sm:text-[32px]`}
             />

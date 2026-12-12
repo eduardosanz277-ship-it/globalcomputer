@@ -41,6 +41,38 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   try {
     const supabase = await getCatalogSupabase();
 
+    // SEO vuelta 1 (2026-12-11): marcas y tipos SIN productos activos no
+    // entran al sitemap. La auditoría encontró 42 tipos activos con 0
+    // productos (41 de ellos ya estaban en el sitemap) sirviendo listados
+    // vacíos indexables con HTTP 200. Si la lectura de productos falla,
+    // los conjuntos quedan vacíos y NO se filtra nada (comportamiento
+    // anterior), para que un fallo de lectura nunca recorte el sitemap.
+    const liveBrandIds = new Set<string>();
+    const liveTypeIds = new Set<string>();
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const { data: liveRows, error: liveError } = await supabase
+        .from("products")
+        .select("brand_id, brand_type_id")
+        .eq("active", true)
+        .order("id", { ascending: true })
+        .range(from, from + PAGE_SIZE - 1);
+      if (liveError || !liveRows) {
+        console.warn("[sitemap] live brand/type read", liveError?.message);
+        liveBrandIds.clear();
+        liveTypeIds.clear();
+        break;
+      }
+      for (const row of liveRows as {
+        brand_id: string | null;
+        brand_type_id: string | null;
+      }[]) {
+        if (row.brand_id) liveBrandIds.add(row.brand_id);
+        if (row.brand_type_id) liveTypeIds.add(row.brand_type_id);
+      }
+      if (liveRows.length < PAGE_SIZE) break;
+    }
+    const filterLive = liveBrandIds.size > 0;
+
     // Marcas activas y sus tipos activos (hojas /brands/<marca>/<tipo>).
     const { data: brands, error: brandsError } = await supabase
       .from("brands")
@@ -53,27 +85,30 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     for (const brand of (brands ?? []) as { id: string; slug: string | null }[]) {
       if (brand.slug) {
         brandSlugById.set(brand.id, brand.slug);
-        entries.push({
-          url: url(`/brands/${brand.slug}`),
-          changeFrequency: "weekly",
-          priority: 0.7,
-        });
+        if (!filterLive || liveBrandIds.has(brand.id)) {
+          entries.push({
+            url: url(`/brands/${brand.slug}`),
+            changeFrequency: "weekly",
+            priority: 0.7,
+          });
+        }
       }
     }
 
     const { data: brandTypes, error: typesError } = await supabase
       .from("brand_types")
-      .select("slug, brand_id")
+      .select("id, slug, brand_id")
       .eq("active", true);
     if (typesError) {
       console.warn("[sitemap] brand_types", typesError.message);
     }
     for (const type of (brandTypes ?? []) as {
+      id: string;
       slug: string | null;
       brand_id: string;
     }[]) {
       const brandSlug = brandSlugById.get(type.brand_id);
-      if (brandSlug && type.slug) {
+      if (brandSlug && type.slug && (!filterLive || liveTypeIds.has(type.id))) {
         entries.push({
           url: url(`/brands/${brandSlug}/${type.slug}`),
           changeFrequency: "weekly",

@@ -70,6 +70,7 @@ export default async function ProductosDestacadosPage({ searchParams }: Props) {
           <div className="mt-2">
             <HomeSectionHeading
               align="left"
+              headingLevel="h1"
               title={
                 <LocalizedText es="Productos destacados" en="Featured products" />
               }
