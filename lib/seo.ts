@@ -147,6 +147,40 @@ export function faqPageJsonLd(
   };
 }
 
+/**
+ * JSON-LD Service de la ficha de servicio (vuelta SEO 4, 2026-12-12).
+ * Todos los campos salen de los datos que la propia página ya carga y
+ * muestra: nombre y descripción localizada servida, su URL canónica y su
+ * imagen principal real. El proveedor referencia el Store global que el
+ * layout ya declara (`#store`), sin duplicar datos del negocio.
+ */
+export function serviceJsonLd({
+  name,
+  description,
+  path,
+  image,
+}: {
+  name: string;
+  description: string;
+  path: string;
+  image?: string | null;
+}): Record<string, unknown> {
+  const imageUrl = image
+    ? image.startsWith("http")
+      ? image
+      : `${SITE_URL}${image}`
+    : null;
+  return {
+    "@context": "https://schema.org",
+    "@type": "Service",
+    name,
+    ...(description ? { description } : {}),
+    url: `${SITE_URL}${path}`,
+    ...(imageUrl ? { image: imageUrl } : {}),
+    provider: { "@type": "Store", "@id": `${SITE_URL}/#store` },
+  };
+}
+
 /** JSON-LD BreadcrumbList con rutas reales del sitio. */
 export function breadcrumbJsonLd(
   items: { name: string; path?: string }[],

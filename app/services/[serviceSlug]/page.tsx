@@ -13,7 +13,8 @@ import {
   listStorefrontServiceCards,
 } from "@/modules/catalog/storefront-services.service";
 import { resolvePrimaryServiceImage } from "@/components/marketing/service-card-shared";
-import { socialMetadata } from "@/lib/seo";
+import { socialMetadata, serviceJsonLd } from "@/lib/seo";
+import { JsonLd } from "@/components/seo/JsonLd";
 import { getServerLocale } from "@/lib/i18n/server-locale";
 import { storefrontLocalizedText } from "@/modules/catalog/storefront-product.shared";
 
@@ -82,6 +83,32 @@ export default async function ServiceSlugPage({ params }: Props) {
   const galleryImages = resolveServiceGalleryImages(service.images);
   const hasGallery = galleryImages.length > 0;
 
+  // JSON-LD Service (vuelta SEO 4): mismos datos localizados que la
+  // metadata de esta página (nombre, descripción corta o larga sin HTML
+  // e imagen principal real); sin ningún dato que la página no muestre.
+  const locale = await getServerLocale();
+  const displayName = storefrontLocalizedText(locale, service.name, service.name_en);
+  const shortDescription = storefrontLocalizedText(
+    locale,
+    service.short_description ?? "",
+    service.short_description_en,
+  );
+  const longDescription = storefrontLocalizedText(
+    locale,
+    service.description ?? "",
+    service.description_en,
+  );
+  const schemaDescription = (
+    shortDescription.trim() ||
+    longDescription.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
+  ).trim();
+  const serviceSchema = serviceJsonLd({
+    name: displayName,
+    description: schemaDescription,
+    path: `/services/${service.slug}`,
+    image: resolvePrimaryServiceImage(service.images),
+  });
+
   const breadcrumbItems = [
     { label: <LocalizedText es="Inicio" en="Home" />, href: "/" },
     {
@@ -93,6 +120,7 @@ export default async function ServiceSlugPage({ params }: Props) {
 
   return (
     <main className="min-h-[60vh] bg-gradient-to-b from-muted/25 to-background lg:bg-background">
+      <JsonLd data={serviceSchema} />
       <ServiceHeroBanner
         serviceName={service.name}
         serviceNameEn={service.name_en}
