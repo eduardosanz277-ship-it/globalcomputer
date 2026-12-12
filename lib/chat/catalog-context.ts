@@ -4379,6 +4379,79 @@ async function buildChatCatalogContextInner(
       return { cards: [], contextText: "", productSearch: true };
     }
   }
+  // LA LABOR SOLA ES UN SERVICIO, NO UN PRODUCTO: el cliente YA
+  // tiene los equipos (los compró aquí o en otro lado) y pide solo
+  // la instalación. La política existe en knowledge.ts («podemos
+  // hacer solo la labor», estimado gratuito), pero el intérprete
+  // enrutaba a productos cuando el mensaje nombra «cámaras»: en
+  // vivo, 2026-12-12, «ya compre las camaras en amazon, ustedes me
+  // las instalan?» devolvió 6 kits y ninguna respuesta de servicio,
+  // mientras «ya tengo los equipos comprados, necesito solo la
+  // instalacion» sí daba la respuesta de servicio. Señal
+  // determinista con el mismo patrón de la puerta de precio de
+  // instalación: pregunta pura de labor (ya posee el equipo y pide
+  // instalarlo, o pide la labor sola de forma explícita) → cero
+  // tarjetas y derivación; si el mismo mensaje TAMBIÉN pide un
+  // producto para comprar («quiero 4 camaras y que me las
+  // instalen»), el flujo normal manda.
+  {
+    const st = scoringText(message);
+    const alreadyOwns =
+      /\bya\s+(compre|tengo|tenia|traje)\b/.test(st) ||
+      /\bcomprad[oa]s?\b/.test(st) ||
+      /\bcompre\b[^.?!]{0,40}\b(amazon|ebay|otro lado|otra tienda)\b/.test(
+        st,
+      ) ||
+      /\btengo\s+(las?|los|mis|unas?|unos?|el)\s+(camaras|equipos?|sistema|kit|grabador|nvr|dvr|alarma)/.test(
+        st,
+      ) ||
+      /\b(de|en)\s+otro\s+lado\b|\botra\s+tienda\b/.test(st) ||
+      /\bi\s+(already\s+)?(bought|have|got|own|purchased)\b/.test(st) ||
+      /\balready\s+(bought|have|got|purchased)\b/.test(st) ||
+      /\bbought\b[^.?!]{0,40}\b(amazon|ebay|elsewhere|another store)\b/.test(
+        st,
+      ) ||
+      /\b(somewhere|someplace)\s+else\b|\belsewhere\b|\banother\s+store\b/.test(
+        st,
+      );
+    const installAsk =
+      /\bme\s+(las?|los|la|lo)\s+instal\w*/.test(st) ||
+      /\b(ustedes|uds)\s+(las?\s+|los\s+)?instal\w*/.test(st) ||
+      /\binstal\w*\s+equipos?\b/.test(st) ||
+      /\b(pueden|podrian|puede)\s+instalar\b/.test(st) ||
+      /\b(hacen|hacer|realizan)\s+(la\s+)?instalacion\b/.test(st) ||
+      /\b(necesito|quiero|busco)\s+(solo\s+)?(la\s+)?instalacion\b/.test(
+        st,
+      ) ||
+      /\b(quiero|necesito)\s+instalar\b/.test(st) ||
+      /\binstal(a|an|as|e|en|ar|ando|acion)\b/.test(st) ||
+      /\bcan\s+you\s+install\b/.test(st) ||
+      /\bdo\s+you\s+install\b/.test(st) ||
+      /\bwill\s+you\s+install\b/.test(st) ||
+      /\binstall\s+(them|it|these|those|my)\b/.test(st);
+    const laborOnlyExplicit =
+      /\b(solo|solamente)\s+(la\s+|el\s+)?(instalacion|labor)\b/.test(st) ||
+      /\b(solo\s+)?(quiero|necesito|busco)\s+(solo\s+)?(la\s+|el\s+)?labor\b/.test(
+        st,
+      ) ||
+      /\bsolo\s+necesito\s+(la\s+)?instalacion\b/.test(st) ||
+      /\blabor\s+only\b/.test(st) ||
+      /\binstallation\s+only\b/.test(st) ||
+      /\bjust\s+(the\s+)?installation\b/.test(st) ||
+      /\bjust\s+need\s+(the\s+)?installation\b/.test(st);
+    const alsoBuysProduct =
+      /\bquiero\s+(comprar|\d|unas?|unos?)\b/.test(st) ||
+      /\bnecesito\s+(comprar|\d|unas?|unos?)\b/.test(st) ||
+      /\bcomprar\s+(las?|los|unas?|unos?|\d)/.test(st) ||
+      /\b(venden|recomiend\w*)\b/.test(st) ||
+      /\btienen\s+(camaras|kits?|grabador|nvr|dvr|alarmas?)\b/.test(st);
+    if (
+      (laborOnlyExplicit || (alreadyOwns && installAsk)) &&
+      !alsoBuysProduct
+    ) {
+      return { cards: [], contextText: "", productSearch: true };
+    }
+  }
   // La necesidad acumulada (atributos finales de ESTE turno, que ya
   // heredan y corrigen lo de los turnos anteriores) queda registrada
   // para el estado de conversación que recibe el modelo al redactar.
