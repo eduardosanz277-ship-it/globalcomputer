@@ -14,11 +14,13 @@ import {
 } from "@/lib/home-section-scroll";
 
 /**
- * Rutas de listado de productos (catálogo, resultados de búsqueda, marcas):
- * por orden de Jose (2026-12-01) SIEMPRE arrancan arriba, en cualquier
- * navegación, también al volver con el historial. Una posición vieja
- * restaurada dejaba a veces la vista al final de la página al entrar al
- * catálogo o a los resultados.
+ * Rutas de listado de productos (catálogo, resultados de búsqueda, marcas).
+ * En navegaciones NUEVAS arrancan arriba, como en todo el sitio. Al VOLVER
+ * con el historial rige la orden de Jose del 2026-12-12, que sustituye a la
+ * del 2026-12-01: la vista del listado se restaura donde estaba (mismo
+ * producto visible, misma posición), para seguir deslizando sin
+ * atrasarse; la restauración explícita vive en `StorefrontProductCatalog`
+ * con el respaldo de `lib/listing-scroll`.
  */
 function isProductListingPathname(pathname: string): boolean {
   return (
@@ -37,10 +39,12 @@ function isProductListingPathname(pathname: string): boolean {
  * En navegaciones «pop» (atrás/adelante del navegador o `router.back()`) NO
  * se fuerza el inicio: el navegador y Next restauran la posición de scroll
  * de la página anterior, y forzar arriba era lo que devolvía al usuario
- * «al inicio» al salir de una ficha. EXCEPCIÓN (Jose, 2026-12-01): si el
- * destino es un listado de productos o resultados de búsqueda, el inicio
- * se fuerza SIEMPRE, también en «pop»: catálogo → ficha → volver abre el
- * listado arriba, sin restaurar la posición vieja.
+ * «al inicio» al salir de una ficha. Esto incluye los listados de
+ * productos desde el 2026-12-12 (orden de Jose que sustituye a su
+ * excepción del 2026-12-01, que forzaba el inicio también en «pop» y era
+ * exactamente el salto «al inicio del catálogo» que reportó): en los
+ * listados, `StorefrontProductCatalog` refuerza la restauración con la
+ * posición y el producto ancla que guarda en `lib/listing-scroll`.
  * La señal de «pop» va atada al destino exacto de la travesía
  * (`consumePopNavigation(href)`): una travesía sin cambio de ruta (entre
  * estados del mismo listado o entre secciones del home) no puede filtrarse
@@ -88,8 +92,13 @@ function ScrollToTopOnPathnameInner() {
 
     const listingDestination = isProductListingPathname(pathname);
 
-    /** «Pop» a un destino que no es listado: manda la restauración de Next. */
-    if (wasPopNavigation && !listingDestination) return;
+    /**
+     * «Pop» a cualquier destino, listados incluidos: manda la
+     * restauración de posición (la nativa de Next y, en los listados, la
+     * explícita del catálogo). Forzar el inicio aquí era el defecto del
+     * reporte de Jose del 2026-12-12.
+     */
+    if (wasPopNavigation) return;
 
     /**
      * Cambio de solo query (misma ruta, sin «pop»): el rastro ya quedó
@@ -120,17 +129,17 @@ function ScrollToTopOnPathnameInner() {
       };
     }
 
-    if (pathnameChanged || (wasPopNavigation && listingDestination)) {
+    if (pathnameChanged) {
       /**
-       * Reafirmación del inicio en el siguiente par de frames para TODO
-       * cambio de ruta que fuerza el inicio, no solo el «pop» a listado:
-       * Next o el navegador pueden reaplicar la posición de scroll de la
-       * página anterior DESPUÉS de este efecto de layout (con contenido
-       * en streaming la reaplicación llega tras el primer pintado), y con
-       * un solo `scrollTo` la ficha de producto abría heredando el scroll
-       * del listado, a menudo por el pie de página (reporte de Jose,
-       * 2026-12-05). Las travesías «pop» a destinos que no son listado ya
-       * salieron arriba: su restauración no se toca.
+       * Reafirmación del inicio en el siguiente par de frames para todo
+       * cambio de ruta NUEVO que fuerza el inicio: Next o el navegador
+       * pueden reaplicar la posición de scroll de la página anterior
+       * DESPUÉS de este efecto de layout (con contenido en streaming la
+       * reaplicación llega tras el primer pintado), y con un solo
+       * `scrollTo` la ficha de producto abría heredando el scroll del
+       * listado, a menudo por el pie de página (reporte de Jose,
+       * 2026-12-05). Las travesías «pop» ya salieron arriba: su
+       * restauración no se toca.
        */
       let cancelled = false;
       const raf = window.requestAnimationFrame(() => {

@@ -53,6 +53,12 @@ import {
 import { cn } from "@/utils/cn";
 import { StorefrontProductGrid } from "./StorefrontProductGrid";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  markListingScrollRestored,
+  readListingScroll,
+  saveListingScroll,
+} from "@/lib/listing-scroll";
+import { readLastBackArrival, readLastPopArrival } from "@/lib/history-trail";
 
 const PAGE_SIZE_OPTIONS = STOREFRONT_CATALOG_PAGE_SIZE_OPTIONS;
 const DEFAULT_PAGE_SIZE = STOREFRONT_CATALOG_DEFAULT_PAGE_SIZE;
@@ -102,6 +108,65 @@ function toggleInList<T>(list: T[], value: T): T[] {
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
+}
+
+/**
+ * Slug del producto de un enlace de tarjeta (`/products/<slug>`), o `null`
+ * si el enlace no es de una ficha (las vistas `/products/featured` y
+ * `/products/offers` son listados, no fichas).
+ */
+function productSlugFromAnchor(anchor: HTMLAnchorElement): string | null {
+  let pathname: string;
+  try {
+    pathname = new URL(anchor.href).pathname;
+  } catch {
+    return null;
+  }
+  const match = /^\/products\/([^/]+)$/.exec(pathname);
+  if (!match) return null;
+  const slug = match[1];
+  if (slug === "featured" || slug === "offers") return null;
+  return slug;
+}
+
+/**
+ * Respaldo de la restauración de scroll: si la posición guardada ya no
+ * se puede alcanzar (la página quedó más corta de lo que era), se lleva
+ * la vista a la tarjeta del producto que se abrió, bajo la pila pegajosa
+ * completa (header + banda «Volver» + barra de migas), para que el
+ * usuario siga deslizando desde ese producto.
+ */
+function scrollToListingProductAnchor(slug: string): void {
+  const targetPath = `/products/${slug}`;
+  let card: Element | null = null;
+  for (const anchor of document.querySelectorAll<HTMLAnchorElement>(
+    'a[href^="/products/"]',
+  )) {
+    let pathname: string;
+    try {
+      pathname = new URL(anchor.href).pathname;
+    } catch {
+      continue;
+    }
+    if (pathname === targetPath) {
+      card = anchor.closest("li") ?? anchor;
+      break;
+    }
+  }
+  if (!card) return;
+  const rootStyle = getComputedStyle(document.documentElement);
+  const stackHeight = [
+    "--site-header-height",
+    "--site-back-band-height",
+    "--site-crumb-bar-height",
+  ].reduce(
+    (sum, name) =>
+      sum + (Number.parseFloat(rootStyle.getPropertyValue(name)) || 0),
+    0,
+  );
+  const top =
+    card.getBoundingClientRect().top + window.scrollY - stackHeight - 8;
+  window.scrollTo({ top: Math.max(0, top), behavior: "auto" });
 }
 
 function FilterPanelSection({
@@ -531,6 +596,126 @@ export function StorefrontProductCatalog({ catalog, priceTier }: Props) {
       el.getBoundingClientRect().top + window.scrollY - stackHeight;
     window.scrollTo({ top: Math.max(0, top), behavior: "auto" });
   }, [query.page]);
+
+  /**
+   * Posición del listado para el regreso (Jose, 2026-12-12): mientras el
+   * usuario está en el listado se guarda su `scrollY` por URL exacta
+   * (ruta + query, porque la página y los filtros viven en la query), y
+   * al hacer clic en una tarjeta se guarda además el slug de ese
+   * producto como ancla. Al volver con un paso atrás, el efecto de abajo
+   * restaura esa posición; sin este guardado, la restauración nativa se
+   * pierde porque el listado se remonta y su altura crece con las
+   * imágenes, recortando la posición guardada y dejando la vista arriba.
+   */
+  const listingHref = useMemo(() => {
+    const qs = searchParams.toString();
+    return qs ? `${pathname}?${qs}` : pathname;
+  }, [pathname, searchParams]);
+  const listingHrefRef = useRef(listingHref);
+  listingHrefRef.current = listingHref;
+
+  useEffect(() => {
+    const root = catalogRootRef.current;
+    let rafId = 0;
+    const savePosition = () => {
+      saveListingScroll(listingHrefRef.current, window.scrollY);
+    };
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        savePosition();
+      });
+    };
+    const onClickCapture = (event: globalThis.MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      const anchor = target?.closest?.("a");
+      if (!anchor || (root && !root.contains(anchor))) return;
+      const slug = productSlugFromAnchor(anchor);
+      if (slug) {
+        saveListingScroll(listingHrefRef.current, window.scrollY, slug);
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") savePosition();
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    document.addEventListener("click", onClickCapture, true);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pagehide", savePosition);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", onScroll);
+      document.removeEventListener("click", onClickCapture, true);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pagehide", savePosition);
+    };
+  }, []);
+
+  /**
+   * Restauración al volver: SOLO corre cuando la llegada a esta URL
+   * exacta es un paso atrás registrado (la llegada «pop» persistida por
+   * `lib/history-trail` o la llegada que los botones «Volver» del sitio
+   * registran en el clic), es posterior a la última posición guardada y
+   * no se ha restaurado ya. Una navegación nueva nunca restaura: el
+   * listado arranca arriba como siempre. La posición se reaplica en un
+   * bucle corto porque la altura del documento crece mientras cargan las
+   * imágenes (la posición guardada se recortaría al primer intento); si
+   * al final la posición no se alcanza, manda el ancla del producto.
+   */
+  const restoreAttemptKeyRef = useRef<string | null>(null);
+
+  useLayoutEffect(() => {
+    const href = listingHref;
+    const arrivals = [readLastPopArrival(), readLastBackArrival()]
+      .filter(
+        (arrival): arrival is { href: string; at: number } =>
+          arrival != null && arrival.href === href,
+      )
+      .map((arrival) => arrival.at);
+    if (arrivals.length === 0) return;
+    const arrivalAt = Math.max(...arrivals);
+    if (Date.now() - arrivalAt > 10 * 60_000) return;
+    const attemptKey = `${href}|${arrivalAt}`;
+    if (restoreAttemptKeyRef.current === attemptKey) return;
+    const entry = readListingScroll(href);
+    if (!entry || entry.y <= 0) return;
+    /** La llegada debe ser posterior a la salida del listado. */
+    if (arrivalAt < entry.at - 2_000) return;
+    if (entry.restoredFor === arrivalAt) return;
+    restoreAttemptKeyRef.current = attemptKey;
+    markListingScrollRestored(href, arrivalAt);
+
+    let cancelled = false;
+    const startedAt = Date.now();
+    let stableChecks = 0;
+    const timer = window.setInterval(() => {
+      if (cancelled) return;
+      const maxScroll = Math.max(
+        0,
+        document.documentElement.scrollHeight - window.innerHeight,
+      );
+      const target = Math.min(entry.y, maxScroll);
+      if (Math.abs(window.scrollY - target) > 2) {
+        window.scrollTo({ top: target, left: 0, behavior: "auto" });
+        stableChecks = 0;
+      } else if (maxScroll >= entry.y) {
+        stableChecks += 1;
+      }
+      const elapsed = Date.now() - startedAt;
+      if ((stableChecks >= 3 && maxScroll >= entry.y) || elapsed > 3_000) {
+        window.clearInterval(timer);
+        /** La página quedó más corta que la posición guardada: ancla. */
+        if (maxScroll < entry.y - 80 && entry.slug) {
+          scrollToListingProductAnchor(entry.slug);
+        }
+      }
+    }, 120);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [listingHref]);
 
   const activeFilterCount = useMemo(() => {
     let n = 0;
