@@ -17,6 +17,7 @@ import {
   type StorefrontProduct,
 } from "@/modules/catalog/storefront-product.shared";
 import { useI18n } from "@/components/i18n/I18nProvider";
+import { JudgemeStars } from "@/components/store/JudgemeStars";
 import {
   GC_COMPARE_MAX,
   toggleCompareProduct,
@@ -473,6 +474,27 @@ function StorefrontProductCardInner({
         >
           {stockUi.label}
         </span>
+
+        {p.judgeme_summary && p.judgeme_summary.count > 0 ? (
+          <span className="mt-1.5 inline-flex items-center gap-1.5">
+            <JudgemeStars
+              average={p.judgeme_summary.average}
+              size={13}
+              ariaLabel={t("storefront.productDetail.starsAria").replace(
+                "{n}",
+                p.judgeme_summary.average.toFixed(1),
+              )}
+            />
+            <span
+              className={cn(
+                interClassName,
+                "text-[12px] tabular-nums text-muted-foreground",
+              )}
+            >
+              ({p.judgeme_summary.count})
+            </span>
+          </span>
+        ) : null}
 
         <CompareToggle productId={p.id} />
       </div>

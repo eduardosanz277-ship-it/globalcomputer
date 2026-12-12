@@ -39,6 +39,8 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { StoreQuantityStepper } from "@/components/store/StoreQuantityStepper";
+import { JudgemeReviewsSection } from "@/components/store/JudgemeReviewsSection";
+import type { JudgemeProductReviews } from "@/lib/judgeme/types";
 import { ProductTrustBar } from "@/components/store/ProductTrustBar";
 import { ProductPaymentHoldNotice } from "@/components/store/ProductPaymentHoldNotice";
 import { ProductDeliveryEstimate } from "@/components/store/ProductDeliveryEstimate";
@@ -106,6 +108,14 @@ type Props = {
    * ISR). Sin la prop el comportamiento es el de siempre.
    */
   staticQueryString?: string;
+  /**
+   * Reseñas de Judge.me resueltas en servidor (integración headless,
+   * 2026-12-12). null = Judge.me no respondió al resolver la ficha; el
+   * bloque invita a reseñar sin afirmar conteos. Sin `judgemeProductId`
+   * el bloque no se pinta (no hay forma de asociar el producto).
+   */
+  judgemeReviews?: JudgemeProductReviews | null;
+  judgemeProductId?: number | null;
 };
 
 type ProductDescriptionCollapsibleProps = {
@@ -713,6 +723,8 @@ export function StorefrontProductDetailView({
   purchaseSuggestions = [],
   colorVariants,
   staticQueryString,
+  judgemeReviews,
+  judgemeProductId,
 }: Props) {
   const { t, locale } = useI18n();
   const router = useRouter();
@@ -1635,6 +1647,11 @@ export function StorefrontProductDetailView({
           />
         </div>
       ) : null}
+      <JudgemeReviewsSection
+        data={judgemeReviews ?? null}
+        shopifyProductId={judgemeProductId ?? null}
+        sku={product.sku}
+      />
       <ProductReviewsSection
         productName={displayName}
         rows={initialProductReviews}

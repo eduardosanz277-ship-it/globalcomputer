@@ -2,6 +2,7 @@
  * Modelo y utilidades puras del producto en vitrina (sin Supabase).
  * Importable desde Client Components.
  */
+import type { JudgemeSummary } from "@/lib/judgeme/types";
 
 /** Días desde `created_at` para mostrar badge "Nuevo" en tarjetas. */
 export const STOREFRONT_PRODUCT_NEW_DAYS = 5;
@@ -137,6 +138,13 @@ export type StorefrontProduct = {
    * checkout). Ausente o vacío = producto simple.
    */
   variants?: StorefrontProductVariant[];
+  /**
+   * Resumen de reseñas de Judge.me (promedio + conteo), adjuntado por los
+   * servicios de listado. Dato público (no es un precio): en el árbol
+   * (pub) viaja tal cual. Ausente o con count 0 = la tarjeta no pinta
+   * estrellas.
+   */
+  judgeme_summary?: JudgemeSummary | null;
 };
 
 /**

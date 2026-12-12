@@ -23,6 +23,10 @@ import { listAccessoryStorefrontProducts } from "@/modules/catalog/storefront-pr
 import { getPurchaseSuggestions } from "@/modules/catalog/storefront-suggestions.service";
 import { listSimilarStorefrontProducts } from "@/modules/catalog/storefront-similar-products.service";
 import { listProductReviewsByProductId } from "@/modules/site/leave-review-data.service";
+import {
+  getJudgemeProductReviews,
+  getShopifyProductIdForSku,
+} from "@/lib/judgeme/judgeme.server";
 import type { Metadata } from "next";
 import { inter } from "@/lib/fonts/inter";
 import { notFound, redirect } from "next/navigation";
@@ -142,6 +146,7 @@ export default async function ProductoDetallePage({
     accessoryProducts,
     breadcrumbPrefix,
     taxonomyBackPath,
+    judgemeReviews,
   ] = await Promise.all([
     getCurrentUserService(),
     listProductReviewsByProductId(product.id),
@@ -156,6 +161,7 @@ export default async function ProductoDetallePage({
     listAccessoryStorefrontProducts(product.id),
     resolveProductDetailBreadcrumbPrefix(product),
     resolveProductTaxonomyListingPath(product),
+    getJudgemeProductReviews(product.sku),
   ]);
 
   // Motor de compra completa: cruza las fichas oficiales del producto y
@@ -289,6 +295,8 @@ export default async function ProductoDetallePage({
           accessoryProducts={accessoryProducts}
           purchaseSuggestions={purchaseSuggestions}
           colorVariants={PRODUCT_COLOR_VARIANTS[product.slug] ?? null}
+          judgemeReviews={judgemeReviews}
+          judgemeProductId={getShopifyProductIdForSku(product.sku)}
         />
       </div>
     </main>

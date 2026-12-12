@@ -1,5 +1,6 @@
 import type { Locale } from "@/components/i18n/translations";
 import { assertRemoteOk } from "@/lib/errors/rsc-network-error";
+import { attachJudgemeSummaries } from "@/lib/judgeme/judgeme.server";
 import type { StorefrontPriceTier } from "@/lib/storefront-pricing";
 import { getCatalogSupabase, withCatalogCache } from "@/lib/supabaseCatalogClient";
 import {
@@ -250,8 +251,9 @@ export async function loadStorefrontCatalogPage(
         }
       : facets;
 
+  const products = await attachJudgemeSummaries(page.products);
   return {
-    products: page.products,
+    products,
     facets: visibleFacets,
     filteredCount: page.filteredCount,
     query: { ...query, page: page.pageIndex },

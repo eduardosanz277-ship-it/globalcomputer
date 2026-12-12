@@ -1,4 +1,5 @@
 import { assertRemoteOk, failOnNetworkError } from "@/lib/errors/rsc-network-error";
+import { attachJudgemeSummaries } from "@/lib/judgeme/judgeme.server";
 import { getCatalogSupabase, withCatalogCache } from "@/lib/supabaseCatalogClient";
 import { slugify } from "@/lib/slugify";
 import {
@@ -664,7 +665,7 @@ export async function listBrandTypesForBrand(
  * Productos activos marcados como destacados (`featured`), para bloques como el home.
  * Orden: actualización reciente primero.
  */
-export const listFeaturedStorefrontProducts = withCatalogCache(
+const listFeaturedStorefrontProductsCached = withCatalogCache(
   "storefront-featured-products",
   async (limit: number): Promise<StorefrontProduct[]> => {
     const cap = Math.min(Math.max(1, Math.floor(limit)), 8);
@@ -683,11 +684,19 @@ export const listFeaturedStorefrontProducts = withCatalogCache(
   },
 );
 
+/** Destacados con el resumen de reseñas de Judge.me adjuntado (tarjetas). */
+export async function listFeaturedStorefrontProducts(
+  limit: number,
+): Promise<StorefrontProduct[]> {
+  const rows = await listFeaturedStorefrontProductsCached(limit);
+  return attachJudgemeSummaries(rows);
+}
+
 /**
  * Primeros productos activos con descuento de cliente o empresa (bloque Ofertas del home).
  * Orden: nombre, igual que el catálogo general.
  */
-export const listOfferStorefrontProducts = withCatalogCache(
+const listOfferStorefrontProductsCached = withCatalogCache(
   "storefront-offer-products",
   async (limit: number): Promise<StorefrontProduct[]> => {
     const supabase = await getCatalogSupabase();
@@ -704,6 +713,14 @@ export const listOfferStorefrontProducts = withCatalogCache(
     return data.map((row) => mapStorefrontProductRow(row as Record<string, unknown>));
   },
 );
+
+/** Ofertas con el resumen de reseñas de Judge.me adjuntado (tarjetas). */
+export async function listOfferStorefrontProducts(
+  limit: number,
+): Promise<StorefrontProduct[]> {
+  const rows = await listOfferStorefrontProductsCached(limit);
+  return attachJudgemeSummaries(rows);
+}
 
 /**
  * Producto principal que representa a su marca en el bloque de marcas del

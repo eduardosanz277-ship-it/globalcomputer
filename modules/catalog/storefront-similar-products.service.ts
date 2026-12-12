@@ -2,6 +2,7 @@ import {
   getCatalogSupabase,
   withCatalogCache,
 } from "@/lib/supabaseCatalogClient";
+import { attachJudgemeSummaries } from "@/lib/judgeme/judgeme.server";
 import {
   mapStorefrontProductRow,
   STOREFRONT_PRODUCT_SELECT,
@@ -153,7 +154,19 @@ async function listSimilarStorefrontProductsUncached(
  * en serie contra `products`. El resultado es el mismo cálculo; solo se
  * comparte entre peticiones durante la ventana ya aceptada en el sitio.
  */
-export const listSimilarStorefrontProducts = withCatalogCache(
+const listSimilarStorefrontProductsCached = withCatalogCache(
   "storefront-similar-products",
   listSimilarStorefrontProductsUncached,
 );
+
+/**
+ * Similares con el resumen de reseñas de Judge.me adjuntado para las
+ * tarjetas (la adjunción va FUERA de la caché de catálogo: los resúmenes
+ * tienen su propia caché de 15 min en el módulo de Judge.me).
+ */
+export async function listSimilarStorefrontProducts(
+  params: SimilarProductsParams,
+): Promise<StorefrontProduct[]> {
+  const rows = await listSimilarStorefrontProductsCached(params);
+  return attachJudgemeSummaries(rows);
+}

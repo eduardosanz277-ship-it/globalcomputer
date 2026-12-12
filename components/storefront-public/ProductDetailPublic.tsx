@@ -48,6 +48,10 @@ import {
 } from "@/modules/catalog/storefront-suggestions.service";
 import { listSimilarStorefrontProducts } from "@/modules/catalog/storefront-similar-products.service";
 import { listProductReviewsByProductId } from "@/modules/site/leave-review-data.service";
+import {
+  getJudgemeProductReviews,
+  getShopifyProductIdForSku,
+} from "@/lib/judgeme/judgeme.server";
 import type { Metadata } from "next";
 import { inter } from "@/lib/fonts/inter";
 import { notFound, redirect } from "next/navigation";
@@ -161,6 +165,7 @@ export async function ProductDetailPublic({
     accessoryProducts,
     breadcrumbPrefix,
     taxonomyBackPath,
+    judgemeReviews,
   ] = await Promise.all([
     listProductReviewsByProductId(rawProduct.id),
     listSimilarStorefrontProducts({
@@ -174,6 +179,7 @@ export async function ProductDetailPublic({
     listAccessoryStorefrontProducts(rawProduct.id),
     resolveProductDetailBreadcrumbPrefix(rawProduct),
     resolveProductTaxonomyListingPath(rawProduct),
+    getJudgemeProductReviews(rawProduct.sku),
   ]);
 
   const purchaseSuggestions = (
@@ -294,6 +300,8 @@ export async function ProductDetailPublic({
           purchaseSuggestions={purchaseSuggestions}
           colorVariants={PRODUCT_COLOR_VARIANTS[product.slug] ?? null}
           staticQueryString=""
+          judgemeReviews={judgemeReviews}
+          judgemeProductId={getShopifyProductIdForSku(rawProduct.sku)}
         />
       </div>
     </main>
