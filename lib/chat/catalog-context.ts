@@ -1193,7 +1193,13 @@ async function detectAttributes(
   // hizo que «un motor para portón» se buscara como si fuera una cámara.
   // Sin familia explícita en el mensaje, el historial rellena lo que
   // falta (seguimientos tipo «la quiero IP», «¿y la más barata?»).
-  const topicReset = current.kind !== null;
+  // La clase-sustantivo como sujeto («un disco de 4tb pa ese
+  // nvr») también abre tema nuevo: sin reinicio, la tecnología IP
+  // heredada del grabador quedaba como requisito del disco y
+  // ningún disco la «cumple» (no consta), así que la validación
+  // dura fallaba entera y la guarda de clase-sustantivo devolvía
+  // cero habiendo discos (en vivo, 2026-12-12).
+  const topicReset = current.kind !== null || current.classSubject === true;
   const merged: PartialAttributes = topicReset
     ? { ...current, brandNames: [] }
     : {
