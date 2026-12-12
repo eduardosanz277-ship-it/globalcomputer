@@ -1,6 +1,7 @@
 "use client";
 
 import type { SessionUser } from "@/modules/auth/auth.types";
+import type { NavigationData } from "@/modules/navigation/navigation.types";
 import { usePathname } from "next/navigation";
 import { SiteHeader } from "./SiteHeader";
 
@@ -19,10 +20,13 @@ function shouldShowMarketingHeader(pathname: string | null): boolean {
 
 type Props = {
   user: SessionUser | null;
+  /** Datos de navegación resueltos en el servidor (layout): los menús nacen
+   *  completos en el HTML, sin esperar un fetch en cliente. */
+  initialNavData?: NavigationData | null;
 };
 
-export function ConditionalSiteHeader({ user }: Props) {
+export function ConditionalSiteHeader({ user, initialNavData }: Props) {
   const pathname = usePathname();
   if (!shouldShowMarketingHeader(pathname)) return null;
-  return <SiteHeader user={user} />;
+  return <SiteHeader user={user} initialNavData={initialNavData} />;
 }

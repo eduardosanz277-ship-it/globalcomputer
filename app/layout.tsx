@@ -16,6 +16,7 @@ import { PendingCheckoutReconciler } from "@/components/store/PendingCheckoutRec
 import { PublicNavigationGuard } from "@/components/errors/PublicNavigationGuard";
 import { getServerLocale } from "@/lib/i18n/server-locale";
 import { getCurrentUserService } from "@/modules/auth/auth.service";
+import { getNavigationData } from "@/modules/navigation/navigation.service";
 import { getPublicSiteContact } from "@/lib/site-contact.server";
 import { SITE_URL } from "@/lib/site-url";
 import { localBusinessJsonLd, socialMetadata } from "@/lib/seo";
@@ -101,10 +102,18 @@ export default async function RootLayout({
 }: {
   children: ReactNode;
 }) {
-  const [user, contact, locale] = await Promise.all([
+  const [user, contact, locale, navData] = await Promise.all([
     getCurrentUserService(),
     getPublicSiteContact(),
     getServerLocale(),
+    // Menús del header (Categorías, Ver marcas, Servicios) resueltos en el
+    // servidor: el desplegable no puede depender de un fetch en cliente que
+    // se cuelgue y deje el «Cargando» eterno (reporte de Jose, 2026-12-12).
+    // Si falla, el header cae a su carga en cliente con reintentos.
+    getNavigationData().catch((error) => {
+      console.error("[layout] No se pudo precargar la navegación", error);
+      return null;
+    }),
   ]);
 
   return (
@@ -126,7 +135,7 @@ export default async function RootLayout({
           <AppLoadingListener />
           <PendingCheckoutReconciler />
           <ScrollToTopOnPathname />
-          <ConditionalSiteHeader user={user} />
+          <ConditionalSiteHeader user={user} initialNavData={navData} />
           <StorefrontGlobalBackLink />
           <main
             id="contenido-principal"

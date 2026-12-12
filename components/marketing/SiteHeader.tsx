@@ -317,6 +317,10 @@ function DesktopNavDropdownTrigger({
 
 type Props = {
   user: SessionUser | null;
+  /** Datos de navegación servidos desde el servidor (layout). Cuando llegan,
+   *  los menús se renderizan completos desde el primer HTML y no se hace
+   *  ningún fetch en cliente; sin ellos se cae a la carga con reintentos. */
+  initialNavData?: NavigationData | null;
 };
 
 const ensureSlug = (name: string, slug?: string | null) =>
@@ -483,7 +487,7 @@ function MobileNavAccordionRow({
   );
 }
 
-export function SiteHeader({ user }: Props) {
+export function SiteHeader({ user, initialNavData }: Props) {
   const pathname = usePathname();
   const [accountOpen, setAccountOpen] = useState(false);
   const accountMenuPresence = useDropdownPresence(accountOpen);
@@ -491,8 +495,10 @@ export function SiteHeader({ user }: Props) {
   const [mobileNavStack, setMobileNavStack] = useState<MobileNavPanel[]>([
     { kind: "root" },
   ]);
-  const [navData, setNavData] = useState<NavigationData | null>(null);
-  const [navLoading, setNavLoading] = useState(true);
+  const [navData, setNavData] = useState<NavigationData | null>(
+    () => initialNavData ?? null,
+  );
+  const [navLoading, setNavLoading] = useState(() => !initialNavData);
   /** Columna derecha en menús mega (evita overflow que recorta submenús CSS) */
   const [hoveredBrandId, setHoveredBrandId] = useState<string | null>(null);
   const [hoveredCategoryId, setHoveredCategoryId] = useState<string | null>(
@@ -566,26 +572,54 @@ export function SiteHeader({ user }: Props) {
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
+    // Con datos del servidor los menús ya nacen completos: no hay fetch.
+    if (initialNavData) return;
 
-    async function loadNav() {
+    // Respaldo (el servidor no pudo precargar): carga en cliente con
+    // timeout y reintentos. La versión anterior hacía un único fetch sin
+    // timeout: si la petición se colgaba, `navLoading` nunca bajaba y los
+    // desplegables quedaban en «Cargando» para siempre (2026-12-12).
+    let cancelled = false;
+    let retryTimer: number | undefined;
+
+    async function loadNav(attempt: number) {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 10_000);
       try {
-        const res = await fetch("/api/navigation", { cache: "no-store" });
+        const res = await fetch("/api/navigation", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
         if (!res.ok) throw new Error("Navigation response failed");
         const data = (await res.json()) as NavigationData;
-        if (!cancelled) setNavData(data);
+        if (!cancelled) {
+          setNavData(data);
+          setNavLoading(false);
+        }
       } catch (error) {
         console.error("No se pudo cargar la navegación", error);
+        if (cancelled) return;
+        if (attempt < 3) {
+          retryTimer = window.setTimeout(
+            () => void loadNav(attempt + 1),
+            1_500 * attempt,
+          );
+        } else {
+          // Sin datos tras los reintentos: se apaga el «Cargando» y los
+          // menús quedan sin panel, nunca con el spinner eterno.
+          setNavLoading(false);
+        }
       } finally {
-        if (!cancelled) setNavLoading(false);
+        window.clearTimeout(timeout);
       }
     }
 
-    loadNav();
+    void loadNav(1);
     return () => {
       cancelled = true;
+      if (retryTimer) window.clearTimeout(retryTimer);
     };
-  }, []);
+  }, [initialNavData]);
 
   const displayName =
     user?.fullName?.trim() || user?.email?.split("@")[0] || "";
