@@ -97,6 +97,14 @@ body.gc-buybar-visible .gc-chat-fab {
   bottom: calc(5.25rem + env(safe-area-inset-bottom));
 }
 
+/**
+ * La bandeja del comparador (mejora 2026-12-12) también sube cuando la
+ * barra fija de compra está visible, para no encimarse con ella.
+ */
+body.gc-buybar-visible .gc-compare-tray {
+  bottom: calc(5.25rem + env(safe-area-inset-bottom));
+}
+
 .dark {
   --app-scrollbar-thumb: rgba(255, 255, 255, 0.16);
   --app-scrollbar-thumb-hover: rgba(53, 127, 210, 0.62);

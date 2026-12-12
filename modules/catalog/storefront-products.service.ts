@@ -1,8 +1,15 @@
 import { assertRemoteOk, failOnNetworkError } from "@/lib/errors/rsc-network-error";
 import { getCatalogSupabase, withCatalogCache } from "@/lib/supabaseCatalogClient";
 import { slugify } from "@/lib/slugify";
+import {
+  resolveStorefrontUnitPrice,
+  type StorefrontPriceTier,
+} from "@/lib/storefront-pricing";
 import { listProductVariantsByProductIds } from "@/modules/catalog/storefront-product-variants.service";
-import type { StorefrontProduct } from "@/modules/catalog/storefront-product.shared";
+import {
+  storefrontPrimaryImageUrl,
+  type StorefrontProduct,
+} from "@/modules/catalog/storefront-product.shared";
 
 type RelationRecord = {
   name?: unknown;
@@ -776,6 +783,100 @@ export const listStorefrontBrandShowcase = withCatalogCache(
     return rows;
   },
 );
+
+/** Producto del comparador: datos públicos + ficha, precio ya resuelto. */
+export type StorefrontCompareProduct = {
+  id: string;
+  slug: string;
+  name: string;
+  name_en: string | null;
+  brand_name: string | null;
+  brand_name_en: string | null;
+  sku: string | null;
+  image_url: string | null;
+  stock: number;
+  /** Precio unitario resuelto para el nivel del visitante (nunca ambos). */
+  unit_price: number;
+  specifications: string | null;
+  specifications_en: string | null;
+};
+
+/**
+ * Productos para la vista de comparación (mejora 2026-12-12), en el
+ * orden en que el cliente los marcó. El precio sale YA resuelto según
+ * el nivel del visitante: el DTO no lleva el precio del otro nivel, así
+ * la comparación nunca expone precios de compañía a quien no le toca.
+ * La ficha sale de las columnas de especificaciones; en productos
+ * antiguos sin columna cargada se aprovecha la tabla que ya vive dentro
+ * de la descripción, si la hay.
+ */
+export async function getStorefrontCompareProducts(
+  ids: string[],
+  priceTier: StorefrontPriceTier,
+): Promise<StorefrontCompareProduct[]> {
+  const products = await getStorefrontProductsByIds(ids);
+  if (products.length === 0) return [];
+  const supabase = await getCatalogSupabase();
+  const { data, error } = await supabase
+    .from("products")
+    .select("id, specifications, specifications_en, description, description_en")
+    .in(
+      "id",
+      products.map((p) => p.id),
+    );
+  if (error) assertRemoteOk(error);
+  const extraById = new Map<
+    string,
+    {
+      specifications: string | null;
+      specifications_en: string | null;
+      description: string | null;
+      description_en: string | null;
+    }
+  >();
+  for (const row of (data ?? []) as Record<string, unknown>[]) {
+    extraById.set(String(row.id), {
+      specifications: (row.specifications as string | null) ?? null,
+      specifications_en: (row.specifications_en as string | null) ?? null,
+      description: (row.description as string | null) ?? null,
+      description_en: (row.description_en as string | null) ?? null,
+    });
+  }
+  const specsOrEmbedded = (
+    specs: string | null,
+    description: string | null,
+  ): string | null => {
+    if (specs && specs.trim() !== "") return specs;
+    if (description && /<table[\s>]/i.test(description)) return description;
+    return null;
+  };
+  const byId = new Map(products.map((p) => [p.id, p]));
+  const ordered: StorefrontCompareProduct[] = [];
+  for (const id of ids) {
+    const p = byId.get(id);
+    if (!p) continue;
+    const extra = extraById.get(id);
+    ordered.push({
+      id: p.id,
+      slug: p.slug,
+      name: p.name,
+      name_en: p.name_en ?? null,
+      brand_name: p.brand_name ?? null,
+      brand_name_en: p.brand_name_en ?? null,
+      sku: p.sku ?? null,
+      image_url: storefrontPrimaryImageUrl(p),
+      stock: p.stock,
+      unit_price: resolveStorefrontUnitPrice(p, priceTier),
+      specifications: extra
+        ? specsOrEmbedded(extra.specifications, extra.description)
+        : null,
+      specifications_en: extra
+        ? specsOrEmbedded(extra.specifications_en, extra.description_en)
+        : null,
+    });
+  }
+  return ordered;
+}
 
 /** Productos de vitrina por ids (p. ej. carrito). Omite ids inexistentes o inactivos. */
 export async function getStorefrontProductsByIds(

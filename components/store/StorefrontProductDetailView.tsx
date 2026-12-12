@@ -62,6 +62,7 @@ import {
   resolveLocalizedRichHtml,
 } from "@/lib/plainTextFromHtml";
 import { stockBadgeClass } from "@/lib/storefront-stock";
+import { parseSpecificationRows } from "@/lib/product-specs";
 import { useI18n } from "@/components/i18n/I18nProvider";
 import { formatClientError } from "@/lib/errors/format-client-error";
 import {
@@ -640,49 +641,6 @@ function splitEmbeddedSpecs(html: string | null): {
   };
 }
 
-/**
- * Filas destacadas de la ficha técnica (mejora 2026-12-12): las primeras
- * parejas etiqueta/valor REALES de la tabla de especificaciones ya
- * publicada del producto, para leer lo esencial sin abrir el acordeón
- * completo. Solo se extrae texto de esa tabla: la fila de encabezado y
- * las filas de sección (valor vacío) se saltan, y con menos de dos
- * parejas válidas no se muestra bloque alguno. Nada se inventa ni se
- * resume con otras palabras: es el dato oficial tal como está cargado.
- */
-function extractSpecHighlightRows(
-  html: string | null | undefined,
-  max = 6,
-): { label: string; value: string }[] {
-  if (!html) return [];
-  const textOf = (fragment: string): string =>
-    fragment
-      .replace(/<[^>]*>/g, " ")
-      .replace(/&nbsp;/gi, " ")
-      .replace(/&amp;/gi, "&")
-      .replace(/&quot;/gi, '"')
-      .replace(/&#0?39;|&apos;/gi, "'")
-      .replace(/&lt;/gi, "<")
-      .replace(/&gt;/gi, ">")
-      .replace(/\s+/g, " ")
-      .trim();
-  const rows: { label: string; value: string }[] = [];
-  const rowPattern = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
-  let rowMatch: RegExpExecArray | null;
-  while ((rowMatch = rowPattern.exec(html)) !== null && rows.length < max) {
-    const cells = Array.from(
-      rowMatch[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi),
-      (m) => textOf(m[1]),
-    );
-    if (cells.length < 2) continue;
-    const [label, value] = cells;
-    if (!label || !value) continue;
-    if (/^(feature|característica)$/i.test(label)) continue;
-    if (/^(specification|especificación)$/i.test(value)) continue;
-    rows.push({ label, value });
-  }
-  return rows;
-}
-
 function ProductDescriptionCollapsible({
   description,
   title,
@@ -845,7 +803,7 @@ export function StorefrontProductDetailView({
   // primeras filas reales de la misma tabla, visible sin abrir el
   // acordeón completo que queda justo debajo.
   const specHighlightRows = hasSpecifications
-    ? extractSpecHighlightRows(specificationsForLocale)
+    ? parseSpecificationRows(specificationsForLocale).slice(0, 6)
     : [];
   const specHighlightsBlock =
     specHighlightRows.length >= 2 ? (

@@ -12,6 +12,7 @@ import { I18nProvider } from "@/components/i18n/I18nProvider";
 import { LoginSuccessToast } from "@/components/auth/LoginSuccessToast";
 import { CartAddedToast } from "@/components/store/CartAddedToast";
 import { StoreChatWidget } from "@/components/store/StoreChatWidget";
+import { CompareTray } from "@/components/store/CompareTray";
 import { PendingCheckoutReconciler } from "@/components/store/PendingCheckoutReconciler";
 import { PublicNavigationGuard } from "@/components/errors/PublicNavigationGuard";
 import { getNavigationData } from "@/modules/navigation/navigation.service";
@@ -179,6 +180,7 @@ export default async function PublicRootLayout({
           />
           <LoginSuccessToast />
           <CartAddedToast />
+          <CompareTray />
           <StoreChatWidget />
         </I18nProvider>
       </body>

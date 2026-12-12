@@ -510,6 +510,29 @@ export const es = {
       addToCart: "Añadir al carrito",
       outOfStock: "Agotado",
     },
+    compare: {
+      toggle: "Comparar",
+      toggleFullTitle: "Ya tienes 4 productos en la comparación",
+      trayAction: "Comparar ({count})",
+      trayClear: "Vaciar",
+      title: "Comparación de productos",
+      emptyTitle: "Todavía no hay productos para comparar",
+      emptyText:
+        "Marca la casilla «Comparar» en dos o más productos de los listados y aquí verás sus datos y especificaciones lado a lado.",
+      needTwoText:
+        "Te falta un producto más: marca «Comparar» en otro producto para ver la comparación.",
+      browseProducts: "Ver productos",
+      loading: "Cargando la comparación…",
+      loadError: "No se pudo cargar la comparación. Inténtalo de nuevo.",
+      priceLabel: "Precio",
+      availabilityLabel: "Disponibilidad",
+      brandLabel: "Marca",
+      skuLabel: "SKU",
+      specificationsLabel: "Especificaciones",
+      noSpecSheet: "Sin ficha técnica cargada",
+      removeAria: "Quitar {name} de la comparación",
+      viewProduct: "Ver producto",
+    },
     grid: {
       emptySection:
         "No hay productos disponibles en esta sección por ahora.",
