@@ -4361,6 +4361,16 @@ async function buildChatCatalogContextInner(
   ) {
     return { cards: [], contextText: "", productSearch: true };
   }
+  // PRODUCTO FUERA DEL MUNDO DE LA TIENDA: el dron. La tienda no
+  // vende drones; en «venden drones con camara?» el sujeto es el
+  // dron y ninguna vía debe rescatar cámaras por la mención
+  // subordinada (la vista por conceptos, sin familia, validaba
+  // cámaras con el concepto suelto «camara» de una de las pasadas
+  // del intérprete: en vivo, 2026-12-12). Cero honesto con
+  // derivación, decida lo que decida la interpretación.
+  if (/\bdron(es)?\b|\bdrones?\b/.test(scoringText(message))) {
+    return { cards: [], contextText: "", productSearch: true };
+  }
   // La necesidad acumulada (atributos finales de ESTE turno, que ya
   // heredan y corrigen lo de los turnos anteriores) queda registrada
   // para el estado de conversación que recibe el modelo al redactar.
