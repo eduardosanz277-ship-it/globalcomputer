@@ -443,6 +443,7 @@ export function HeroAjaxPulseVisual({
               className="object-contain object-right-bottom"
               sizes="(min-width: 1024px) 700px, 60vw"
               priority
+              fetchPriority="high"
             />
           </div>
         </motion.div>

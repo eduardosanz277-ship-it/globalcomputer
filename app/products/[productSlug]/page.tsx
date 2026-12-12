@@ -26,7 +26,7 @@ import { listProductReviewsByProductId } from "@/modules/site/leave-review-data.
 import type { Metadata } from "next";
 import { inter } from "@/lib/fonts/inter";
 import { notFound, redirect } from "next/navigation";
-import { breadcrumbJsonLd, cleanMetaDescription, socialMetadata } from "@/lib/seo";
+import { breadcrumbJsonLd, cleanMetaDescription, productPageTitle, socialMetadata } from "@/lib/seo";
 import { SITE_URL } from "@/lib/site-url";
 import { JsonLd } from "@/components/seo/JsonLd";
 
@@ -94,14 +94,19 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     product.images.find((img) => img.is_primary)?.url ??
     product.images[0]?.url ??
     null;
+  // Título capado a 70 caracteres (productPageTitle): con `absolute` se
+  // sirve exactamente esa cadena, sin que la plantilla del layout vuelva a
+  // añadir el sufijo; para nombres cortos el resultado es idéntico al de la
+  // plantilla (nombre + « | Global Computers USA»).
+  const pageTitle = productPageTitle(displayName);
   return {
-    title: displayName,
+    title: { absolute: pageTitle },
     description,
     alternates: { canonical: `/products/${product.slug}` },
     // Open Graph / Twitter de la ficha con la foto real del producto
     // (auditoría SEO 2026-12-09: ninguna ficha emitía estas etiquetas).
     ...socialMetadata({
-      title: `${displayName} | Global Computers USA`,
+      title: pageTitle,
       description,
       path: `/products/${product.slug}`,
       image: primaryImage,

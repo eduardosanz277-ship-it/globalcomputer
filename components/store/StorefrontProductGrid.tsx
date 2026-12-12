@@ -12,10 +12,17 @@ export function StorefrontProductGrid({
   products,
   priceTier,
   gridClassName,
+  prioritizeFirstImage = false,
 }: {
   products: StorefrontProduct[];
   priceTier: StorefrontPriceTier;
   gridClassName?: string;
+  /**
+   * SEO4-3 (2026-12-12): solo los listados principales lo activan; la imagen
+   * de la primera tarjeta se sirve con priority + fetchPriority="high" por
+   * ser la candidata a LCP de la página.
+   */
+  prioritizeFirstImage?: boolean;
 }) {
   const { t } = useI18n();
 
@@ -44,12 +51,13 @@ export function StorefrontProductGrid({
       )}
       translate="no"
     >
-      {products.map((p) => (
+      {products.map((p, index) => (
         <StorefrontProductCard
           key={p.id}
           product={p}
           priceTier={priceTier}
           interClassName={inter.className}
+          imagePriority={prioritizeFirstImage && index === 0}
         />
       ))}
     </ul>

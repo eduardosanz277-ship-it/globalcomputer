@@ -37,11 +37,71 @@ export const getStorefrontCategoriesWithSubcategories = cache(
     assertRemoteOk(categoriesResult.error);
     assertRemoteOk(subcategoriesResult.error);
 
+    // SEO9-4 (2026-12-12, aprobado por Jose): el hub /categories enlazaba
+    // contenedores sin productos (4 subcategorías con 0 productos y las
+    // categorías también vacías), el mismo vacío que el menú y el sitemap
+    // ya filtraban. Se aplica aquí la misma regla de Jose que usa
+    // navigation.service: ningún contenedor se muestra si no tiene al
+    // menos 1 producto activo. La categoría de un producto es su
+    // `category_id` directo o la categoría padre de su `subcategory_id`.
+    // Conteo paginado (PostgREST corta en 1000 filas); si la lectura
+    // falla o queda parcial, NO se filtra nada (comportamiento anterior),
+    // para no ocultar contenedores con productos por un error transitorio.
+    const activeCountByCategoryId = new Map<string, number>();
+    const activeCountBySubcategoryId = new Map<string, number>();
+    let productCountsComplete = false;
+    {
+      const categoryIdBySubcategoryId = new Map(
+        (subcategoriesResult.data ?? []).map(
+          (row) => [row.id as string, row.category_id as string] as const,
+        ),
+      );
+      const bump = (map: Map<string, number>, id: string | null | undefined) => {
+        if (id) map.set(id, (map.get(id) ?? 0) + 1);
+      };
+      const PAGE = 1000;
+      let complete = true;
+      for (let offset = 0; ; offset += PAGE) {
+        const { data, error } = await supabase
+          .from("products")
+          .select("category_id, subcategory_id")
+          .eq("active", true)
+          .order("id", { ascending: true })
+          .range(offset, offset + PAGE - 1);
+        if (error) {
+          complete = false;
+          break;
+        }
+        const rows = (data ?? []) as {
+          category_id: string | null;
+          subcategory_id: string | null;
+        }[];
+        for (const row of rows) {
+          bump(activeCountByCategoryId, row.category_id);
+          bump(activeCountBySubcategoryId, row.subcategory_id);
+          if (row.subcategory_id) {
+            bump(
+              activeCountByCategoryId,
+              categoryIdBySubcategoryId.get(row.subcategory_id),
+            );
+          }
+        }
+        if (rows.length < PAGE) break;
+      }
+      productCountsComplete = complete;
+    }
+
     const byCategory = new Map<
       string,
       { id: string; name: string; nameEn: string | null; slug: string }[]
     >();
     for (const row of subcategoriesResult.data ?? []) {
+      if (
+        productCountsComplete &&
+        (activeCountBySubcategoryId.get(row.id as string) ?? 0) === 0
+      ) {
+        continue;
+      }
       const categoryId = row.category_id as string;
       const list = byCategory.get(categoryId) ?? [];
       list.push({
@@ -56,16 +116,22 @@ export const getStorefrontCategoriesWithSubcategories = cache(
       byCategory.set(categoryId, list);
     }
 
-    return (categoriesResult.data ?? []).map((c) => ({
-      id: c.id as string,
-      name: c.name as string,
-      nameEn:
-        c.name_en != null && String(c.name_en).trim() !== ""
-          ? String(c.name_en)
-          : null,
-      slug: normalizeSlug(c.name as string, c.slug as string | null),
-      subcategories: byCategory.get(c.id as string) ?? [],
-    }));
+    return (categoriesResult.data ?? [])
+      .filter(
+        (c) =>
+          !productCountsComplete ||
+          (activeCountByCategoryId.get(c.id as string) ?? 0) > 0,
+      )
+      .map((c) => ({
+        id: c.id as string,
+        name: c.name as string,
+        nameEn:
+          c.name_en != null && String(c.name_en).trim() !== ""
+            ? String(c.name_en)
+            : null,
+        slug: normalizeSlug(c.name as string, c.slug as string | null),
+        subcategories: byCategory.get(c.id as string) ?? [],
+      }));
   },
 );
 

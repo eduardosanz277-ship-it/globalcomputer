@@ -21,7 +21,9 @@ import {
   FilterX,
 } from "lucide-react";
 import Select from "react-select";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -468,6 +470,39 @@ export function StorefrontProductCatalog({ catalog, priceTier }: Props) {
     pendingPageTopRef.current = true;
     navigateToPage({ ...current, page: pageIndex });
   };
+
+  /**
+   * SEO4-2 (2026-12-12, aprobado por Jose): los controles de paginación eran
+   * <button> con router.push y el HTML servido no contenía ningún href
+   * `?page=`, así que un rastreador sin JS no podía descubrir las páginas
+   * profundas de los listados. Ahora los controles habilitados son <Link>
+   * con el href real construido con el mismo serializador que usa la
+   * navegación. El comportamiento no cambia: `Link` navega con push (una
+   * entrada de historial por página, como `navigateToPage`), `scroll={false}`
+   * conserva la posición y el onClick solo prepara la bandera de subida al
+   * listado y el estado optimista, sin interceptar la navegación. Cuando el
+   * control está deshabilitado (primera/última página) se sigue sirviendo el
+   * <Button disabled> de siempre, con el mismo aspecto.
+   */
+  const pageHref = (pageIndex: number) => {
+    const qs = writeStorefrontCatalogQuery(
+      { ...current, page: pageIndex },
+      new URLSearchParams(searchParams.toString()),
+    ).toString();
+    return qs ? `${pathname}?${qs}` : pathname;
+  };
+
+  const preparePageNav = (pageIndex: number) => {
+    pendingPageTopRef.current = true;
+    startNavigation(() => {
+      setOptimisticQuery({ ...current, page: pageIndex });
+    });
+  };
+
+  const paginationLinkClassName = cn(
+    buttonVariants({ variant: "outline", size: "icon" }),
+    "min-h-9 min-w-9 shrink-0 text-muted-foreground hover:text-foreground",
+  );
 
   useLayoutEffect(() => {
     if (!pendingPageTopRef.current) return;
@@ -1071,7 +1106,11 @@ export function StorefrontProductCatalog({ catalog, priceTier }: Props) {
               isNavigating && "pointer-events-none opacity-60",
             )}
           >
-            <StorefrontProductGrid products={products} priceTier={priceTier} />
+            <StorefrontProductGrid
+              products={products}
+              priceTier={priceTier}
+              prioritizeFirstImage
+            />
           </div>
           {filteredCount > 0 ? (
             <nav
@@ -1148,56 +1187,112 @@ export function StorefrontProductCatalog({ catalog, priceTier }: Props) {
                     role="group"
                     aria-label={t("storefront.catalog.paginationGroupAria")}
                   >
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      className="min-h-9 min-w-9 shrink-0 text-muted-foreground hover:text-foreground"
-                      onClick={() => goToPage(0)}
-                      disabled={!canPrev}
-                      aria-label={t("storefront.catalog.firstPageAria")}
-                      title={t("storefront.catalog.firstPageTitle")}
-                    >
-                      <ChevronsLeft className="h-4 w-4" aria-hidden />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      className="min-h-9 min-w-9 shrink-0 text-muted-foreground hover:text-foreground"
-                      onClick={() => goToPage(Math.max(0, safePageIndex - 1))}
-                      disabled={!canPrev}
-                      aria-label={t("storefront.catalog.prevPageAria")}
-                      title={t("storefront.catalog.prevPageTitle")}
-                    >
-                      <ChevronLeft className="h-4 w-4" aria-hidden />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      className="min-h-9 min-w-9 shrink-0 text-muted-foreground hover:text-foreground"
-                      onClick={() =>
-                        goToPage(Math.min(totalPages - 1, safePageIndex + 1))
-                      }
-                      disabled={!canNext}
-                      aria-label={t("storefront.catalog.nextPageAria")}
-                      title={t("storefront.catalog.nextPageTitle")}
-                    >
-                      <ChevronRight className="h-4 w-4" aria-hidden />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      className="min-h-9 min-w-9 shrink-0 text-muted-foreground hover:text-foreground"
-                      onClick={() => goToPage(Math.max(0, totalPages - 1))}
-                      disabled={!canNext}
-                      aria-label={t("storefront.catalog.lastPageAria")}
-                      title={t("storefront.catalog.lastPageTitle")}
-                    >
-                      <ChevronsRight className="h-4 w-4" aria-hidden />
-                    </Button>
+                    {canPrev ? (
+                      <Link
+                        href={pageHref(0)}
+                        scroll={false}
+                        onClick={() => preparePageNav(0)}
+                        className={paginationLinkClassName}
+                        aria-label={t("storefront.catalog.firstPageAria")}
+                        title={t("storefront.catalog.firstPageTitle")}
+                      >
+                        <ChevronsLeft className="h-4 w-4" aria-hidden />
+                      </Link>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="min-h-9 min-w-9 shrink-0 text-muted-foreground hover:text-foreground"
+                        disabled
+                        aria-label={t("storefront.catalog.firstPageAria")}
+                        title={t("storefront.catalog.firstPageTitle")}
+                      >
+                        <ChevronsLeft className="h-4 w-4" aria-hidden />
+                      </Button>
+                    )}
+                    {canPrev ? (
+                      <Link
+                        href={pageHref(Math.max(0, safePageIndex - 1))}
+                        scroll={false}
+                        onClick={() =>
+                          preparePageNav(Math.max(0, safePageIndex - 1))
+                        }
+                        className={paginationLinkClassName}
+                        aria-label={t("storefront.catalog.prevPageAria")}
+                        title={t("storefront.catalog.prevPageTitle")}
+                      >
+                        <ChevronLeft className="h-4 w-4" aria-hidden />
+                      </Link>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="min-h-9 min-w-9 shrink-0 text-muted-foreground hover:text-foreground"
+                        disabled
+                        aria-label={t("storefront.catalog.prevPageAria")}
+                        title={t("storefront.catalog.prevPageTitle")}
+                      >
+                        <ChevronLeft className="h-4 w-4" aria-hidden />
+                      </Button>
+                    )}
+                    {canNext ? (
+                      <Link
+                        href={pageHref(
+                          Math.min(totalPages - 1, safePageIndex + 1),
+                        )}
+                        scroll={false}
+                        onClick={() =>
+                          preparePageNav(
+                            Math.min(totalPages - 1, safePageIndex + 1),
+                          )
+                        }
+                        className={paginationLinkClassName}
+                        aria-label={t("storefront.catalog.nextPageAria")}
+                        title={t("storefront.catalog.nextPageTitle")}
+                      >
+                        <ChevronRight className="h-4 w-4" aria-hidden />
+                      </Link>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="min-h-9 min-w-9 shrink-0 text-muted-foreground hover:text-foreground"
+                        disabled
+                        aria-label={t("storefront.catalog.nextPageAria")}
+                        title={t("storefront.catalog.nextPageTitle")}
+                      >
+                        <ChevronRight className="h-4 w-4" aria-hidden />
+                      </Button>
+                    )}
+                    {canNext ? (
+                      <Link
+                        href={pageHref(Math.max(0, totalPages - 1))}
+                        scroll={false}
+                        onClick={() =>
+                          preparePageNav(Math.max(0, totalPages - 1))
+                        }
+                        className={paginationLinkClassName}
+                        aria-label={t("storefront.catalog.lastPageAria")}
+                        title={t("storefront.catalog.lastPageTitle")}
+                      >
+                        <ChevronsRight className="h-4 w-4" aria-hidden />
+                      </Link>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="min-h-9 min-w-9 shrink-0 text-muted-foreground hover:text-foreground"
+                        disabled
+                        aria-label={t("storefront.catalog.lastPageAria")}
+                        title={t("storefront.catalog.lastPageTitle")}
+                      >
+                        <ChevronsRight className="h-4 w-4" aria-hidden />
+                      </Button>
+                    )}
                   </div>
                 </div>
               </div>

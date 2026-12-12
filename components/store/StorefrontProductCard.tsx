@@ -76,6 +76,13 @@ export type StorefrontProductCardProps = {
   embedPlain?: boolean;
   /** Clases extra para el contenedor de la imagen (p. ej. otra proporción). */
   imageClassName?: string;
+  /**
+   * SEO4-3 (2026-12-12): la imagen de esta tarjeta es la candidata a LCP del
+   * listado (primera tarjeta visible); se sirve con priority +
+   * fetchPriority="high". Solo lo activa la parrilla de listados para su
+   * primera tarjeta; el resto de usos no lo pasa y no cambia nada.
+   */
+  imagePriority?: boolean;
 };
 
 export function StorefrontProductCard({
@@ -85,6 +92,7 @@ export function StorefrontProductCard({
   interClassName,
   embedPlain = false,
   imageClassName,
+  imagePriority = false,
 }: StorefrontProductCardProps) {
   const { locale, t } = useI18n();
   const pathname = usePathname();
@@ -172,6 +180,8 @@ export function StorefrontProductCard({
                   : "group-hover/card:scale-[1.04]",
               )}
               sizes="(min-width: 1280px) 320px, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+              priority={imagePriority}
+              fetchPriority={imagePriority ? "high" : undefined}
             />
           ) : (
             <div

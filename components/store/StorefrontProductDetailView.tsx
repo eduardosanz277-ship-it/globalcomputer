@@ -1052,6 +1052,7 @@ export function StorefrontProductDetailView({
                             className="object-cover object-center transition duration-300 ease-out group-hover/slide:scale-[1.02]"
                             sizes="(max-width: 768px) 100vw, (max-width: 1024px) 65vw, 50vw"
                             priority={i === 0}
+                            fetchPriority={i === 0 ? "high" : undefined}
                           />
                           <div
                             className="pointer-events-none absolute inset-0 flex items-center justify-center bg-gradient-to-t from-black/35 via-black/10 to-transparent opacity-0 transition-opacity duration-200 group-hover/slide:opacity-100"

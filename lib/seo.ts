@@ -9,6 +9,28 @@ import { SITE_URL } from "@/lib/site-url";
  * cargó o de las constantes públicas del negocio en lib/site.ts.
  */
 
+/** Sufijo que la plantilla del layout añade a cada <title> de página. */
+export const TITLE_BRAND_SUFFIX = " | Global Computers USA";
+
+/**
+ * <title> servido de una ficha de producto (aprobado por Jose, 2026-12-12):
+ * casi la mitad de los nombres superan los 70 caracteres y Google los corta
+ * con «…» perdiendo el final. El título completo (nombre + sufijo de marca)
+ * se capa a 70 caracteres cortando el NOMBRE en frontera de palabra, así se
+ * conservan marca, modelo y las primeras palabras clave. Solo cambia el
+ * <title>/og:title servido: el nombre del producto en la página (H1,
+ * tarjetas, Shopify) queda intacto.
+ */
+export function productPageTitle(displayName: string): string {
+  const full = `${displayName}${TITLE_BRAND_SUFFIX}`;
+  if (full.length <= 70) return full;
+  const maxNameLength = 70 - TITLE_BRAND_SUFFIX.length;
+  let cut = displayName.slice(0, maxNameLength);
+  const lastSpace = cut.lastIndexOf(" ");
+  if (lastSpace > 0) cut = cut.slice(0, lastSpace);
+  return `${cut.trimEnd()}${TITLE_BRAND_SUFFIX}`;
+}
+
 /** Imagen social por defecto (foto real de la tienda, 1536×1024). */
 export const DEFAULT_OG_IMAGE = "/images/camaras_de_seguridad.webp";
 
