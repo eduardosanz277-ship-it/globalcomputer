@@ -933,12 +933,39 @@ function parseAttributesFromText(text: string): PartialAttributes {
   // pa que no se apague el sistema de camaras» pide el UPS y la
   // familia cámara solo expulsaba al UPS real del pool dejando
   // kits de alarma como «respaldo verificado».
+  // La misma regla contra la familia GRABADOR cuando la clase es
+  // el SUJETO del pedido y el grabador solo va de complemento:
+  // «un disco de 4tb pa ese nvr» pide EL DISCO (el «nvr» fijaba la
+  // familia y la búsqueda devolvía grabadores de 4 canales: fallo
+  // en vivo del 2026-12-12). La clase es sujeto si se nombra ANTES
+  // que el grabador o si el grabador va precedido de complemento
+  // («pa ese nvr», «para el grabador»).
+  const classSubjectOverRecorder = (() => {
+    if (!attrs.storageDevice && !attrs.powerDevice && !attrs.networkDevice) {
+      return false;
+    }
+    if (attrs.kind !== "nvr" && attrs.kind !== "dvr") return false;
+    const classRe = attrs.storageDevice
+      ? /\bdisco\b|hard drive|\bhdd\b/
+      : attrs.powerDevice
+        ? /\bfuente\b|power supply|transformador|transformer/
+        : /swich|switch|router|access point/;
+    const cm = t.match(classRe);
+    if (!cm || cm.index === undefined) return false;
+    const fm = t.match(/\bnvr\b|\bdvr\b|\bxvr\b|grabador|recorder/);
+    if (!fm || fm.index === undefined) return true;
+    if (cm.index < fm.index) return true;
+    const before = t.slice(Math.max(0, fm.index - 16), fm.index);
+    return /(pa|para|del|al)\s+(ese|esa|este|esta|el|la)?\s*$/.test(before);
+  })();
+
   if (
     (attrs.storageDevice ||
       attrs.powerDevice ||
       attrs.networkDevice ||
       attrs.powerBackup) &&
     (attrs.kind === "camera" ||
+      classSubjectOverRecorder ||
       // «Sistema de camaras» también cae en la rama kit sin la
       // palabra «kit»: ese «kit» es el sistema protegido, no el
       // producto. Con la palabra «kit» explícita manda el kit.
@@ -960,6 +987,41 @@ function parseAttributesFromText(text: string): PartialAttributes {
       attrs.kind === "recorder")
   ) {
     attrs.channels = parseInt(channelsMatch[1], 10);
+  }
+
+  // CORRECCIÓN DE CANTIDAD: el cliente corrige a mitad de
+  // conversación («no, perdón, eran 6 no 8», «mejor 6», «make it
+  // 6») y el dato corregido manda sobre el primero que se dijo.
+  // Sin esto, el historial mezclaba el 8 original con el 6
+  // corregido y la lectura literal se quedaba con el PRIMER
+  // número: la corrección se perdía en los turnos siguientes
+  // (visto en vivo el 2026-12-12: corregido a 6 en el turno 2, el
+  // turno 3 volvió a kits de 8). Se busca la ÚLTIMA corrección
+  // explícita del texto, solo con contexto de canales/cámaras.
+  if (
+    attrs.kind === "kit" ||
+    attrs.kind === "nvr" ||
+    attrs.kind === "dvr" ||
+    attrs.kind === "recorder" ||
+    attrs.kind === "camera"
+  ) {
+    const correctionRes = [
+      /\beran\s+(\d{1,3})\b/g,
+      /(\d{1,3})\s+no\s+(\d{1,3})\b/g,
+      /\bmejor\s+(\d{1,3})\b/g,
+      /\bal final\s+(\d{1,3})\b/g,
+      /(\d{1,3})\s+not\s+(\d{1,3})\b/g,
+      /\bmake it\s+(\d{1,3})\b/g,
+      /\bactually\s+(\d{1,3})\b/g,
+    ];
+    let corrected: number | null = null;
+    for (const re of correctionRes) {
+      for (const m of t.matchAll(re)) {
+        const n = parseInt(m[1], 10);
+        if (n >= 1 && n <= 128) corrected = n;
+      }
+    }
+    if (corrected !== null) attrs.channels = corrected;
   }
 
   return attrs;
@@ -4126,6 +4188,42 @@ function buildConversationDigest(
   return text.length > 0 ? text : undefined;
 }
 
+/**
+ * Resuelve el mensaje contra la lista de productos MOSTRADOS si
+ * trae una referencia ordinal («la segunda», «el primero que me
+ * mostraste», «la opción 2»): devuelve el contexto de ESA tarjeta
+ * (o de su gemelo de color si pide otro color y existe). Si el
+ * mensaje no referencia lo mostrado, devuelve null y el flujo
+ * sigue por los caminos de siempre.
+ */
+async function tryShownReference(
+  message: string,
+  shownTurns: ChatProductCard[][],
+  locale: Locale,
+): Promise<ChatCatalogContext | null> {
+  const refCard = resolveShownReference(message, shownTurns);
+  if (!refCard) return null;
+  const headerLine =
+    locale === "en"
+      ? "PRODUCT THE CUSTOMER IS REFERRING TO, PER THIS CONVERSATION (already shown before; answer about THIS product):"
+      : "PRODUCTO AL QUE EL CLIENTE SE REFIERE SEGÚN ESTA CONVERSACIÓN (ya se le mostró antes; responde sobre ESTE producto):";
+  const refColorWord = scoringText(message).match(
+    /\b(negro|black|blanco|white)\b/,
+  );
+  if (!refColorWord) {
+    return buildContextFromCards([refCard], locale, [headerLine]);
+  }
+  const wantBlack = /negro|black/.test(refColorWord[1]);
+  if (colorOfName(refCard.name) === (wantBlack ? "black" : "white")) {
+    return buildContextFromCards([refCard], locale, [headerLine]);
+  }
+  const twin = await findColorTwin(refCard, wantBlack, locale);
+  if (twin) {
+    return buildContextFromCards([twin], locale, [headerLine]);
+  }
+  return null;
+}
+
 async function buildChatCatalogContextInner(
   message: string,
   locale: Locale,
@@ -4190,6 +4288,33 @@ async function buildChatCatalogContextInner(
   // heredan y corrigen lo de los turnos anteriores) queda registrada
   // para el estado de conversación que recibe el modelo al redactar.
   sink.needSummary = summarizeNeed(attrs, locale);
+
+  // REFERENCIA EXPLÍCITA A LO MOSTRADO: «el primero que me
+  // mostraste», «the first one you showed me» nombran la lista
+  // enseñada AUNQUE el mensaje también traiga familia («volviendo
+  // al motor, el primero que me mostraste, ¿cuánto era?» trae
+  // familia portón y la guarda de la anáfora —que exige mensaje
+  // sin atributos— lo saltaba y la búsqueda nueva respondía con
+  // otro producto: fallo en vivo del 2026-12-12). Con la marca
+  // explícita de referencia, la lista mostrada manda.
+  if (conversation?.shownTurns && conversation.shownTurns.length > 0) {
+    const explicitShownRef =
+      /que me (mostraste|ensenaste|diste)|you showed|you (gave|sent) me/.test(
+        scoringText(message),
+      );
+    if (explicitShownRef) {
+      try {
+        const ref = await tryShownReference(
+          message,
+          conversation.shownTurns,
+          locale,
+        );
+        if (ref) return ref;
+      } catch (error) {
+        console.error("[chat] fallo la referencia explícita:", error);
+      }
+    }
+  }
   // ANÁFORA: el mensaje no trae un pedido nuevo («cuanto sale ese?»,
   // «y en negro?», «y ese?»): reacciona a los productos que la
   // respuesta anterior presentó, y el contexto correcto son ESOS
@@ -4212,36 +4337,15 @@ async function buildChatCatalogContextInner(
     if (!currentAttrs && anaphora) {
       // REFERENCIA A LO MOSTRADO (memoria conversacional): el
       // widget manda los SKU enseñados en cada turno, así que la
-      // referencia ordinal («la segunda», «el primero que me
-      // mostraste», «la opción 2») se resuelve contra esa lista
-      // EXACTA, no parseando la prosa de la respuesta anterior.
-      // Con color («la segunda pero en negro») manda el gemelo de
-      // color de esa misma tarjeta; si no hay gemelo, sigue el
-      // camino de color de siempre sobre la búsqueda anterior.
+      // referencia ordinal («la segunda», «la opción 2») se
+      // resuelve contra esa lista EXACTA, no parseando la prosa
+      // de la respuesta anterior. Si no resuelve, siguen los
+      // caminos de color y de prosa de siempre.
       const shownTurns = conversation?.shownTurns ?? [];
       if (shownTurns.length > 0) {
         try {
-          const refCard = resolveShownReference(message, shownTurns);
-          if (refCard) {
-            const headerLine =
-              locale === "en"
-                ? "PRODUCT THE CUSTOMER IS REFERRING TO, PER THIS CONVERSATION (already shown before; answer about THIS product):"
-                : "PRODUCTO AL QUE EL CLIENTE SE REFIERE SEGÚN ESTA CONVERSACIÓN (ya se le mostró antes; responde sobre ESTE producto):";
-            const refColorWord = scoringText(message).match(
-              /\b(negro|black|blanco|white)\b/,
-            );
-            if (!refColorWord) {
-              return buildContextFromCards([refCard], locale, [headerLine]);
-            }
-            const wantBlack = /negro|black/.test(refColorWord[1]);
-            if (colorOfName(refCard.name) === (wantBlack ? "black" : "white")) {
-              return buildContextFromCards([refCard], locale, [headerLine]);
-            }
-            const twin = await findColorTwin(refCard, wantBlack, locale);
-            if (twin) {
-              return buildContextFromCards([twin], locale, [headerLine]);
-            }
-          }
+          const ref = await tryShownReference(message, shownTurns, locale);
+          if (ref) return ref;
         } catch (error) {
           console.error("[chat] fallo la referencia a lo mostrado:", error);
         }

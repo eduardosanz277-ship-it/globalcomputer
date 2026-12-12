@@ -315,6 +315,11 @@ export async function handleChatMessage(
   if (llmConfigured) {
     const systemPrompt = [
       getChatSystemPrompt(locale),
+      leadSynced
+        ? locale === "en"
+          ? "\nCONTACT DETAILS RECEIVED: the customer just left their contact details in this message and the system ALREADY saved them as a lead. Thank them briefly and confirm an advisor will reach out. NEVER say you cannot take or save personal information: it is already registered."
+          : "\nDATOS DE CONTACTO RECIBIDOS: el cliente acaba de dejar sus datos en este mensaje y el sistema YA los guardó como lead. Dale las gracias en breve y confírmale que un asesor lo va a contactar. NUNCA digas que no puedes tomar ni guardar datos personales: ya quedaron registrados."
+        : "",
       catalog.conversationState
         ? `\nESTADO DE LA CONVERSACIÓN (memoria de esta sesión: lo ya pedido y lo ya mostrado; úsalo para referencias, correcciones y continuidad):\n${catalog.conversationState}`
         : "",
