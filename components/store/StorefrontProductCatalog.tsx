@@ -614,11 +614,86 @@ export function StorefrontProductCatalog({ catalog, priceTier }: Props) {
   const listingHrefRef = useRef(listingHref);
   listingHrefRef.current = listingHref;
 
+  /**
+   * Clave de la llegada «atrás» a `href` que aplica a la entrada
+   * guardada, o `null` si no hay ninguna:
+   * - `pop:<ts>`: llegada SPA registrada (la «pop» persistida por
+   *   `lib/history-trail` o la que los botones «Volver» registran en el
+   *   clic), reciente y posterior a la salida del listado.
+   * - `bf:<timeOrigin>`: el documento actual ES una travesía atrás/
+   *   adelante con recarga completa (el tipo de navegación del propio
+   *   documento es `back_forward`). En ese caso el `popstate` pudo
+   *   dispararse antes de que existiera cualquier listener y la llegada
+   *   persistida nunca se escribió (verificado en vivo: con la ficha
+   *   tardando en cargar, la travesía recargaba el documento y la señal
+   *   «pop» no existía al correr el intento); el tipo de navegación es
+   *   la señal y el origen del documento identifica esa llegada sin
+   *   ambigüedad. Solo se honra recién cargado el documento y con una
+   *   entrada reciente.
+   * La guarda de «ya restaurada» (`restoredFor`) la aplican los
+   * consumidores, no esta función.
+   */
+  const backArrivalKey = (href: string): string | null => {
+    const entry = readListingScroll(href);
+    if (!entry) return null;
+    const arrivals = [readLastPopArrival(), readLastBackArrival()]
+      .filter(
+        (arrival): arrival is { href: string; at: number } =>
+          arrival != null && arrival.href === href,
+      )
+      .map((arrival) => arrival.at);
+    if (arrivals.length > 0) {
+      const arrivalAt = Math.max(...arrivals);
+      if (
+        Date.now() - arrivalAt <= 10 * 60_000 &&
+        arrivalAt >= entry.at - 2_000
+      ) {
+        return `pop:${arrivalAt}`;
+      }
+    }
+    const navEntry = performance.getEntriesByType("navigation")[0] as
+      | PerformanceNavigationTiming
+      | undefined;
+    if (
+      navEntry?.type === "back_forward" &&
+      performance.now() < 20_000 &&
+      Date.now() - entry.at <= 30 * 60_000
+    ) {
+      return `bf:${Math.round(performance.timeOrigin)}`;
+    }
+    return null;
+  };
+
   useEffect(() => {
     const root = catalogRootRef.current;
     let rafId = 0;
     const savePosition = () => {
-      saveListingScroll(listingHrefRef.current, window.scrollY);
+      /**
+       * Con una restauración de posición pendiente (o recién hecha y
+       * aún dentro de la ventana de la llegada), la posición actual
+       * puede ser transitoria (el remontaje del listado la deja en 0) y
+       * guardarla pisaría la posición buena antes de que la restauración
+       * la consuma o justo después de consumida. Sin posición buena que
+       * proteger (`y <= 0`) o sin llegada atrás viva, se guarda con
+       * normalidad. El guardado del clic en una tarjeta no pasa por
+       * aquí: ese sí debe registrar la posición real de salida aunque
+       * sea 0.
+       */
+      const hrefNow = listingHrefRef.current;
+      const key = backArrivalKey(hrefNow);
+      if (key) {
+        const entryNow = readListingScroll(hrefNow);
+        if (entryNow && entryNow.y > 0) {
+          if (entryNow.restoredFor !== key) return;
+          if (window.scrollY === 0) {
+            const arrivalAt = key.startsWith("pop:")
+              ? Number(key.slice("pop:".length))
+              : Date.now();
+            if (Date.now() - arrivalAt <= 12_000) return;
+          }
+        }
+      }
+      saveListingScroll(hrefNow, window.scrollY);
     };
     const onScroll = () => {
       if (rafId) return;
@@ -654,68 +729,194 @@ export function StorefrontProductCatalog({ catalog, priceTier }: Props) {
 
   /**
    * Restauración al volver: SOLO corre cuando la llegada a esta URL
-   * exacta es un paso atrás registrado (la llegada «pop» persistida por
-   * `lib/history-trail` o la llegada que los botones «Volver» del sitio
-   * registran en el clic), es posterior a la última posición guardada y
-   * no se ha restaurado ya. Una navegación nueva nunca restaura: el
-   * listado arranca arriba como siempre. La posición se reaplica en un
-   * bucle corto porque la altura del documento crece mientras cargan las
-   * imágenes (la posición guardada se recortaría al primer intento); si
-   * al final la posición no se alcanza, manda el ancla del producto.
+   * exacta es un paso atrás (la llegada «pop» persistida por
+   * `lib/history-trail`, la que los botones «Volver» del sitio registran
+   * en el clic, o una travesía con recarga completa cuyo tipo de
+   * navegación es `back_forward`; ver `backArrivalKey`), es posterior a
+   * la última posición guardada y no se ha restaurado ya. Una
+   * navegación nueva nunca restaura: el listado arranca arriba como
+   * siempre.
+   *
+   * El intento no puede colgar solo del montaje ni de un efecto con
+   * dependencias: al volver, Next conserva la instancia del componente
+   * (la URL del listado no cambia) y la re-renderiza cuando llega el
+   * refetch del servidor, y ESE remontaje es el que dejaba la vista en 0
+   * (verificado en vivo: la posición nativa volvía bien y caía a 0 a los
+   * ~200 ms). Por eso el intento se dispara en cada commit del
+   * componente, en un sondeo corto tras el montaje y cada `popstate`, y
+   * la posición se reaplica en un bucle que gana al remontaje y al
+   * crecimiento de la altura mientras cargan las imágenes; si un
+   * remontaje tardío vuelve a tumbar la vista tras restaurarla, el
+   * bucle se relanza mientras la llegada siga fresca. Si la posición
+   * guardada se perdió pisada por un guardado transitorio (la entrada
+   * quedó en 0 DESPUÉS de la llegada) o la página quedó más corta que
+   * la posición, manda el ancla: la tarjeta del producto que se abrió.
    */
-  const restoreAttemptKeyRef = useRef<string | null>(null);
+  const restoreTimerRef = useRef<number | null>(null);
+  const lastUserIntentAtRef = useRef(0);
+  const attemptListingRestoreRef = useRef<() => boolean>(() => false);
+
+  attemptListingRestoreRef.current = () => {
+    const href = listingHrefRef.current;
+    const entry = readListingScroll(href);
+    if (!entry) return false;
+    const key = backArrivalKey(href);
+    if (!key) return false;
+
+    const startLoop = () => {
+      if (restoreTimerRef.current) {
+        window.clearInterval(restoreTimerRef.current);
+      }
+      const startedAt = Date.now();
+      let stableChecks = 0;
+      let userTookControl = false;
+      const onUserIntent = () => {
+        userTookControl = true;
+      };
+      window.addEventListener("wheel", onUserIntent, { passive: true });
+      window.addEventListener("touchmove", onUserIntent, { passive: true });
+      window.addEventListener("keydown", onUserIntent);
+      window.addEventListener("pointerdown", onUserIntent, { passive: true });
+      const timer = window.setInterval(() => {
+        const maxScroll = Math.max(
+          0,
+          document.documentElement.scrollHeight - window.innerHeight,
+        );
+        const target = Math.min(entry.y, maxScroll);
+        if (!userTookControl && Math.abs(window.scrollY - target) > 2) {
+          window.scrollTo({ top: target, left: 0, behavior: "auto" });
+          stableChecks = 0;
+        } else if (maxScroll >= entry.y) {
+          stableChecks += 1;
+        }
+        const elapsed = Date.now() - startedAt;
+        if (
+          userTookControl ||
+          (stableChecks >= 5 && maxScroll >= entry.y) ||
+          elapsed > 5_000
+        ) {
+          window.clearInterval(timer);
+          window.removeEventListener("wheel", onUserIntent);
+          window.removeEventListener("touchmove", onUserIntent);
+          window.removeEventListener("keydown", onUserIntent);
+          window.removeEventListener("pointerdown", onUserIntent);
+          if (restoreTimerRef.current === timer) {
+            restoreTimerRef.current = null;
+          }
+          /** La página quedó más corta que la posición guardada: ancla. */
+          if (!userTookControl && maxScroll < entry.y - 80 && entry.slug) {
+            scrollToListingProductAnchor(entry.slug);
+          }
+        }
+      }, 120);
+      restoreTimerRef.current = timer;
+    };
+
+    if (entry.restoredFor === key) {
+      /**
+       * Ya restaurada para esta llegada, pero un remontaje tardío (el
+       * refetch del servidor puede tardar segundos) volvió a tumbar la
+       * vista: el bucle se relanza solo si la vista quedó ARRIBA del
+       * todo (la firma del remontaje es scrollY = 0; una posición
+       * intermedia es el usuario deslizando y no se toca), la llegada
+       * sigue fresca y el usuario no acaba de tomar el control.
+       */
+      if (restoreTimerRef.current) return true;
+      if (entry.y <= 80) return false;
+      const arrivalAt = key.startsWith("pop:")
+        ? Number(key.slice("pop:".length))
+        : Number.NaN;
+      const fresh = Number.isFinite(arrivalAt)
+        ? Date.now() - arrivalAt <= 12_000
+        : performance.now() < 20_000;
+      if (!fresh) return false;
+      if (Date.now() - lastUserIntentAtRef.current < 1_500) return false;
+      if (window.scrollY > 2) return false;
+      startLoop();
+      return true;
+    }
+
+    if (entry.y <= 0) {
+      /**
+       * La posición se perdió pisada por un guardado transitorio tras
+       * la llegada (el remontaje dejó la vista en 0 y ese 0 se guardó
+       * encima): solo se acepta como pisada si el guardado es POSTERIOR
+       * a la llegada `pop` registrada; entonces manda el ancla, la
+       * tarjeta del producto que se abrió.
+       */
+      if (!entry.slug || !key.startsWith("pop:")) return false;
+      const arrivalAt = Number(key.slice("pop:".length));
+      if (!Number.isFinite(arrivalAt) || entry.at < arrivalAt) return false;
+      markListingScrollRestored(href, key);
+      const slug = entry.slug;
+      window.setTimeout(() => scrollToListingProductAnchor(slug), 350);
+      window.setTimeout(() => scrollToListingProductAnchor(slug), 1_000);
+      return true;
+    }
+
+    markListingScrollRestored(href, key);
+    startLoop();
+    return true;
+  };
 
   useLayoutEffect(() => {
-    const href = listingHref;
-    const arrivals = [readLastPopArrival(), readLastBackArrival()]
-      .filter(
-        (arrival): arrival is { href: string; at: number } =>
-          arrival != null && arrival.href === href,
-      )
-      .map((arrival) => arrival.at);
-    if (arrivals.length === 0) return;
-    const arrivalAt = Math.max(...arrivals);
-    if (Date.now() - arrivalAt > 10 * 60_000) return;
-    const attemptKey = `${href}|${arrivalAt}`;
-    if (restoreAttemptKeyRef.current === attemptKey) return;
-    const entry = readListingScroll(href);
-    if (!entry || entry.y <= 0) return;
-    /** La llegada debe ser posterior a la salida del listado. */
-    if (arrivalAt < entry.at - 2_000) return;
-    if (entry.restoredFor === arrivalAt) return;
-    restoreAttemptKeyRef.current = attemptKey;
-    markListingScrollRestored(href, arrivalAt);
-
-    let cancelled = false;
-    const startedAt = Date.now();
-    let stableChecks = 0;
-    const timer = window.setInterval(() => {
-      if (cancelled) return;
-      const maxScroll = Math.max(
-        0,
-        document.documentElement.scrollHeight - window.innerHeight,
-      );
-      const target = Math.min(entry.y, maxScroll);
-      if (Math.abs(window.scrollY - target) > 2) {
-        window.scrollTo({ top: target, left: 0, behavior: "auto" });
-        stableChecks = 0;
-      } else if (maxScroll >= entry.y) {
-        stableChecks += 1;
-      }
-      const elapsed = Date.now() - startedAt;
-      if ((stableChecks >= 3 && maxScroll >= entry.y) || elapsed > 3_000) {
-        window.clearInterval(timer);
-        /** La página quedó más corta que la posición guardada: ancla. */
-        if (maxScroll < entry.y - 80 && entry.slug) {
-          scrollToListingProductAnchor(entry.slug);
-        }
-      }
-    }, 120);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
+    attemptListingRestoreRef.current();
   }, [listingHref]);
+
+  useEffect(() => {
+    attemptListingRestoreRef.current();
+  });
+
+  useEffect(() => {
+    /**
+     * La señal de llegada puede aparecer DESPUÉS de los primeros
+     * commits del regreso: la llegada «pop» la persiste otro listener
+     * durante el mismo `popstate` y el remontaje del listado corre
+     * antes (verificado en vivo: los commits del regreso precedían a la
+     * persistencia por decenas de ms, y el listener `popstate` propio
+     * se registra en este montaje, cuando el `popstate` del regreso ya
+     * ocurrió). Por eso, además de los intentos por commit, un sondeo
+     * corto tras cada montaje y cada `popstate` reintenta hasta que la
+     * señal exista; las guardas del intento lo hacen inocuo cuando no
+     * hay nada que restaurar.
+     */
+    const onUserIntent = () => {
+      lastUserIntentAtRef.current = Date.now();
+    };
+    window.addEventListener("wheel", onUserIntent, { passive: true });
+    window.addEventListener("touchmove", onUserIntent, { passive: true });
+    window.addEventListener("keydown", onUserIntent);
+    window.addEventListener("pointerdown", onUserIntent, { passive: true });
+    let poller: number | null = null;
+    const startPolling = () => {
+      if (poller) window.clearInterval(poller);
+      const pollStartedAt = Date.now();
+      poller = window.setInterval(() => {
+        attemptListingRestoreRef.current();
+        if (Date.now() - pollStartedAt > 4_000) {
+          if (poller) window.clearInterval(poller);
+          poller = null;
+        }
+      }, 150);
+    };
+    startPolling();
+    const onPopState = () => {
+      startPolling();
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => {
+      window.removeEventListener("wheel", onUserIntent);
+      window.removeEventListener("touchmove", onUserIntent);
+      window.removeEventListener("keydown", onUserIntent);
+      window.removeEventListener("pointerdown", onUserIntent);
+      window.removeEventListener("popstate", onPopState);
+      if (poller) window.clearInterval(poller);
+      if (restoreTimerRef.current) {
+        window.clearInterval(restoreTimerRef.current);
+        restoreTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const activeFilterCount = useMemo(() => {
     let n = 0;

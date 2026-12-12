@@ -30,11 +30,12 @@ export type ListingScrollEntry = {
   /** Última vez que se guardó la posición (ms). */
   at: number;
   /**
-   * Marca de tiempo de la llegada «atrás» ya restaurada con esta
-   * entrada: una misma llegada no restaura dos veces (remontajes del
-   * componente, doble efecto en desarrollo, etc.).
+   * Clave de la llegada «atrás» ya restaurada con esta entrada
+   * (`pop:<marca de tiempo>` o `bf:<origen del documento>`): una misma
+   * llegada no restaura dos veces (remontajes del componente, doble
+   * efecto en desarrollo, etc.).
    */
-  restoredFor?: number;
+  restoredFor?: string;
 };
 
 type ListingScrollMap = Record<string, ListingScrollEntry>;
@@ -60,7 +61,7 @@ function readMap(): ListingScrollMap {
           slug: typeof entry.slug === "string" ? entry.slug : null,
           at: entry.at,
           restoredFor:
-            typeof entry.restoredFor === "number"
+            typeof entry.restoredFor === "string"
               ? entry.restoredFor
               : undefined,
         };
@@ -111,15 +112,15 @@ export function readListingScroll(href: string): ListingScrollEntry | null {
   return readMap()[href] ?? null;
 }
 
-/** Marca la entrada de `href` como ya restaurada para la llegada `arrivalAt`. */
+/** Marca la entrada de `href` como ya restaurada para la llegada `arrivalKey`. */
 export function markListingScrollRestored(
   href: string,
-  arrivalAt: number,
+  arrivalKey: string,
 ): void {
   if (typeof window === "undefined" || !href) return;
   const map = readMap();
   const entry = map[href];
   if (!entry) return;
-  map[href] = { ...entry, restoredFor: arrivalAt };
+  map[href] = { ...entry, restoredFor: arrivalKey };
   writeMap(map);
 }
