@@ -36,6 +36,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: url("/privacy"), changeFrequency: "yearly", priority: 0.3 },
     { url: url("/terms"), changeFrequency: "yearly", priority: 0.3 },
     { url: url("/shipping-returns"), changeFrequency: "yearly", priority: 0.3 },
+    // Legales enlazadas en el footer que faltaban en el sitemap (vuelta SEO 3).
+    { url: url("/warranty"), changeFrequency: "yearly", priority: 0.3 },
+    { url: url("/accessibility"), changeFrequency: "yearly", priority: 0.3 },
   ];
 
   try {
