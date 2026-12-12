@@ -2,6 +2,14 @@
 const nextConfig = {
   async redirects() {
     return [
+      // /catalog a secas no tiene página (404 verificado en la vuelta SEO 2);
+      // los listados reales viven en /catalog/<slug> y NO se tocan: esta
+      // regla es exacta, sin comodín. El catálogo general es /products.
+      {
+        source: "/catalog",
+        destination: "/products",
+        permanent: true,
+      },
       {
         source: "/auth/login",
         destination: "/login",
