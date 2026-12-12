@@ -942,27 +942,6 @@ function parseAttributesFromText(text: string): PartialAttributes {
     attrs.kind = null;
   }
 
-  // El precio de la INSTALACIÓN no es un producto: en «cuanto
-  // cuesta instalar 4 camaras en una casa?» el sujeto es el
-  // SERVICIO (lo cotiza un técnico y el chat deriva a un asesor);
-  // las «camaras» son lo que se instala. Con el pool de la familia,
-  // esa mención devolvía 6 tarjetas de cámaras en una pregunta de
-  // servicio que debe ir sin tarjetas (regresión detectada por la
-  // batería de 78, 2026-12-12). Solo el precio DEL SERVICIO anula
-  // la familia: «quiero instalar un kit, ¿cuál me recomiendas?»
-  // sigue siendo un pedido de producto.
-  const servicePriceAsk =
-    /(cuanto|que)\s+(cuesta|vale|sale|cobran?)\s+(instalar|la instalacion|instalacion)/.test(
-      t,
-    ) ||
-    /(precio|costo)\s+de\s+(instalacion|instalar)/.test(t) ||
-    /how much.*\binstall/.test(t) ||
-    /\binstall(ation)?\s+(cost|price|quote)/.test(t);
-  if (servicePriceAsk && (attrs.kind === "camera" || attrs.kind === "kit")) {
-    attrs.kind = null;
-    attrs.channels = null;
-  }
-
   // La clase-sustantivo manda sobre la mención de propósito: en
   // «fuente de poder pa las camaras» la familia cámara salió de la
   // mención de propósito, no del producto pedido; si se queda, el
@@ -4370,6 +4349,35 @@ async function buildChatCatalogContextInner(
   // derivación, decida lo que decida la interpretación.
   if (/\bdron(es)?\b|\bdrones?\b/.test(scoringText(message))) {
     return { cards: [], contextText: "", productSearch: true };
+  }
+  // EL PRECIO DE LA INSTALACIÓN ES UN SERVICIO, NO UN PRODUCTO:
+  // en «cuanto cuesta instalar 4 camaras en una casa?» el sujeto
+  // es el servicio (lo cotiza un técnico; el chat deriva a un
+  // asesor) y las cámaras son lo que se instala. Anular la familia
+  // no bastaba: la vista por conceptos sin familia validaba
+  // cámaras con el concepto suelto «camara» (en vivo, 2026-12-12:
+  // 6 tarjetas junto a la derivación correcta). Sin tarjetas y
+  // con derivación, determinista. Si el mismo mensaje TAMBIÉN
+  // pide un producto para comprar («quiero 4 camaras, ¿cuánto
+  // cuesta instalarlas?»), el flujo normal manda: tarjetas del
+  // producto y la derivación sale de la palabra clave del
+  // servicio en el detector de handoff.
+  {
+    const st = scoringText(message);
+    const servicePriceAsk =
+      /(cuanto|que)\s+(cuesta|vale|sale|cobran?)\s+(instalar|la instalacion|instalacion)/.test(
+        st,
+      ) ||
+      /(precio|costo)\s+de\s+(instalacion|instalar)/.test(st) ||
+      /how much.*\binstall/.test(st) ||
+      /\binstall(ation)?\s+(cost|price|quote)/.test(st);
+    const alsoBuys =
+      /\b(quiero|necesito|busco|comprar|venden|tienen|recomiendas?|recomiendame)\b/.test(
+        st,
+      );
+    if (servicePriceAsk && !alsoBuys) {
+      return { cards: [], contextText: "", productSearch: true };
+    }
   }
   // La necesidad acumulada (atributos finales de ESTE turno, que ya
   // heredan y corrigen lo de los turnos anteriores) queda registrada
