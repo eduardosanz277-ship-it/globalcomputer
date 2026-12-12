@@ -13,7 +13,7 @@ import {
   listStorefrontServiceCards,
 } from "@/modules/catalog/storefront-services.service";
 import { resolvePrimaryServiceImage } from "@/components/marketing/service-card-shared";
-import { socialMetadata, serviceJsonLd } from "@/lib/seo";
+import { breadcrumbJsonLd, socialMetadata, serviceJsonLd } from "@/lib/seo";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { getServerLocale } from "@/lib/i18n/server-locale";
 import { storefrontLocalizedText } from "@/modules/catalog/storefront-product.shared";
@@ -109,6 +109,15 @@ export default async function ServiceSlugPage({ params }: Props) {
     image: resolvePrimaryServiceImage(service.images),
   });
 
+  // JSON-LD BreadcrumbList (vuelta SEO 5): la misma jerarquía que el
+  // breadcrumb visual de esta página (Inicio → Servicios → servicio),
+  // con los nombres localizados servidos y las rutas reales.
+  const breadcrumbSchema = breadcrumbJsonLd([
+    { name: locale === "en" ? "Home" : "Inicio", path: "/" },
+    { name: locale === "en" ? "Services" : "Servicios", path: "/services" },
+    { name: displayName },
+  ]);
+
   const breadcrumbItems = [
     { label: <LocalizedText es="Inicio" en="Home" />, href: "/" },
     {
@@ -121,6 +130,7 @@ export default async function ServiceSlugPage({ params }: Props) {
   return (
     <main className="min-h-[60vh] bg-gradient-to-b from-muted/25 to-background lg:bg-background">
       <JsonLd data={serviceSchema} />
+      <JsonLd data={breadcrumbSchema} />
       <ServiceHeroBanner
         serviceName={service.name}
         serviceNameEn={service.name_en}

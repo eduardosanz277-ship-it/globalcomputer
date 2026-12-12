@@ -1,5 +1,5 @@
 import "./globals.css";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Inter, Outfit, Roboto } from "next/font/google";
 import { ScrollToTopOnPathname } from "@/components/ScrollToTopOnPathname";
@@ -42,6 +42,14 @@ const fontRoboto = Roboto({
   variable: "--font-roboto",
   display: "swap",
 });
+// theme-color global (vuelta SEO 5): el primario de marca del sitio
+// (#357fd2, tailwind.config) para la barra del navegador móvil. Ninguna
+// página lo declaraba; el set de iconos ya era coherente (favicon-48 +
+// apple-touch-icon en generateMetadata).
+export const viewport: Viewport = {
+  themeColor: "#357fd2",
+};
+
 export async function generateMetadata(): Promise<Metadata> {
   // Metadata por defecto localizada (auditoría SEO ronda 2, 2026-12-10):
   // la versión que indexa Google se sirve en inglés (cookie → Accept-Language
