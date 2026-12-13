@@ -60,6 +60,8 @@ export default async function ProductosDestacadosPage({ searchParams }: Props) {
     items: catalog.products.map((product) => ({
       name: storefrontProductDisplayName(product, locale),
       path: `/products/${product.slug}`,
+      priceClient: product.price_client,
+      inStock: product.stock > 0,
     })),
   });
 

@@ -47,6 +47,8 @@ export function SearchResultsPage({
     items: catalog.products.map((product) => ({
       name: storefrontProductDisplayName(product, locale),
       path: `/products/${product.slug}`,
+      priceClient: product.price_client,
+      inStock: product.stock > 0,
     })),
   });
 

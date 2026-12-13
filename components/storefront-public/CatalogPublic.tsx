@@ -158,6 +158,8 @@ export async function PublicCatalogPage({
       items: catalog.products.map((product) => ({
         name: storefrontProductDisplayName(product, locale),
         path: `/products/${product.slug}`,
+        priceClient: product.price_client,
+        inStock: product.stock > 0,
       })),
     });
 
@@ -268,6 +270,8 @@ export async function PublicCatalogPage({
       items: catalog.products.map((product) => ({
         name: storefrontProductDisplayName(product, locale),
         path: `/products/${product.slug}`,
+        priceClient: product.price_client,
+        inStock: product.stock > 0,
       })),
     });
 

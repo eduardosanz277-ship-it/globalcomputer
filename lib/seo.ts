@@ -214,6 +214,14 @@ export function serviceJsonLd({
  * filtrado); no se inventa ni se omite ningún producto visible. Devuelve
  * null si el listado servido está vacío, para no emitir un ItemList sin
  * elementos.
+ *
+ * Cada Product lleva `offers` con el precio PÚBLICO (`price_client`),
+ * en el mismo formato que la ficha (Search Console marcó error crítico
+ * de Fragmentos de productos el 2026-12-13 porque los Product del
+ * listado no traían offers, review ni aggregateRating). NUNCA precio
+ * de compañía: estos listados se sirven cacheados desde el borde para
+ * invitados. Sin precio público válido (> 0) el elemento va sin
+ * offers, como antes, antes que emitir un precio equivocado.
  */
 export function itemListJsonLd({
   name,
@@ -227,7 +235,13 @@ export function itemListJsonLd({
   totalItems?: number;
   /** Posición (1-based) del primer elemento dentro del total filtrado. */
   startPosition?: number;
-  items: { name: string; path: string }[];
+  items: {
+    name: string;
+    path: string;
+    /** Precio público (price_client); nunca el de compañía. */
+    priceClient?: number;
+    inStock?: boolean;
+  }[];
 }): Record<string, unknown> | null {
   const valid = items.filter(
     (item) => item.name.trim().length > 0 && item.path.trim().length > 0,
@@ -239,15 +253,33 @@ export function itemListJsonLd({
     name,
     url: `${SITE_URL}${path}`,
     numberOfItems: totalItems ?? valid.length,
-    itemListElement: valid.map((item, index) => ({
-      "@type": "ListItem",
-      position: startPosition + index,
-      item: {
-        "@type": "Product",
-        name: item.name.trim(),
-        url: `${SITE_URL}${item.path}`,
-      },
-    })),
+    itemListElement: valid.map((item, index) => {
+      const price = Number(item.priceClient);
+      const hasPublicPrice = Number.isFinite(price) && price > 0;
+      return {
+        "@type": "ListItem",
+        position: startPosition + index,
+        item: {
+          "@type": "Product",
+          name: item.name.trim(),
+          url: `${SITE_URL}${item.path}`,
+          ...(hasPublicPrice
+            ? {
+                offers: {
+                  "@type": "Offer",
+                  url: `${SITE_URL}${item.path}`,
+                  priceCurrency: "USD",
+                  price: price.toFixed(2),
+                  availability: item.inStock
+                    ? "https://schema.org/InStock"
+                    : "https://schema.org/BackOrder",
+                  itemCondition: "https://schema.org/NewCondition",
+                },
+              }
+            : {}),
+        },
+      };
+    }),
   };
 }
 
