@@ -1,9 +1,13 @@
 import type { Locale } from "@/components/i18n/translations";
 import { assertRemoteOk } from "@/lib/errors/rsc-network-error";
 import { attachJudgemeSummaries } from "@/lib/judgeme/judgeme.server";
-import type { StorefrontPriceTier } from "@/lib/storefront-pricing";
+import {
+  resolveStorefrontUnitPrice,
+  type StorefrontPriceTier,
+} from "@/lib/storefront-pricing";
 import { toPublicCatalogPageData } from "@/lib/storefront-public";
 import { getCatalogSupabase, withCatalogCache } from "@/lib/supabaseCatalogClient";
+import { storefrontLocalizedText } from "@/modules/catalog/storefront-product.shared";
 import {
   parseStorefrontCatalogPrice,
   parseStorefrontCatalogQuery,
@@ -106,6 +110,23 @@ const getCatalogFacets = withCatalogCache(
 );
 
 /**
+ * ¿Hay al menos un producto en oferta? (ámbito «offers» del RPC:
+ * descuento de cliente o de compañía aplicable). Lo usa el pie para
+ * NO enlazar «Ofertas» mientras la sección esté vacía (regla de
+ * Jose: el menú solo muestra secciones con productos; auditoría
+ * 2026-12-13, con 0 productos en /products/offers el enlace del pie
+ * llevaba a una sección muerta).
+ */
+export async function hasStorefrontOffers(): Promise<boolean> {
+  const facets = await getCatalogFacets({
+    p_scope: "offers",
+    p_scope_id: null,
+    p_scope_id2: null,
+  });
+  return facets.total > 0;
+}
+
+/**
  * Generales que el catálogo principal (/products) ofrece como filtro, por
  * slug: los que aportan sin duplicar la taxonomía de tipos. «Estilo de
  * Cámara» y «Tipo de Producto» quedan fuera a propósito (ya los cubren las
@@ -190,6 +211,399 @@ const getCatalogPage = withCatalogCache(
   },
 );
 
+/* ------------------------------------------------------------------ */
+/* Rescate de búsqueda por tokens (auditoría 2026-12-13)               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * El RPC del catálogo exige que la consulta ENTERA aparezca como
+ * subcadena contigua del texto buscable del producto: «camara domo
+ * hikvison», «grabador 8 canales», «fuente para camaras», «8 channel
+ * recorder» y «kit 8 camaras» devolvían 0 aunque el catálogo tiene
+ * el producto, porque una palabra de relleno («para»), una palabra
+ * que el nombre no repite («canales») o un error de dedo («hikvison»)
+ * rompían la subcadena. Este rescate SOLO corre cuando la búsqueda
+ * normal da 0: trocea la consulta en tokens con significado, busca
+ * cada token por la misma vía del RPC (unión de sus variantes y
+ * sinónimos ES/EN), intersecta los conjuntos y aplica filtros, orden
+ * y paginación aquí. Lo que hoy funciona no cambia: la búsqueda
+ * normal manda y el rescate es solo la red cuando aquella da cero.
+ */
+const SEARCH_STOPWORDS = new Set([
+  "para", "par", "pa", "de", "del", "la", "el", "los", "las", "un",
+  "una", "unos", "unas", "con", "sin", "por", "en", "y", "o", "a",
+  "al", "que", "the", "of", "for", "with", "and", "or", "quiero",
+  "necesito", "busco", "tienen", "venden", "hay", "me", "mi",
+]);
+
+const SEARCH_SYNONYMS: Record<string, string[]> = {
+  camara: ["camera"],
+  camaras: ["camara", "camera"],
+  camera: ["camara"],
+  cameras: ["camara", "camera"],
+  grabador: ["recorder"],
+  grabadora: ["recorder"],
+  grabadores: ["grabador", "recorder"],
+  recorder: ["grabador"],
+  canales: ["canal", "channel"],
+  canal: ["canales", "channel"],
+  channel: ["canal", "canales"],
+  channels: ["canal", "canales", "channel"],
+  domo: ["dome"],
+  dome: ["domo"],
+  fuente: ["power"],
+  fuentes: ["fuente", "power"],
+  disco: ["disk"],
+  discos: ["disco", "disk"],
+  disk: ["disco"],
+};
+
+function normalizeSearchToken(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+function tokenizeSearchQuery(raw: string): string[] {
+  const tokens = normalizeSearchToken(raw)
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length > 0)
+    .filter((t) => !SEARCH_STOPWORDS.has(t))
+    .filter((t) => t.length >= 2 || /^\d$/.test(t));
+  return [...new Set(tokens)];
+}
+
+function tokenVariants(token: string): string[] {
+  const variants = new Set<string>([token]);
+  for (const syn of SEARCH_SYNONYMS[token] ?? []) variants.add(syn);
+  if (token.length > 3 && token.endsWith("s")) {
+    variants.add(token.slice(0, -1));
+  }
+  if (token.length > 4 && token.endsWith("es")) {
+    variants.add(token.slice(0, -2));
+  }
+  return [...variants];
+}
+
+function levenshtein(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (Math.abs(m - n) > 2) return 99;
+  const row = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    let prev = row[0];
+    row[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const tmp = row[j];
+      row[j] = Math.min(
+        row[j] + 1,
+        row[j - 1] + 1,
+        prev + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+      prev = tmp;
+    }
+  }
+  return row[n];
+}
+
+/** Página de ids cruda del RPC (sin hidratar productos), para el rescate. */
+const fetchCatalogPageIds = withCatalogCache(
+  "storefront-catalog-page-ids",
+  async (
+    args: ScopeArgs & {
+      p_query: string;
+      p_page: number;
+    },
+  ): Promise<{ ids: string[]; total: number }> => {
+    const supabase = await getCatalogSupabase();
+    const { data, error } = await supabase.rpc("storefront_catalog_page", {
+      ...args,
+      p_tier: "client",
+      p_locale: "es",
+      p_brand_ids: null,
+      p_category_ids: null,
+      p_specific_ids: null,
+      p_price_min: null,
+      p_price_max: null,
+      p_stock: null,
+      p_discount_only: false,
+      p_sort: "relevance",
+      p_page_size: 100,
+    });
+    if (error) assertRemoteOk(error);
+    const row = (data ?? {}) as { ids?: unknown; filtered_count?: unknown };
+    return {
+      ids: Array.isArray(row.ids) ? row.ids.map(String) : [],
+      total: Number(row.filtered_count ?? 0),
+    };
+  },
+);
+
+const MAX_TOKEN_IDS = 8000;
+
+async function collectIdsForTerm(
+  scopeParams: ScopeArgs,
+  term: string,
+): Promise<Set<string>> {
+  const ids = new Set<string>();
+  let page = 0;
+  while (page < 80 && ids.size < MAX_TOKEN_IDS) {
+    const { ids: pageIds, total } = await fetchCatalogPageIds({
+      ...scopeParams,
+      p_query: term,
+      p_page: page,
+    });
+    for (const id of pageIds) ids.add(id);
+    if (pageIds.length === 0 || ids.size >= total) break;
+    page += 1;
+  }
+  return ids;
+}
+
+async function collectIdsForToken(
+  scopeParams: ScopeArgs,
+  token: string,
+): Promise<Set<string>> {
+  const union = new Set<string>();
+  for (const variant of tokenVariants(token)) {
+    const ids = await collectIdsForTerm(scopeParams, variant);
+    for (const id of ids) union.add(id);
+    if (union.size >= MAX_TOKEN_IDS) break;
+  }
+  return union;
+}
+
+function correctTokenFromVocab(
+  token: string,
+  vocab: string[],
+): string | null {
+  if (token.length < 4) return null;
+  const maxDist = token.length >= 7 ? 2 : 1;
+  let best: string | null = null;
+  let bestDist = maxDist + 1;
+  for (const word of vocab) {
+    if (Math.abs(word.length - token.length) > maxDist) continue;
+    const d = levenshtein(token, word);
+    if (d > 0 && d < bestDist) {
+      best = word;
+      bestDist = d;
+    }
+  }
+  return best;
+}
+
+async function getStorefrontProductsInOrderChunked(
+  ids: string[],
+): Promise<StorefrontProduct[]> {
+  const out: StorefrontProduct[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = await getStorefrontProductsInOrder(ids.slice(i, i + 100));
+    out.push(...chunk);
+  }
+  return out;
+}
+
+async function tokenSearchFallback(input: {
+  scopeParams: ScopeArgs;
+  query: string;
+  tier: StorefrontPriceTier;
+  locale: Locale;
+  brandIds: string[];
+  categoryIds: string[];
+  specificIds: string[];
+  priceMin: number | null;
+  priceMax: number | null;
+  stock: string[];
+  discountOnly: boolean;
+  sort: StorefrontCatalogSort;
+  page: number;
+  pageSize: number;
+  vocabBrands: string[];
+}): Promise<PageResult | null> {
+  const tokens = tokenizeSearchQuery(input.query);
+  if (tokens.length === 0) return null;
+
+  const vocab = new Set<string>([
+    ...input.vocabBrands.flatMap((name) =>
+      tokenizeSearchQuery(name).length > 0
+        ? normalizeSearchToken(name).split(/[^a-z0-9]+/).filter(Boolean)
+        : [],
+    ),
+    "camara", "camaras", "camera", "grabador", "recorder", "domo",
+    "dome", "bullet", "turret", "fuente", "disco", "duro", "kit",
+    "nvr", "dvr", "xvr", "switch", "poe", "alarma", "sensor",
+    "barrera", "motor", "porton", "canales", "canal", "channel",
+  ]);
+
+  const sets: Set<string>[] = [];
+  for (const token of tokens) {
+    let set = await collectIdsForToken(input.scopeParams, token);
+    if (set.size === 0) {
+      const corrected = correctTokenFromVocab(token, [...vocab]);
+      if (corrected && corrected !== token) {
+        set = await collectIdsForToken(input.scopeParams, corrected);
+      }
+    }
+    sets.push(set);
+  }
+  // Un token sin ningún resultado (una palabra que el catálogo no
+  // usa) no puede vaciar la búsqueda si los demás sí resuelven:
+  // se aparta y mandan los que sí tienen.
+  const nonEmpty = sets.filter((s) => s.size > 0);
+  if (nonEmpty.length === 0) return null;
+  // La intersección estricta dejaba fuera la clase pedida cuando
+  // los demás tokens son de PROPÓSITO: en «fuente para camaras»
+  // las fuentes reales no dicen «camaras» en su registro y la
+  // intersección solo dejaba cámaras (que sí mencionan su fuente
+  // de poder). El pool es la unión, con la intersección completa
+  // primero, y el orden final lo decide el acierto en el NOMBRE
+  // (tokenHitScore, con el primer token pesando triple): la clase
+  // nombrada manda sobre el propósito.
+  const matchedCount = new Map<string, number>();
+  for (const set of nonEmpty) {
+    for (const id of set) {
+      matchedCount.set(id, (matchedCount.get(id) ?? 0) + 1);
+    }
+  }
+  const firstSet = nonEmpty[0];
+  const fullMatch: string[] = [];
+  const rest: string[] = [];
+  for (const [id, count] of matchedCount) {
+    if (count === nonEmpty.length) fullMatch.push(id);
+    else if (firstSet.has(id) || count >= 2) rest.push(id);
+  }
+  let ids = [...fullMatch, ...rest];
+  if (ids.length === 0) return null;
+  ids = ids.slice(0, 2000);
+
+  let products = await getStorefrontProductsInOrderChunked(ids);
+
+  if (input.specificIds.length > 0) {
+    const supabase = await getCatalogSupabase();
+    const withSpec = new Set<string>();
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data, error } = await supabase
+        .from("product_characteristic_values")
+        .select("product_id")
+        .in("characteristic_specific_id", input.specificIds)
+        .in("product_id", ids.slice(i, i + 200));
+      if (error) assertRemoteOk(error);
+      for (const row of (data ?? []) as { product_id: string }[]) {
+        withSpec.add(String(row.product_id));
+      }
+    }
+    products = products.filter((p) => withSpec.has(p.id));
+  }
+
+  const unitOf = (p: StorefrontProduct) =>
+    resolveStorefrontUnitPrice(p, input.tier);
+  products = products.filter((p) => {
+    if (
+      input.brandIds.length > 0 &&
+      !input.brandIds.includes(p.brand_id)
+    ) {
+      return false;
+    }
+    if (
+      input.categoryIds.length > 0 &&
+      !(p.category_id && input.categoryIds.includes(p.category_id))
+    ) {
+      return false;
+    }
+    const unit = unitOf(p);
+    if (input.priceMin !== null && unit < input.priceMin) return false;
+    if (input.priceMax !== null && unit > input.priceMax) return false;
+    if (input.discountOnly) {
+      const base =
+        input.tier === "business" ? p.price_business : p.price_client;
+      const pct =
+        input.tier === "business"
+          ? p.discount_business_pct
+          : p.discount_client_pct;
+      if (!(pct > 0 && unit < base)) return false;
+    }
+    if (input.stock.length > 0) {
+      const stockOk =
+        (input.stock.includes("in_stock") && p.stock > 0) ||
+        (input.stock.includes("low") && p.stock > 0 && p.stock <= 5) ||
+        (input.stock.includes("out") && p.stock === 0);
+      if (!stockOk) return false;
+    }
+    return true;
+  });
+
+  const nameOf = (p: StorefrontProduct) =>
+    normalizeSearchToken(
+      storefrontLocalizedText(input.locale, p.name, p.name_en),
+    );
+  // Acierto por PALABRA COMPLETA, no por subcadena: con subcadena,
+  // la variante «power» de «fuente» calzaba dentro de «Powered by
+  // DarkFighter» y todas las cámaras Hikvision puntuaban como si
+  // fueran la fuente pedida (verificado contra la base, 2026-12-13:
+  // 19 cámaras con 4 puntos sobre las fuentes reales con 3).
+  const tokenVariantRes = tokens.map((token) =>
+    tokenVariants(token).map(
+      (v) =>
+        new RegExp(
+          `(^|[^a-z0-9])${v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9]|$)`,
+        ),
+    ),
+  );
+  const tokenHitScore = (p: StorefrontProduct) => {
+    const haystack = normalizeSearchToken(
+      `${storefrontLocalizedText(input.locale, p.name, p.name_en)} ${p.name} ${p.name_en ?? ""} ${p.sku}`,
+    );
+    let score = 0;
+    tokenVariantRes.forEach((res, idx) => {
+      if (res.some((re) => re.test(haystack))) {
+        // El primer token nombra la CLASE pedida («fuente» en
+        // «fuente para camaras»): su acierto en el nombre manda
+        // sobre los tokens de propósito, que las fichas de las
+        // cámaras también mencionan (auditoría 2026-12-13: la
+        // búsqueda devolvía cámaras por encima de las fuentes).
+        score += idx === 0 ? 3 : 1;
+      }
+    });
+    return score;
+  };
+  const byName = (a: StorefrontProduct, b: StorefrontProduct) =>
+    nameOf(a).localeCompare(nameOf(b)) || a.id.localeCompare(b.id);
+  products.sort((a, b) => {
+    switch (input.sort) {
+      case "price_asc":
+        return unitOf(a) - unitOf(b) || byName(a, b);
+      case "price_desc":
+        return unitOf(b) - unitOf(a) || byName(a, b);
+      case "name_asc":
+        return byName(a, b);
+      case "name_desc":
+        return -byName(a, b);
+      case "date_desc":
+        return b.updated_at.localeCompare(a.updated_at) || byName(a, b);
+      case "date_asc":
+        return a.updated_at.localeCompare(b.updated_at) || byName(a, b);
+      default:
+        return (
+          tokenHitScore(b) - tokenHitScore(a) ||
+          (matchedCount.get(b.id) ?? 0) - (matchedCount.get(a.id) ?? 0) ||
+          byName(a, b)
+        );
+    }
+  });
+
+  const total = products.length;
+  const size = Math.min(Math.max(input.pageSize, 1), 100);
+  const lastPage = Math.max(Math.ceil(total / size) - 1, 0);
+  const idx = Math.min(Math.max(input.page, 0), lastPage);
+  return {
+    products: products.slice(idx * size, (idx + 1) * size),
+    filteredCount: total,
+    pageIndex: idx,
+  };
+}
+
 /**
  * Página del catálogo de tienda: filtra, ordena y pagina en la base de datos
  * con el estado de la URL, y devuelve solo los productos visibles.
@@ -252,12 +666,43 @@ export async function loadStorefrontCatalogPage(
         }
       : facets;
 
-  const products = await attachJudgemeSummaries(page.products);
+  // Rescate por tokens: SOLO cuando la búsqueda normal (subcadena
+  // completa en el RPC) devolvió cero con una consulta escrita. Si
+  // el rescate tampoco encuentra nada, manda el cero de siempre.
+  let effectivePage = page;
+  if (page.filteredCount === 0 && query.q) {
+    try {
+      const rescued = await tokenSearchFallback({
+        scopeParams,
+        query: query.q,
+        tier: priceTier,
+        locale,
+        brandIds: query.brandIds,
+        categoryIds: query.categoryIds,
+        specificIds: query.specificIds,
+        priceMin: parseStorefrontCatalogPrice(query.priceMin),
+        priceMax: parseStorefrontCatalogPrice(query.priceMax),
+        stock: query.stock,
+        discountOnly: query.discountOnly,
+        sort: effectiveSort,
+        page: query.page,
+        pageSize: query.pageSize,
+        vocabBrands: facets.brands.flatMap((b) =>
+          [b.name, b.name_en ?? ""].filter(Boolean),
+        ),
+      });
+      if (rescued && rescued.filteredCount > 0) effectivePage = rescued;
+    } catch (error) {
+      console.error("[catalog] fallo el rescate de búsqueda:", error);
+    }
+  }
+
+  const products = await attachJudgemeSummaries(effectivePage.products);
   const data: StorefrontCatalogPageData = {
     products,
     facets: visibleFacets,
-    filteredCount: page.filteredCount,
-    query: { ...query, page: page.pageIndex },
+    filteredCount: effectivePage.filteredCount,
+    query: { ...query, page: effectivePage.pageIndex },
     locale,
   };
   // Regla de Jose (auditoría 2026-12-13): el precio de compañía NUNCA sale

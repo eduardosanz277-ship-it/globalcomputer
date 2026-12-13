@@ -273,23 +273,22 @@ export async function handleChatMessage(
     }));
 
   // Contacto dejado por el cliente -> lead al CRM (nunca lanza).
+  // La sincronización del lead y la persistencia del mensaje NO
+  // bloquean la respuesta (auditoría ronda 2, latencia): el lead
+  // corre en paralelo con la recuperación del catálogo y solo se
+  // espera antes de construir el prompt, que es donde se usa; el
+  // registro del mensaje del cliente es best-effort y va sin
+  // esperar, porque persistMessage ya traga sus propios errores.
   const contact = detectContact(message);
-  let leadSynced = false;
-  if (contact.email || contact.phone) {
-    await syncLeadToCrm({ ...contact, message, history });
-    leadSynced = true;
-  }
-
-  await persistMessage({
-    sessionId: input.sessionId,
-    locale,
-    role: "user",
-    content: message,
-    contact: { ...contact, leadSynced },
-  });
+  const leadSyncPromise =
+    contact.email || contact.phone
+      ? syncLeadToCrm({ ...contact, message, history })
+          .then(() => true)
+          .catch(() => false)
+      : null;
 
   const handoff = detectHandoff(message);
-  const catalog = await buildChatCatalogContext(
+  const catalogPromise = buildChatCatalogContext(
     message,
     locale,
     history
@@ -302,6 +301,17 @@ export async function handleChatMessage(
       .map((m) => m.content)[0],
     history,
   );
+  let leadSynced = false;
+  if (leadSyncPromise) leadSynced = await leadSyncPromise;
+  const catalog = await catalogPromise;
+
+  void persistMessage({
+    sessionId: input.sessionId,
+    locale,
+    role: "user",
+    content: message,
+    contact: { ...contact, leadSynced },
+  });
 
   const whatsappUrl = buildChatWhatsappUrl(
     locale === "en"
@@ -413,6 +423,60 @@ export async function handleChatMessage(
     ].join("\n");
   }
 
+  // GARANTÍA DE LA REFERENCIA A LO MOSTRADO (auditoría 2026-12-13):
+  // si el contexto resolvió determinísticamente la tarjeta a la
+  // que el cliente se refiere («la segunda» → la segunda tarjeta
+  // enseñada), el texto final tiene que hablar de ESA tarjeta. Si
+  // la respuesta del modelo no la identifica ni por su SKU ni por
+  // su precio, está hablando de otro producto (en la auditoría,
+  // de la cámara componente del kit recomendado) y se sustituye
+  // por la presentación factual de la tarjeta referida, con el
+  // mismo patrón de la sustitución del resultado verificado.
+  if (reply && catalog.referredCard) {
+    const ref = catalog.referredCard;
+    const pricePlain = ref.price.toFixed(2);
+    const priceGrouped = ref.price.toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    const identifiesRef =
+      reply.includes(ref.sku) ||
+      reply.includes(pricePlain) ||
+      reply.includes(priceGrouped);
+    if (!identifiesRef) {
+      reply =
+        locale === "en"
+          ? `The one you are pointing to is ${ref.name} (SKU ${ref.sku}, ${ref.brand}) — public price $${pricePlain}.`
+          : `La que señalas es ${ref.name} (SKU ${ref.sku}, ${ref.brand}) — precio público $${pricePlain}.`;
+    }
+  }
+
+  // GARANTÍA DEL MODELO EXACTO (auditoría ronda 2): si el cliente
+  // escribió un modelo que existe y la capa de catálogo lo fijó,
+  // el texto final lo presenta con su precio aunque el modelo de
+  // lenguaje se vaya por los parecidos. Se antepone la línea
+  // factual sin borrar el resto de la respuesta.
+  if (reply && catalog.exactCard) {
+    const exact = catalog.exactCard;
+    const pricePlain = exact.price.toFixed(2);
+    const priceGrouped = exact.price.toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    const identifiesExact =
+      reply.includes(exact.sku) ||
+      reply.includes(pricePlain) ||
+      reply.includes(priceGrouped);
+    if (!identifiesExact) {
+      reply = [
+        locale === "en"
+          ? `Yes, we have the ${exact.name} (SKU ${exact.sku}, ${exact.brand}) — public price $${pricePlain}.`
+          : `Sí, tenemos el ${exact.name} (SKU ${exact.sku}, ${exact.brand}) — precio público $${pricePlain}.`,
+        reply,
+      ].join("\n\n");
+    }
+  }
+
   if (!reply) {
     // Respaldo amable (sin proveedor LLM o con fallo): no se fingen
     // respuestas; se muestran los resultados reales de la búsqueda del
@@ -442,7 +506,46 @@ export async function handleChatMessage(
     ].join("\n\n");
   }
 
-  await persistMessage({
+  // LA TARJETA RECOMENDADA EN EL TEXTO VA PRIMERA (auditoría
+  // 2026-12-13): el modelo recomendaba el kit Uniview de $278.99
+  // y las tarjetas lo dejaban en sexto lugar, detrás de cinco
+  // kits más caros: lo primero que el cliente veía no era lo
+  // recomendado. Si la respuesta nombra por su SKU una tarjeta
+  // que no es la primera, esa tarjeta abre la fila; el resto
+  // conserva su orden. Sin mención de SKU no se toca nada.
+  let finalCards = effectiveCards;
+  if (reply && effectiveCards.length > 1) {
+    const text = normalizeText(reply);
+    let bestIdx = -1;
+    let bestPos = Infinity;
+    effectiveCards.forEach((card, idx) => {
+      const pos = text.indexOf(normalizeText(card.sku));
+      if (pos >= 0 && pos < bestPos) {
+        bestPos = pos;
+        bestIdx = idx;
+      }
+    });
+    if (bestIdx > 0) {
+      finalCards = [
+        effectiveCards[bestIdx],
+        ...effectiveCards.filter((_, i) => i !== bestIdx),
+      ];
+    }
+  }
+  // El modelo exacto pedido por el cliente abre siempre la fila:
+  // es la respuesta a su pregunta, por encima de cualquier otra
+  // tarjeta que el texto mencione antes.
+  if (catalog.exactCard) {
+    const exactIdx = finalCards.findIndex((c) => c.id === catalog.exactCard?.id);
+    if (exactIdx > 0) {
+      finalCards = [
+        finalCards[exactIdx],
+        ...finalCards.filter((_, i) => i !== exactIdx),
+      ];
+    }
+  }
+
+  void persistMessage({
     sessionId: input.sessionId,
     locale,
     role: "assistant",
@@ -471,7 +574,7 @@ export async function handleChatMessage(
 
   return {
     reply,
-    products: effectiveCards,
+    products: finalCards,
     whatsappUrl,
     handoff: finalHandoff,
     llmConfigured,

@@ -16,6 +16,7 @@ import type { Locale } from "@/components/i18n/translations";
 import { MarketingBreadcrumb } from "@/components/marketing/MarketingBreadcrumb";
 import { ServiceCardLink } from "@/components/marketing/ServiceCardLink";
 import { ServicesListingAdvisorCta } from "@/components/marketing/ServicesListingAdvisorCta";
+import { ServicePoliciesBlock } from "@/components/marketing/ServicePoliciesBlock";
 import {
   resolvePrimaryServiceImage,
   resolveServiceGalleryImages,
@@ -160,8 +161,8 @@ export function pubServicesMetadata(locale: Locale): Metadata {
   const en = locale === "en";
   return {
     title: en
-      ? "Security camera, alarm and access control installation services in Florida"
-      : "Servicios de instalación de cámaras, alarmas y control de acceso en Florida",
+      ? "Security installation services in Florida"
+      : "Servicios de instalación de seguridad en Florida",
     description: en
       ? "Professional installation of security cameras, alarm systems, access control and maintenance in Florida. Free evaluation: 786-395-1076."
       : "Instalación profesional de cámaras de seguridad, sistemas de alarma, control de acceso y mantenimiento en Florida. Evaluación gratuita: 786-395-1076.",
@@ -229,6 +230,7 @@ export async function ServicesPublic() {
           ))}
         </div>
       </div>
+      <ServicePoliciesBlock />
       <ServicesListingAdvisorCta
         phoneDisplay={contact.phoneDisplay}
         phoneTel={contact.phoneTel}
@@ -389,6 +391,7 @@ export async function ServiceDetailPublic({
           phoneTel={contact.phoneTel}
         />
       </div>
+      <ServicePoliciesBlock />
       <ServiceOtherServicesSection services={otherServices} />
     </main>
   );

@@ -7,6 +7,7 @@ import { StoreCartCompatibles } from "@/components/store/StoreCartCompatibles";
 import { StoreCartLineItems } from "@/components/store/StoreCartLineItems";
 import { StoreCartOrderSummary } from "@/components/store/StoreCartOrderSummary";
 import { ManualQuoteShippingAddressSlideOver } from "@/components/store/ManualQuoteShippingAddressSlideOver";
+import { ReorderResultBanner } from "@/components/store/ReorderResultBanner";
 import { useCartProductsMap } from "@/components/store/useCartProductsMap";
 import { useGcCart } from "@/components/store/useGcCart";
 import { useManualQuoteSubmit } from "@/components/store/useManualQuoteSubmit";
@@ -43,7 +44,9 @@ export function StoreCartView({
 
   if (items.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-10 text-center md:py-14">
+      <>
+        <ReorderResultBanner />
+        <div className="flex flex-col items-center justify-center py-10 text-center md:py-14">
         <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-2xl border border-border/60 bg-white/60 shadow-inner">
           <ShoppingBasket
             className="h-10 w-10 text-muted-foreground"
@@ -65,7 +68,8 @@ export function StoreCartView({
         >
           {t("storefront.cart.continueShopping")}
         </Link>
-      </div>
+        </div>
+      </>
     );
   }
 
@@ -82,7 +86,9 @@ export function StoreCartView({
   }
 
   return (
-    <div className="mx-auto grid max-w-7xl gap-5 px-4 py-4 sm:px-6 sm:py-6 md:gap-6 lg:grid-cols-12 lg:gap-8 lg:px-8 lg:py-10">
+    <>
+      <ReorderResultBanner />
+      <div className="mx-auto grid max-w-7xl gap-5 px-4 py-4 sm:px-6 sm:py-6 md:gap-6 lg:grid-cols-12 lg:gap-8 lg:px-8 lg:py-10">
       <div className={cn("space-y-3 lg:col-span-8")}>
         <div className="flex justify-end">
           <StoreCartClearButton runCartMutation={runCartMutation} />
@@ -124,6 +130,7 @@ export function StoreCartView({
         submitting={quoteLoading}
         onSubmit={submitManualQuote}
       />
-    </div>
+      </div>
+    </>
   );
 }

@@ -17,13 +17,14 @@ import type { StorefrontPriceTier } from "@/lib/storefront-pricing";
 import type { StorefrontProduct } from "@/modules/catalog/storefront-product.shared";
 import type { ShippingQuote } from "@/modules/shipping/shipping.types";
 import { cn } from "@/utils/cn";
-import { Gift, Info, Loader2, MessageCircle, Store } from "lucide-react";
+import { FileDown, Gift, Info, Loader2, MessageCircle, Store } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { formatClientError } from "@/lib/errors/format-client-error";
 import { toast } from "react-toastify";
 import { GuestAccountBanner } from "@/components/store/GuestAccountBanner";
 import { ProductPaymentHoldNotice } from "@/components/store/ProductPaymentHoldNotice";
+import { useCartQuoteDownload } from "@/components/store/useCartQuoteDownload";
 import { usePickupOrderSubmit } from "@/components/store/usePickupOrderSubmit";
 
 /** Skeleton de importe: misma caja que el número para no cambiar la altura de la fila. */
@@ -117,6 +118,7 @@ export function StoreCartOrderSummary({
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const checkoutLockRef = useRef(false);
   const { pickupLoading, submitPickupOrder } = usePickupOrderSubmit(items);
+  const { quotePdfLoading, downloadQuote } = useCartQuoteDownload(items);
   const [liveOffer, setLiveOffer] = useState<PublicSiteOffer | null>(null);
   const [shippingQuote, setShippingQuote] = useState<ShippingQuote | null>(
     null,
@@ -620,6 +622,9 @@ export function StoreCartOrderSummary({
                 {formatUsd(shippingTotal)}
               </CartAmountValue>
             </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {t("storefront.cart.shippingEstimateNote")}
+            </p>
           </>
         )}
 
@@ -684,6 +689,36 @@ export function StoreCartOrderSummary({
           >
             {t("storefront.cart.continueShopping")}
           </Link>
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            className={cn(
+              "w-full gap-2 rounded-xl",
+              "md:flex-1 lg:h-10 lg:flex-none lg:w-full",
+            )}
+            disabled={
+              loading ||
+              items.length === 0 ||
+              productsLoadFailed ||
+              hasUnresolvedProducts ||
+              pricesPending ||
+              quotePdfLoading
+            }
+            onClick={() => void downloadQuote()}
+          >
+            {quotePdfLoading ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                {t("storefront.cart.downloadQuotePending")}
+              </>
+            ) : (
+              <>
+                <FileDown className="h-4 w-4" aria-hidden />
+                {t("storefront.cart.downloadQuote")}
+              </>
+            )}
+          </Button>
         </div>
       ) : null}
 

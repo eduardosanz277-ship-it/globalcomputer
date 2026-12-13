@@ -389,16 +389,31 @@ export function StoreChatWidget() {
     pushMessage({ role: "user", content: text });
     setSending(true);
     try {
-      const response = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sessionId: sessionRef.current,
-          locale,
-          message: text,
-          history,
-        }),
-      });
+      // Un reintento automático ante un CORTE de transporte (el fetch
+      // lanza, sin respuesta): la auditoría 2026-12-13 midió cortes
+      // en el primer intento desde la red de pruebas (3/14) y el
+      // arnés de pruebas del chat ya reintentaba por su cuenta; el
+      // widget real no, y el cliente veía el error pelado. Las
+      // respuestas HTTP con error NO se reintentan: son una respuesta
+      // deliberada del servidor.
+      const postChat = () =>
+        fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sessionId: sessionRef.current,
+            locale,
+            message: text,
+            history,
+          }),
+        });
+      let response: Response;
+      try {
+        response = await postChat();
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        response = await postChat();
+      }
       const data = (await response.json().catch(() => ({}))) as {
         reply?: string;
         products?: ChatCard[];

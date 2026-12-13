@@ -70,18 +70,15 @@ export default function ShippingReturnsPage() {
                 es={
                   <>
                     <p>
-                      Realizamos envíos dentro de Estados Unidos y a destinos
-                      internacionales. El costo del envío se muestra al
-                      finalizar la compra, antes de confirmar el pago. En
-                      Estados Unidos, el envío estándar es gratis para
-                      clientes finales en pedidos de $149 o más; por debajo de
-                      ese monto, el costo lo calcula la empresa de transporte
-                      según el peso y el destino. El envío exprés dentro de
-                      Estados Unidos tiene una tarifa plana de $15. En los
-                      envíos internacionales, el costo lo calcula la empresa
-                      de transporte y los aranceles e impuestos del país de
-                      destino no están incluidos: los paga el comprador al
-                      recibir el paquete.
+                      Realizamos envíos únicamente dentro de Estados Unidos y
+                      a Puerto Rico. No realizamos envíos internacionales.
+                      Puerto Rico se rige por las mismas reglas de envío que
+                      Estados Unidos. El costo del envío se muestra al
+                      finalizar la compra, antes de confirmar el pago. El
+                      envío estándar es gratis para clientes finales en
+                      pedidos de $149 o más; por debajo de ese monto, el costo
+                      lo calcula la empresa de transporte según el peso y el
+                      destino. El envío exprés tiene una tarifa plana de $15.
                     </p>
                     <p className="mt-3">
                       Los pedidos realizados antes de las 2:00 PM (hora del
@@ -131,17 +128,14 @@ export default function ShippingReturnsPage() {
                 en={
                   <>
                     <p>
-                      We ship within the United States and to international
-                      destinations. The shipping cost is shown at checkout,
-                      before you confirm payment. In the United States,
-                      standard shipping is free for end customers on orders of
-                      $149 or more; below that amount, the cost is calculated
-                      by the carrier based on weight and destination. Express
-                      shipping within the United States is a flat $15. For
-                      international shipments, the cost is calculated by the
-                      carrier, and the destination country's duties and taxes
-                      are not included: they are paid by the buyer upon
-                      delivery.
+                      We ship only within the United States and to Puerto
+                      Rico. We do not ship internationally. Puerto Rico
+                      follows the same shipping rules as the United States.
+                      The shipping cost is shown at checkout, before you
+                      confirm payment. Standard shipping is free for end
+                      customers on orders of $149 or more; below that amount,
+                      the cost is calculated by the carrier based on weight
+                      and destination. Express shipping is a flat $15.
                     </p>
                     <p className="mt-3">
                       Orders placed before 2:00 PM (Eastern Time) ship the

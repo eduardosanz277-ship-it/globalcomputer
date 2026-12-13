@@ -28,7 +28,11 @@ export function productPageTitle(displayName: string): string {
   let cut = displayName.slice(0, maxNameLength);
   const lastSpace = cut.lastIndexOf(" ");
   if (lastSpace > 0) cut = cut.slice(0, lastSpace);
-  return `${cut.trimEnd()}${TITLE_BRAND_SUFFIX}`;
+  // El corte en frontera de palabra puede dejar un separador colgando
+  // («… Mechanical Endstop Unit - | Global Computers USA», auditoría
+  // ronda 2): se retiran los separadores finales antes del sufijo.
+  cut = cut.replace(/[\s\-—–|·:;,]+$/u, "");
+  return `${cut}${TITLE_BRAND_SUFFIX}`;
 }
 
 /** Imagen social por defecto (foto real de la tienda, 1536×1024). */

@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { SITE_URL } from "@/lib/site-url";
 import { getCatalogSupabase } from "@/lib/supabaseCatalogClient";
+import { hasStorefrontOffers } from "@/modules/catalog/storefront-catalog.service";
 
 /**
  * Sitemap público del sitio: portada, páginas fijas, hojas de categoría
@@ -24,11 +25,17 @@ function url(path: string): string {
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  // Sin productos en oferta, /products/offers no entra al sitemap
+  // (mismo criterio que las hojas vacías de más abajo; auditoría
+  // 2026-12-13). Si la comprobación falla, se incluye como antes.
+  const offersLive = await hasStorefrontOffers().catch(() => true);
   const entries: MetadataRoute.Sitemap = [
     { url: url("/"), changeFrequency: "daily", priority: 1 },
     { url: url("/products"), changeFrequency: "daily", priority: 0.9 },
     { url: url("/products/featured"), changeFrequency: "daily", priority: 0.7 },
-    { url: url("/products/offers"), changeFrequency: "daily", priority: 0.7 },
+    ...(offersLive
+      ? [{ url: url("/products/offers"), changeFrequency: "daily" as const, priority: 0.7 }]
+      : []),
     { url: url("/brands"), changeFrequency: "weekly", priority: 0.7 },
     { url: url("/categories"), changeFrequency: "weekly", priority: 0.7 },
     { url: url("/services"), changeFrequency: "weekly", priority: 0.6 },

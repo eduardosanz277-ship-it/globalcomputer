@@ -5,6 +5,7 @@ import { ServiceDescriptionContent } from "@/components/services/ServiceDescript
 import { ServiceGallery } from "@/components/services/ServiceGallery";
 import { ServiceHeroBanner } from "@/components/services/ServiceHeroBanner";
 import { ServiceOtherServicesSection } from "@/components/services/ServiceOtherServicesSection";
+import { ServicePoliciesBlock } from "@/components/marketing/ServicePoliciesBlock";
 import { getPublicSiteContact } from "@/lib/site-contact.server";
 import { inter } from "@/lib/fonts/inter";
 import { notFound, redirect } from "next/navigation";
@@ -169,6 +170,7 @@ export default async function ServiceSlugPage({ params }: Props) {
           phoneTel={contact.phoneTel}
         />
       </div>
+      <ServicePoliciesBlock />
       <ServiceOtherServicesSection services={otherServices} />
     </main>
   );

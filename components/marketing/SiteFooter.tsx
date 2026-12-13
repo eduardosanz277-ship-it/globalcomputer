@@ -27,9 +27,19 @@ const HOME_SECTION_LINKS = [
   { href: "/#marcas", labelKey: "footer.brands" },
 ] as const;
 
-export function SiteFooter({ contact }: { contact: PublicSiteContact }) {
+export function SiteFooter({
+  contact,
+  hasOffers = true,
+}: {
+  contact: PublicSiteContact;
+  /** Sin productos en oferta, el enlace «Ofertas» no se pinta. */
+  hasOffers?: boolean;
+}) {
   const { t } = useI18n();
   const pathname = usePathname();
+  const homeSectionLinks = HOME_SECTION_LINKS.filter(
+    (item) => hasOffers || item.labelKey !== "footer.offers",
+  );
 
   const handleHomeSectionClick = (
     event: MouseEvent<HTMLAnchorElement>,
@@ -61,7 +71,7 @@ export function SiteFooter({ contact }: { contact: PublicSiteContact }) {
               {t("footer.company")}
             </p>
             <ul className="mt-4 space-y-3 text-sm">
-              {HOME_SECTION_LINKS.map((item) => (
+              {homeSectionLinks.map((item) => (
                 <li key={item.href}>
                   <Link
                     href={item.href}

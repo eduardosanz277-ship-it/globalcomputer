@@ -643,6 +643,8 @@ export const es = {
       estimatedTotal: "Total estimado",
       amountsUpdating: "Actualizando importes…",
       shippingBaseLabel: "Envío base",
+      shippingEstimateNote:
+        "Envío estimado: el costo final se calcula al pagar según el transportista (UPS Ground o USPS Ground Advantage).",
       shippingSurchargeLabel: "Recargo productos especiales",
       shippingTotalLabel: "Envío total",
       shippingFreeLabel: "Envío gratis",
@@ -680,6 +682,20 @@ export const es = {
       pickupOrderHint:
         "Solo compañías de Miami: envía tu orden sin pagar, confirmamos lo que hay disponible y pagas después con el método que prefieras al recoger en la tienda.",
       toastPickupOrderError: "No se pudo enviar la orden de recogida.",
+      downloadQuote: "Descargar cotización",
+      downloadQuotePending: "Generando PDF…",
+      toastQuotePdfError: "No se pudo generar la cotización en PDF.",
+      reorderResultTitle: "Resultado de tu recompra del pedido {order}",
+      reorderResultIntro:
+        "Estos son los productos del pedido, con los precios actuales:",
+      reorderMissingTitle: "No se pudieron añadir:",
+      reorderReasonDiscontinued: "ya no está disponible",
+      reorderReasonVariantUnavailable:
+        "la configuración original ya no está disponible",
+      reorderReasonUnknown: "no se pudo identificar el producto",
+      reorderReasonFailed: "no se pudo añadir al carrito",
+      reorderAdjusted: "cantidad ajustada a {qty} por disponibilidad",
+      reorderDismiss: "Cerrar aviso",
       toastQuoteOpenWhatsApp: "Abrir WhatsApp",
       toastQuotePopupBlocked:
         "El navegador bloqueó la ventana. Ábrela desde el enlace:",
@@ -942,6 +958,12 @@ export const es = {
 
     ordersTitle: "Pedidos recientes",
     ordersDescription: "Consulta el estado y el importe de tus compras.",
+    reorder: "Volver a pedir",
+    reorderPending: "Añadiendo…",
+    toastReorderError:
+      "No se pudo reconstruir el carrito desde este pedido.",
+    toastReorderUnavailable:
+      "Ningún producto de este pedido está disponible actualmente.",
     pickupPayment: {
       title: "Pago en Shopify",
       description:

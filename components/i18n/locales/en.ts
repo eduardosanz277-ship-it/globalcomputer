@@ -636,6 +636,8 @@ export const en = {
       estimatedTotal: "Estimated total",
       amountsUpdating: "Updating amounts…",
       shippingBaseLabel: "Base shipping",
+      shippingEstimateNote:
+        "Estimated shipping: the final cost is calculated at checkout by the carrier (UPS Ground or USPS Ground Advantage).",
       shippingSurchargeLabel: "Special product surcharge",
       shippingTotalLabel: "Shipping total",
       shippingFreeLabel: "Free shipping",
@@ -673,6 +675,20 @@ export const en = {
       pickupOrderHint:
         "Miami companies only: send your order without paying, we confirm what is available and you pay afterwards with the method you prefer when you pick it up at the store.",
       toastPickupOrderError: "Could not send the pickup order.",
+      downloadQuote: "Download quote",
+      downloadQuotePending: "Generating PDF…",
+      toastQuotePdfError: "The PDF quote could not be generated.",
+      reorderResultTitle: "Your re-order result for order {order}",
+      reorderResultIntro:
+        "These are the order's products, at today's prices:",
+      reorderMissingTitle: "Could not be added:",
+      reorderReasonDiscontinued: "no longer available",
+      reorderReasonVariantUnavailable:
+        "the original configuration is no longer available",
+      reorderReasonUnknown: "the product could not be identified",
+      reorderReasonFailed: "could not be added to the cart",
+      reorderAdjusted: "quantity adjusted to {qty} based on availability",
+      reorderDismiss: "Dismiss",
       toastQuoteOpenWhatsApp: "Open WhatsApp",
       toastQuotePopupBlocked:
         "The browser blocked the window. Open it from this link:",
@@ -932,6 +948,11 @@ export const en = {
 
     ordersTitle: "Recent orders",
     ordersDescription: "Review your purchase status and totals.",
+    reorder: "Order again",
+    reorderPending: "Adding…",
+    toastReorderError: "The cart could not be rebuilt from this order.",
+    toastReorderUnavailable:
+      "None of this order's products are currently available.",
     pickupPayment: {
       title: "Payment via Shopify",
       description:

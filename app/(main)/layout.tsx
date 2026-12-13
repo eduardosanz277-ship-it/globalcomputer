@@ -18,6 +18,7 @@ import { PublicNavigationGuard } from "@/components/errors/PublicNavigationGuard
 import { getServerLocale } from "@/lib/i18n/server-locale";
 import { getCurrentUserService } from "@/modules/auth/auth.service";
 import { getNavigationData } from "@/modules/navigation/navigation.service";
+import { hasStorefrontOffers } from "@/modules/catalog/storefront-catalog.service";
 import { getPublicSiteContact } from "@/lib/site-contact.server";
 import { SITE_URL } from "@/lib/site-url";
 import { localBusinessJsonLd, socialMetadata } from "@/lib/seo";
@@ -103,7 +104,7 @@ export default async function RootLayout({
 }: {
   children: ReactNode;
 }) {
-  const [user, contact, locale, navData] = await Promise.all([
+  const [user, contact, locale, navData, hasOffers] = await Promise.all([
     getCurrentUserService(),
     getPublicSiteContact(),
     getServerLocale(),
@@ -114,6 +115,13 @@ export default async function RootLayout({
     getNavigationData().catch((error) => {
       console.error("[layout] No se pudo precargar la navegación", error);
       return null;
+    }),
+    // ¿Hay productos en oferta? Sin ofertas el pie no enlaza la
+    // sección (auditoría 2026-12-13). Si la consulta falla, se deja
+    // el enlace como estaba.
+    hasStorefrontOffers().catch((error) => {
+      console.error("[layout] No se pudo comprobar si hay ofertas", error);
+      return true;
     }),
   ]);
 
@@ -145,7 +153,7 @@ export default async function RootLayout({
           >
             <PublicNavigationGuard>{children}</PublicNavigationGuard>
           </main>
-          <ConditionalSiteFooter contact={contact} />
+          <ConditionalSiteFooter contact={contact} hasOffers={hasOffers} />
           <HomeBackToTopButton />
           <ToastContainer
             position="top-right"

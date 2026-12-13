@@ -41,6 +41,7 @@ import {
   orderStatusStyles,
 } from "./order-utils";
 import { OrderDetailsRecipientSection } from "@/components/orders/OrderDetailsRecipientSection";
+import { ReorderButton } from "./ReorderButton";
 import { OrderLineProductLabel } from "@/components/orders/OrderLineProductLabel";
 import { OrderStatusHistoryTimeline } from "@/components/orders/OrderStatusHistoryTimeline";
 import { historyWithPendingStatus } from "@/components/orders/historyWithPendingStatus";
@@ -312,16 +313,19 @@ export function OrdersSection({ orders }: Props) {
           cellClassName: COL_ACTIONS,
         },
         cell: ({ row }) => (
-          <Button
-            size="sm"
-            variant="outline"
-            type="button"
-            className="h-8 rounded-full border-border/80 bg-background px-3 text-xs font-medium text-foreground shadow-sm transition hover:border-primary/40 hover:bg-primary/[0.06] hover:text-primary"
-            onClick={() => setDetailOrder(row.original)}
-          >
-            <Eye className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-            {t("profile.viewDetails")}
-          </Button>
+          <div className="flex flex-col items-stretch gap-1.5">
+            <Button
+              size="sm"
+              variant="outline"
+              type="button"
+              className="h-8 rounded-full border-border/80 bg-background px-3 text-xs font-medium text-foreground shadow-sm transition hover:border-primary/40 hover:bg-primary/[0.06] hover:text-primary"
+              onClick={() => setDetailOrder(row.original)}
+            >
+              <Eye className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+              {t("profile.viewDetails")}
+            </Button>
+            <ReorderButton orderId={row.original.id} />
+          </div>
         ),
       },
     ],
@@ -360,7 +364,7 @@ export function OrdersSection({ orders }: Props) {
                 </span>
               ) : null}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 size="sm"
                 variant="outline"
@@ -371,6 +375,7 @@ export function OrdersSection({ orders }: Props) {
                 <Eye className="mr-1.5 h-3.5 w-3.5" aria-hidden />
                 {t("profile.viewDetails")}
               </Button>
+              <ReorderButton orderId={order.id} />
             </div>
           </div>
         </li>
@@ -575,6 +580,10 @@ export function OrdersSection({ orders }: Props) {
                   <SummaryTile title={t("profile.summaryTotal")}>
                     {formatOrderCurrency(detailOrder.total, localeTag)}
                   </SummaryTile>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <ReorderButton orderId={detailOrder.id} />
                 </div>
 
                 {detailOrder.isPickup &&

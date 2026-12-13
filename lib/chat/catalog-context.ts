@@ -98,6 +98,23 @@ export type ChatCatalogContext = {
    */
   familyVerified?: boolean;
   /**
+   * La tarjeta a la que el cliente se refiere con una referencia a
+   * lo MOSTRADO («la segunda», «la opción 2»), resuelta
+   * determinísticamente contra los SKU enseñados en el turno
+   * anterior. El servicio la usa para garantizar que el texto
+   * final hable de ESA tarjeta y no de otro producto (auditoría
+   * 2026-12-13: «cuanto cuesta la segunda?» respondió con la
+   * cámara componente del kit recomendado, no con la segunda
+   * tarjeta en pantalla).
+   */
+  referredCard?: ChatProductCard;
+  /**
+   * Producto localizado por un modelo exacto escrito por el cliente
+   * (auditoría ronda 2): el servicio garantiza que la respuesta lo
+   * presente con su precio si el modelo de lenguaje lo omite.
+   */
+  exactCard?: ChatProductCard;
+  /**
    * Memoria de la sesión para el modelo que redacta la respuesta:
    * la necesidad acumulada según la conversación y los productos
    * ya mostrados, numerados por turno. El servicio lo añade al
@@ -855,8 +872,8 @@ function parseAttributesFromText(text: string): PartialAttributes {
   // capacidad en TB junto a «disco» o la marca de la línea
   // (Purple/SkyHawk).
   attrs.storageDevice =
-    /disco duro|hard drive|\bhdd\b|purple|skyhawk/.test(t) ||
-    (/\bdisco\b/.test(t) && /\d+\s?tb\b|terabyte/.test(t));
+    /\bdiscos?\s+duros?\b|\bhard\s+drives?\b|\bhdd\b|purple|skyhawk/.test(t) ||
+    (/\bdiscos?\b/.test(t) && /\d+\s?tb\b|terabytes?\b/.test(t));
   // Fuente de poder / transformador como sustantivo: «fuente de
   // 12v pa las camaras» devolvía una cámara porque «camaras» era
   // la única familia legible. La palabra «fuente» A SECAS también
@@ -2620,6 +2637,7 @@ function scoreRow(
   // mencione el formato («Soporte de Pared … para Cámaras PTZ»).
   if (
     (attrs.kind === "camera" ||
+      attrs.colorNight ||
       (attrs.kind === null && attrs.format !== null)) &&
     isCameraAccessoryName(nameText)
   ) {
@@ -2783,7 +2801,7 @@ function scoreRow(
     // La mención NEGADA no cuenta: la caja SMBOX01-R-US declara
     // «No Hard Drive» en su nombre inglés y validaba como disco.
     storageOk =
-      /disco duro|hard drive|purple|skyhawk/.test(nameText) &&
+      /\bdiscos?\s+duros?\b|\bhard\s+drives?\b|purple|skyhawk/.test(nameText) &&
       !/no hard drive|sin disco|no hdd|without (a )?hard drive|hard drive optional|disco opcional/.test(
         nameText,
       ) &&
@@ -3543,7 +3561,9 @@ async function conceptSearch(
         nameTypeHits * 3 +
         (nameTypeHits >= 2 ? 2 : 0) +
         Math.min(fullHits, 1),
-      accessory: ACCESSORY_HEAD_RE.test(scoringText(base.card.name)),
+      accessory:
+        ACCESSORY_HEAD_RE.test(scoringText(base.card.name)) ||
+        isCameraAccessoryName(scoringText(base.card.name)),
       phraseValid,
       tokenScore,
       nameHits: nameTypeHits,
@@ -4267,17 +4287,147 @@ async function tryShownReference(
     /\b(negro|black|blanco|white)\b/,
   );
   if (!refColorWord) {
-    return buildContextFromCards([refCard], locale, [headerLine]);
+    const ctx = await buildContextFromCards([refCard], locale, [headerLine]);
+    return { ...ctx, referredCard: refCard };
   }
   const wantBlack = /negro|black/.test(refColorWord[1]);
   if (colorOfName(refCard.name) === (wantBlack ? "black" : "white")) {
-    return buildContextFromCards([refCard], locale, [headerLine]);
+    const ctx = await buildContextFromCards([refCard], locale, [headerLine]);
+    return { ...ctx, referredCard: refCard };
   }
   const twin = await findColorTwin(refCard, wantBlack, locale);
   if (twin) {
-    return buildContextFromCards([twin], locale, [headerLine]);
+    const ctx = await buildContextFromCards([twin], locale, [headerLine]);
+    return { ...ctx, referredCard: twin };
   }
   return null;
+}
+
+function normalizeModelToken(value: string): string {
+  return value.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+}
+
+async function findExactModelCard(
+  message: string,
+  locale: Locale,
+): Promise<ChatProductCard | null> {
+  const tokens = message.match(/[A-Za-z0-9][A-Za-z0-9\-/]{4,}[A-Za-z0-9]/g) ?? [];
+  const seen = new Set<string>();
+  const admin = createSupabaseAdminClient();
+  for (const raw of tokens) {
+    const token = raw.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, "");
+    const normalized = normalizeModelToken(token);
+    if (
+      token.length < 6 ||
+      normalized.length < 6 ||
+      !/[A-Za-z]/.test(token) ||
+      !/\d/.test(token) ||
+      seen.has(normalized)
+    ) {
+      continue;
+    }
+    seen.add(normalized);
+    const { data } = await admin
+      .from("products")
+      .select("sku, name, name_en")
+      .eq("active", true)
+      .ilike("sku", `%${token}%`)
+      .limit(10);
+    const rows = (data ?? []) as Array<{
+      sku: string;
+      name: string;
+      name_en: string | null;
+    }>;
+    let row = rows.find((r) => normalizeModelToken(r.sku) === normalized);
+    if (!row) {
+      const { data: nameData } = await admin
+        .from("products")
+        .select("sku, name, name_en")
+        .eq("active", true)
+        .or(`name.ilike.%${token}%,name_en.ilike.%${token}%`)
+        .limit(10);
+      const nameRows = (nameData ?? []) as Array<{
+        sku: string;
+        name: string;
+        name_en: string | null;
+      }>;
+      row = nameRows.find(
+        (r) =>
+          normalizeModelToken(r.name).includes(normalized) ||
+          normalizeModelToken(r.name_en ?? "").includes(normalized),
+      );
+    }
+    if (row) {
+      const cards = await cardsBySkus([row.sku], locale);
+      if (cards[0]) return cards[0];
+    }
+  }
+  return null;
+}
+
+async function findKitsContainingModel(
+  modelSku: string,
+  locale: Locale,
+): Promise<ChatProductCard[]> {
+  const admin = createSupabaseAdminClient();
+  const { data } = await admin
+    .from("products")
+    .select("sku, name, name_en")
+    .eq("active", true)
+    .or(
+      `name.ilike.%${modelSku}%,name_en.ilike.%${modelSku}%,specifications.ilike.%${modelSku}%,specifications_en.ilike.%${modelSku}%`,
+    )
+    .limit(20);
+  const rows = (data ?? []) as Array<{
+    sku: string;
+    name: string;
+    name_en: string | null;
+  }>;
+  const kitSkus = rows
+    .filter((r) => /\bkit\b/.test(scoringText(`${r.name} ${r.name_en ?? ""}`)))
+    .map((r) => r.sku);
+  return cardsBySkus(kitSkus, locale);
+}
+
+async function findConfigurableWithDisk(
+  sizeTb: number,
+  locale: Locale,
+): Promise<ChatProductCard[]> {
+  const admin = createSupabaseAdminClient();
+  const { data } = await admin
+    .from("product_variants")
+    .select("product_id, sku")
+    .eq("active", true)
+    .ilike("sku", `%-${sizeTb}TB%`)
+    .limit(100);
+  const variantRows = (data ?? []) as Array<{
+    product_id: string;
+    sku: string;
+  }>;
+  const productIds = [...new Set(variantRows.map((r) => r.product_id))].slice(
+    0,
+    20,
+  );
+  if (productIds.length === 0) return [];
+  const { data: productData } = await admin
+    .from("products")
+    .select("sku, name, name_en")
+    .eq("active", true)
+    .in("id", productIds)
+    .limit(20);
+  const rows = (productData ?? []) as Array<{
+    sku: string;
+    name: string;
+    name_en: string | null;
+  }>;
+  const skus = rows
+    .filter((r) =>
+      /\bkit\b|grabador|recorder|\bnvr\b|\bdvr\b|\bxvr\b/.test(
+        scoringText(`${r.name} ${r.name_en ?? ""}`),
+      ),
+    )
+    .map((r) => r.sku);
+  return cardsBySkus(skus, locale);
 }
 
 async function buildChatCatalogContextInner(
@@ -4290,6 +4440,178 @@ async function buildChatCatalogContextInner(
     | undefined,
   sink: { needSummary?: string | null },
 ): Promise<ChatCatalogContext> {
+  // PUERTAS DETERMINISTAS TEMPRANAS (auditoría ronda 2): se
+  // resuelven antes de la interpretación general porque son
+  // preguntas cerradas con una respuesta correcta verificable.
+  {
+    const st = scoringText(message);
+    const en = locale === "en";
+    // ¿Hay un kit con ESA cámara? La respuesta debe buscar la
+    // cámara de la conversación dentro de los kits y, si ningún
+    // kit la contiene, decirlo con claridad en vez de enseñar
+    // kits IP de otras cámaras como si fueran la respuesta.
+    if (
+      /\bkit\b/.test(st) &&
+      /\b(esa|ese|esta|este|that|this)\b/.test(st) &&
+      ((conversation?.shownTurns.length ?? 0) > 0 || !!lastAssistantText)
+    ) {
+      try {
+        let camera: ChatProductCard | undefined;
+        if (lastAssistantText) {
+          const named = await productsNamedInText(lastAssistantText, locale);
+          camera =
+            named?.cards.find((c) =>
+              /\bcamara\b|\bcamera\b/.test(scoringText(c.name)),
+            ) ?? named?.cards[0];
+        }
+        if (!camera) {
+          const shown = conversation?.shownTurns.flat() ?? [];
+          camera =
+            [...shown]
+              .reverse()
+              .find((c) => /\bcamara\b|\bcamera\b/.test(scoringText(c.name))) ??
+            shown[shown.length - 1];
+        }
+        if (camera) {
+          const kits = await findKitsContainingModel(camera.sku, locale);
+          if (kits.length > 0) {
+            const ctx = await buildContextFromCards(kits, locale, [
+              en
+                ? `KITS THAT DO INCLUDE THE CAMERA FROM THIS CONVERSATION (${camera.name}, SKU ${camera.sku}): answer with these kits and say clearly that they include that exact camera.`
+                : `KITS QUE SÍ INCLUYEN LA CÁMARA DE ESTA CONVERSACIÓN (${camera.name}, SKU ${camera.sku}): responde con estos kits y di con claridad que incluyen esa cámara exacta.`,
+            ]);
+            return { ...ctx, productSearch: true };
+          }
+          const alternatives = (
+            await searchCards(en ? "camera kit" : "kit de camaras", locale)
+          ).filter((c) => /camara|camera/.test(scoringText(c.name)));
+          const ctx = await buildContextFromCards(alternatives, locale, [
+            en
+              ? `IMPORTANT: there is NO kit in the catalog with the exact camera from this conversation (${camera.name}, SKU ${camera.sku}). Say that clearly FIRST. The kits below use OTHER cameras: you may offer them only as different alternatives, never as kits with that camera.`
+              : `IMPORTANTE: en el catálogo NO hay ningún kit con la cámara exacta de esta conversación (${camera.name}, SKU ${camera.sku}). Dilo claramente PRIMERO. Los kits de abajo usan OTRAS cámaras: puedes ofrecerlos solo como alternativas distintas, nunca como kits con esa cámara.`,
+          ]);
+          return { ...ctx, productSearch: true };
+        }
+      } catch (error) {
+        console.error("[chat] fallo la puerta de kit con esa cámara:", error);
+      }
+    }
+    // Comparación entre formatos: la respuesta correcta empieza
+    // con la comparación en texto, no con tarjetas de un solo tipo.
+    const formatDefs = [
+      {
+        key: "dome",
+        re: /\bdomo\b|\bdome\b/,
+        query: en ? "dome camera" : "camara domo",
+      },
+      {
+        key: "bullet",
+        re: /\bbullet\b|\bbala\b/,
+        query: en ? "bullet camera" : "camara bullet",
+      },
+      {
+        key: "turret",
+        re: /\bturret\b|\btorreta\b/,
+        query: en ? "turret camera" : "camara turret",
+      },
+      { key: "ptz", re: /\bptz\b/, query: en ? "ptz camera" : "camara ptz" },
+    ];
+    const comparedFormats = formatDefs.filter((f) => f.re.test(st));
+    const comparisonSignal =
+      /\bmejor\b|\bbetter\b|\bdiferencia\b|\bdifference\b|\bconviene\b|\bversus\b|\bvs\b|\bcompar\w*\b|\bwhich\b|\bcual\b/.test(
+        st,
+      );
+    if (comparedFormats.length >= 2 && comparisonSignal) {
+      try {
+        const lists = await Promise.all(
+          comparedFormats.map((f) => searchCards(f.query, locale)),
+        );
+        const cards: ChatProductCard[] = [];
+        const used = new Set<string>();
+        for (let i = 0; cards.length < MAX_CARDS; i++) {
+          let added = false;
+          for (const list of lists) {
+            const card = list[i];
+            if (card && !used.has(card.id)) {
+              used.add(card.id);
+              cards.push(card);
+              added = true;
+              if (cards.length >= MAX_CARDS) break;
+            }
+          }
+          if (!added) break;
+        }
+        if (cards.length > 0) {
+          const ctx = await buildContextFromCards(cards, locale, [
+            en
+              ? "COMPARISON QUESTION: first compare the requested camera types IN TEXT, briefly: dome cameras are discreet, vandal-resistant and typical for ceilings and indoors; bullet cameras are visible and deterrent, typical outdoors and often with longer infrared range; turret cameras are a middle ground, discreet and widely used outdoors; PTZ cameras move and zoom for wide areas. Then mention the options on the cards. Do not present only one type as if it were the comparison."
+              : "PREGUNTA DE COMPARACIÓN: compara primero los tipos de cámara pedidos EN TEXTO, en breve: la domo es discreta, antivandálica y típica de techos e interiores; la bullet es visible y disuasoria, típica de exteriores y a menudo con infrarrojo de mayor alcance; la turret es intermedia, discreta y muy usada en exteriores; la PTZ se mueve y hace zoom para áreas amplias. Después menciona las opciones de las tarjetas. No presentes un solo tipo como si fuera la comparación.",
+          ]);
+          return { ...ctx, productSearch: true };
+        }
+      } catch (error) {
+        console.error("[chat] fallo la puerta de comparación:", error);
+      }
+    }
+    // ¿El kit trae disco? Los kits son configurables: el disco
+    // se elige en la ficha y el precio depende de esa elección.
+    if (
+      /\bkit\b/.test(st) &&
+      (/(trae|incluye|viene con|incluido)\b[^.?!]{0,30}\b(disco|hard drive)\b/.test(
+        st,
+      ) ||
+        /\bdisco\b[^.?!]{0,20}\b(incluido|incluye)\b/.test(st) ||
+        /\binclude[sd]?\b[^.?!]{0,20}\bhard drive\b/.test(st))
+    ) {
+      try {
+        const count = st.match(/\b(\d{1,2})\s*(camaras|cameras)\b/);
+        // Solo kits DE CÁMARAS: la búsqueda genérica de «kit»
+        // traía kits de intercomunicación y control de acceso,
+        // ruido junto a una respuesta que es de política del kit
+        // de cámaras (verificado en producción, 2026-12-13).
+        const cards = (
+          await searchCards(
+            count
+              ? `kit ${count[1]} camaras`
+              : en
+                ? "camera kit"
+                : "kit de camaras",
+            locale,
+          )
+        ).filter((c) => /camara|camera/.test(scoringText(c.name)));
+        const ctx = await buildContextFromCards(cards, locale, [
+          en
+            ? "ANSWER FIRST: our camera kits are configurable. The hard drive is NOT automatically included: on the kit page the customer chooses the configuration, including a no-hard-drive option and several drive sizes, and the kit price depends on that choice. Say that before mentioning any kit."
+            : "RESPONDE PRIMERO: nuestros kits de cámaras son configurables. El disco duro NO viene incluido automáticamente: en la ficha del kit el cliente elige la configuración, incluida la opción sin disco duro y varios tamaños de disco, y el precio del kit depende de esa elección. Di eso antes de mencionar cualquier kit.",
+        ]);
+        return { ...ctx, productSearch: true };
+      } catch (error) {
+        console.error("[chat] fallo la puerta de disco en kit:", error);
+      }
+    }
+    // Modelo exacto: si el cliente escribe un modelo que existe,
+    // la respuesta es ESE producto con su precio, no parecidos.
+    const asksKitWithModel =
+      /\bkit\b/.test(st) && /\bcon\b|\bwith\b/.test(st);
+    if (!asksKitWithModel) {
+      try {
+        const exact = await findExactModelCard(message, locale);
+        if (exact) {
+          const related = (await searchCards(message, locale))
+            .filter((c) => c.id !== exact.id)
+            .slice(0, 3);
+          const ctx = await buildContextFromCards([exact, ...related], locale, [
+            en
+              ? `EXACT MODEL FOUND: the customer asked for the model ${exact.sku}, which IS in the catalog: ${exact.name}, public price $${exact.price.toFixed(2)}. Answer with THIS product and THIS price first. The other products below are only related alternatives, not the asked model.`
+              : `MODELO EXACTO ENCONTRADO: el cliente preguntó por el modelo ${exact.sku}, que SÍ está en el catálogo: ${exact.name}, precio público $${exact.price.toFixed(2)}. Responde con ESTE producto y ESTE precio primero. Los demás productos de abajo son solo alternativas relacionadas, no el modelo pedido.`,
+          ]);
+          return { ...ctx, exactCard: exact, productSearch: true };
+        }
+      } catch (error) {
+        console.error("[chat] fallo la puerta de modelo exacto:", error);
+      }
+    }
+  }
   let attrs: DetectedAttributes | null = null;
   try {
     attrs = await detectAttributes(message, historyTexts);
@@ -4349,6 +4671,119 @@ async function buildChatCatalogContextInner(
   // derivación, decida lo que decida la interpretación.
   if (/\bdron(es)?\b|\bdrones?\b/.test(scoringText(message))) {
     return { cards: [], contextText: "", productSearch: true };
+  }
+  // KEY LARGO: POLÍTICA DE MÍNIMO DE INSTALACIÓN (Jose): en Key
+  // Largo solo se aceptan instalaciones de 8 cámaras en adelante.
+  // «vivo en key largo, quiero instalar 4 camaras» recibía los
+  // kits de 4 como si la política no existiera (auditoría
+  // 2026-12-13): la política vive en el prompt, pero la búsqueda
+  // de productos la enterraba bajo 6 tarjetas. Con la zona y un
+  // conteo de cámaras MENOR de 8 nombrado en un pedido de
+  // instalación, la respuesta es la política, sin tarjetas: no se
+  // ofrece lo que la tienda no acepta instalar allí. Sin conteo
+  // (o con 8+) el flujo normal manda.
+  {
+    const st = scoringText(message);
+    if (/\bkey largo\b/.test(st) && /\binstal\w*|\binstall\w*/.test(st)) {
+      const wordNumbers: Record<string, number> = {
+        una: 1, un: 1, uno: 1, dos: 2, tres: 3, cuatro: 4,
+        cinco: 5, seis: 6, siete: 7,
+      };
+      let camCount: number | null = null;
+      const digitCount = st.match(
+        /\b(\d{1,3})\s*(camaras|cameras|canales|channels)\b/,
+      );
+      if (digitCount) {
+        camCount = parseInt(digitCount[1], 10);
+      } else {
+        const wordCountMatch = st.match(
+          /\b(una|uno|un|dos|tres|cuatro|cinco|seis|siete)\s+(camaras|cameras)\b/,
+        );
+        if (wordCountMatch) camCount = wordNumbers[wordCountMatch[1]] ?? null;
+      }
+      if (camCount !== null && camCount < 8) {
+        return {
+          cards: [],
+          contextText:
+            locale === "en"
+              ? "STORE POLICY NOTE: the customer is in Key Largo and asks to install FEWER than 8 cameras. In Key Largo the store ONLY accepts installations of 8 cameras or more (store policy). Politely explain that policy, do NOT offer kits or cameras for a smaller installation there, and offer the free on-site estimate or WhatsApp with an advisor to coordinate an installation of 8 or more."
+              : "NOTA DE POLÍTICA DE LA TIENDA: el cliente está en Key Largo y pide instalar MENOS de 8 cámaras. En Key Largo la tienda SOLO acepta instalaciones de 8 cámaras en adelante (política de la tienda). Explícale esa política con amabilidad, NO le ofrezcas kits ni cámaras para una instalación menor allí, y ofrécele el estimado gratuito en sitio o pasar a WhatsApp con un asesor para coordinar una instalación de 8 o más.",
+          productSearch: true,
+        };
+      }
+    }
+  }
+  // PREGUNTA DE POLÍTICA O SERVICIO, NO DE PRODUCTO (auditoría
+  // 2026-12-13): «que garantia tiene la instalacion de camaras
+  // cableadas» se enrutaba a búsqueda y salía con 6 tarjetas de
+  // kits sin responder la garantía de 2 años; «cuanto cuesta el
+  // monitoreo de alarma para una casa?» respondía bien el precio
+  // pero pegaba tarjetas sin relación (soportes, contactos,
+  // sirenas). La política está en el prompt del modelo: lo que
+  // fallaba era la búsqueda pegada a la pregunta. Señal
+  // determinista, con el patrón de las demás puertas: tema de
+  // política presente y SIN señal de compra de producto en el
+  // mismo mensaje → cero tarjetas y la nota de que se responde
+  // solo con las políticas. Si el mensaje también pide un
+  // producto para comprar, el flujo normal manda.
+  {
+    const st = scoringText(message);
+    const policyTopic =
+      /\bgarantia\b|\bwarranty\b/.test(st) ||
+      /\bmonitoreo\b|\bmonitoring\b/.test(st) ||
+      /\bestimados?\b|\bestimates?\b/.test(st) ||
+      /\benvios?\b|\bshipping\b|\bdespacho\b/.test(st) ||
+      /\bdevolucion\w*\b|\bdevuelv\w*\b|\breembols\w*\b|\breturns?\b|\brefund\b/.test(st) ||
+      /\bhorarios?\b|\bhours\b|\babren\b|\bcierran\b|\ba que hora\b/.test(st) ||
+      /\bdireccion\b|\bdonde (estan|queda|se encuentran)\b|\bubicados\b|\baddress\b/.test(st) ||
+      /\breten\w*\b|\bhold\b/.test(st) ||
+      /\bcuotas\b|\bfinanc\w*\b|\bpagos? a plazos\b|\binstallments\b/.test(st) ||
+      /\bshop pay\b/.test(st) ||
+      /\brecog\w*\b|\bpickup\b|\bpick up\b/.test(st) ||
+      /\bzona de servicio\b|\bservice area\b|\binstalan en\b|\bhacen instalaciones en\b/.test(st);
+    const buySignal =
+      /\b(quiero|necesito|busco|comprar|compro|recomiendas?|recomiendame|muestrame|ensename|venden|tienen|hay)\b[^.?!]{0,60}\b(camaras?|kits?|grabador\w*|nvr|dvr|xvr|alarmas?|sensores?|fuentes?|discos?|switch\w*|barreras?|motores?|portero\w*|domos?|bullet|turret|ptz|panel\w*)\b/.test(
+        st,
+      ) || /\b\d+\s?(mp|megapixeles)\b/.test(st);
+    if (policyTopic && !buySignal) {
+      let note =
+        locale === "en"
+          ? "NOTE: the customer is asking about a STORE POLICY or SERVICE (warranty, monitoring, estimates, shipping, returns, hours, address, payments), NOT about a product. Answer ONLY with the STORE POLICIES from this prompt, briefly and directly. Do not mention products or product prices in this reply."
+          : "NOTA: el cliente pregunta por una POLÍTICA o un SERVICIO de la tienda (garantía, monitoreo, estimados, envíos, devoluciones, horarios, dirección, pagos), NO por un producto. Responde SOLO con los datos de las POLÍTICAS DE LA TIENDA de este prompt, de forma breve y directa. No menciones productos ni precios de productos en esta respuesta.";
+      // TARIFA DE MONITOREO SEGÚN EL CONTEXTO (auditoría ronda 2):
+      // «si pongo alarma en mi taller…» recibía la tarifa
+      // RESIDENCIAL ($36.80) siendo un negocio: la correcta es la
+      // COMERCIAL ($46.80 al mes más impuestos). La señal de
+      // negocio o de casa va fijada en la nota, no a criterio del
+      // modelo.
+      if (/\bmonitoreo\b|\bmonitoring\b/.test(st)) {
+        const businessSignal =
+          /\btaller\b|\bnegocio\b|\blocal\b|\btienda\b|\boficina\b|\bcomercio\b|\bcomercial\b|\bempresa\b|\bwarehouse\b|\balmacen\w*\b|\brestaurante\b|\bshop\b|\bbusiness\b|\boffice\b|\bcompany\b/.test(
+            st,
+          );
+        const homeSignal =
+          /\bcasa\b|\bhogar\b|\bresidencia\w*\b|\bapartamento\b|\bcondo\b|\bhouse\b|\bhome\b/.test(
+            st,
+          );
+        if (businessSignal && !homeSignal) {
+          note +=
+            locale === "en"
+              ? " The customer is talking about a BUSINESS: the monitoring rate that applies is the COMMERCIAL one, $46.80 per month plus tax. Do NOT quote the residential rate."
+              : " El cliente habla de un NEGOCIO: la tarifa de monitoreo que aplica es la COMERCIAL, $46.80 al mes más impuestos. NO des la tarifa residencial.";
+        } else if (homeSignal && !businessSignal) {
+          note +=
+            locale === "en"
+              ? " The customer is talking about a HOME: the monitoring rate that applies is the RESIDENTIAL one, $36.80 per month plus tax."
+              : " El cliente habla de una CASA: la tarifa de monitoreo que aplica es la RESIDENCIAL, $36.80 al mes más impuestos.";
+        } else {
+          note +=
+            locale === "en"
+              ? " It is not clear whether it is a home or a business: mention both monitoring rates with their labels, residential $36.80 and commercial $46.80 per month plus tax."
+              : " No queda claro si es casa o negocio: menciona las dos tarifas de monitoreo con su etiqueta, residencial $36.80 y comercial $46.80 al mes más impuestos.";
+        }
+      }
+      return { cards: [], contextText: note, productSearch: false };
+    }
   }
   // EL PRECIO DE LA INSTALACIÓN ES UN SERVICIO, NO UN PRODUCTO:
   // en «cuanto cuesta instalar 4 camaras en una casa?» el sujeto
@@ -4502,13 +4937,21 @@ async function buildChatCatalogContextInner(
       /cuanto|cuesta|vale|precio|sale|en negro|en blanco|otro color|ese modelo|ese mismo|el primero|la primera|y ese|segund|tercer|cuart|quint|ultim|second|third|fourth|fifth|opcion|option|que me mostraste|you showed/.test(
         scoringText(message),
       );
-    if (!currentAttrs && anaphora) {
+    if (anaphora) {
       // REFERENCIA A LO MOSTRADO (memoria conversacional): el
       // widget manda los SKU enseñados en cada turno, así que la
       // referencia ordinal («la segunda», «la opción 2») se
       // resuelve contra esa lista EXACTA, no parseando la prosa
-      // de la respuesta anterior. Si no resuelve, siguen los
-      // caminos de color y de prosa de siempre.
+      // de la respuesta anterior. Va PRIMERO y sin veto de los
+      // atributos detectados: la resolución es determinista
+      // contra lo enseñado, y exigir mensaje sin atributos la
+      // dejaba caer a la prosa del turno anterior, que nombra
+      // también los componentes del producto recomendado
+      // (auditoría 2026-12-13: «cuanto cuesta la segunda?»
+      // respondió con la cámara componente del kit recomendado
+      // en vez de la segunda tarjeta en pantalla). Si no
+      // resuelve, siguen los caminos de color y de prosa de
+      // siempre, esos sí solo sin atributos nuevos.
       const shownTurns = conversation?.shownTurns ?? [];
       if (shownTurns.length > 0) {
         try {
@@ -4518,6 +4961,8 @@ async function buildChatCatalogContextInner(
           console.error("[chat] fallo la referencia a lo mostrado:", error);
         }
       }
+    }
+    if (!currentAttrs && anaphora) {
       // Variante de COLOR («y en negro?»): no nombra productos
       // nuevos; pide el mismo producto del turno anterior en otro
       // color. Se resuelve repitiendo la búsqueda determinista del
@@ -4644,6 +5089,43 @@ async function buildChatCatalogContextInner(
       (attrs.kind === null || attrs.kind === "camera") &&
       !(byAttributes && byAttributes.topHardOk)
     ) {
+      // DISCO SIN PRODUCTO SUELTO VALIDADO (auditoría ronda 2):
+      // «necesito un disco de 8tb para mi grabador» no puede
+      // terminar en un «no veo» seco: si hay kits o grabadores
+      // configurables con ese tamaño, se ofrecen como la vía real
+      // de conseguirlo, diciendo que el disco suelto de ese tamaño
+      // no está publicado. El 6 TB conserva su regla absoluta: no
+      // se vende en ningún formato como disco suelto y se ofrecen
+      // los tamaños que sí existen.
+      if (attrs.storageDevice) {
+        const sizeMatch = scoringText(message).match(/\b(\d{1,2})\s?tb\b/);
+        const sizeTb = sizeMatch ? parseInt(sizeMatch[1], 10) : null;
+        if (sizeTb !== null && sizeTb !== 6) {
+          try {
+            const alternatives = await findConfigurableWithDisk(sizeTb, locale);
+            if (alternatives.length > 0) {
+              const ctx = await buildContextFromCards(alternatives, locale, [
+                locale === "en"
+                  ? `IMPORTANT: there is no standalone ${sizeTb} TB hard drive published in the catalog right now. Do NOT say only that you cannot find it: explain that these recorders and kits CAN be configured with a ${sizeTb} TB hard drive, and offer them as the way to get that capacity.`
+                  : `IMPORTANTE: ahora mismo no hay un disco duro suelto de ${sizeTb} TB publicado en el catálogo. NO digas solo que no lo encuentras: explica que estos grabadores y kits SÍ se pueden configurar con un disco de ${sizeTb} TB y ofrécelos como la vía para conseguir esa capacidad.`,
+              ]);
+              return { ...ctx, productSearch: true };
+            }
+          } catch (error) {
+            console.error("[chat] fallo la alternativa de disco:", error);
+          }
+        }
+        if (sizeTb === 6) {
+          return {
+            cards: [],
+            contextText:
+              locale === "en"
+                ? "STORE POLICY NOTE: the store does NOT sell 6 TB hard drives in any case. Tell the customer that clearly and offer the drive sizes the store does carry (1, 2, 4, 8 and 10 TB), which can be chosen in recorder and kit configurations."
+                : "NOTA DE POLÍTICA DE LA TIENDA: la tienda NO vende discos duros de 6 TB en ningún caso. Díselo al cliente con claridad y ofrécele los tamaños que sí vende (1, 2, 4, 8 y 10 TB), que se pueden elegir en las configuraciones de grabadores y kits.",
+            productSearch: true,
+          };
+        }
+      }
       return { cards: [], contextText: "", productSearch: true };
     }
     if (attrStrong && byAttributes) {
