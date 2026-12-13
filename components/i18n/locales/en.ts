@@ -695,6 +695,8 @@ export const en = {
         "Estimated delivery: 3 to 10 business days once the order is processed",
       priceByProfile:
         "Price based on your profile ({tier}). Includes any applicable discount.",
+      shopPayInstallments:
+        "or 4 interest-free payments of {amount} with Shop Pay",
       colorLabel: "Color",
       variantCamerasLabel: "Number of cameras",
       variantHardDriveLabel: "Hard drive",

@@ -701,6 +701,7 @@ export const es = {
       deliveryEstimate:
         "Entrega estimada: de 3 a 10 días hábiles una vez procesada la orden",
       priceByProfile: "Precio según tu perfil ({tier}). Incluye descuento aplicable si corresponde.",
+      shopPayInstallments: "o 4 pagos sin intereses de {amount} con Shop Pay",
       colorLabel: "Color",
       variantCamerasLabel: "Cantidad de cámaras",
       variantHardDriveLabel: "Disco duro",

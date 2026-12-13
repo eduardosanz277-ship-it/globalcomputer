@@ -1422,6 +1422,19 @@ export function StorefrontProductDetailView({
               )}
             </p>
 
+            {/* Pago a plazos Shop Pay Installments (verificado activo en
+                Shopify el 2026-12-13): línea discreta solo con precio
+                visible de $50 o más, calculada del precio que la sesión
+                ve (`sale` ya resuelve perfil y variante seleccionada). */}
+            {sale >= 50 ? (
+              <p className="mt-1.5 text-sm text-muted-foreground">
+                {t("storefront.productDetail.shopPayInstallments").replace(
+                  "{amount}",
+                  formatUsd(sale / 4),
+                )}
+              </p>
+            ) : null}
+
             {colorVariants ? (
               <StorefrontColorSelector info={colorVariants} />
             ) : null}
