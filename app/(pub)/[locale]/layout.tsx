@@ -21,6 +21,8 @@ import { getPublicSiteContact } from "@/lib/site-contact.server";
 import { SITE_URL } from "@/lib/site-url";
 import { localBusinessJsonLd, socialMetadata } from "@/lib/seo";
 import { JsonLd } from "@/components/seo/JsonLd";
+import { OpenAiConversionTracker } from "@/components/analytics/OpenAiConversionTracker";
+import Script from "next/script";
 import {
   SUPPORTED_LOCALES,
   type Locale,
@@ -153,6 +155,13 @@ export default async function PublicRootLayout({
       suppressHydrationWarning
     >
       <body className="min-h-screen bg-background font-sans text-foreground antialiased">
+        {/* Píxel de conversiones de OpenAI Ads (ChatGPT Ads): código exacto
+            generado por la plataforma, sin modificar. beforeInteractive lo
+            coloca en el <head> del HTML servido. */}
+        <Script id="openai-ads-pixel" strategy="beforeInteractive">
+          {`!function(w,d,s,u){if(w.oaiq)return;var q=function(){q.q.push(arguments)};q.q=[];w.oaiq=q;var j=d.createElement(s);j.async=1;j.src=u;var f=d.getElementsByTagName(s)[0];f.parentNode.insertBefore(j,f);}(window,document,"script","https://bzrcdn.openai.com/sdk/oaiq.min.js");oaiq("init",{pixelId:"KLdaJGrL8niFTkuUj1njuJ",debug:true});`}
+        </Script>
+        <OpenAiConversionTracker />
         <JsonLd data={localBusinessJsonLd(contact, locale)} />
         <I18nProvider initialLocale={locale}>
           <a

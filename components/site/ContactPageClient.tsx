@@ -6,6 +6,7 @@ import { useController, useForm } from "react-hook-form";
 import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { formatClientError } from "@/lib/errors/format-client-error";
+import { measureOpenAiLeadCreated } from "@/lib/analytics/openai-pixel";
 import { toast } from "react-toastify";
 import type { TurnstileInstance } from "@marsidev/react-turnstile";
 import { TurnstileFit } from "@/components/site/TurnstileFit";
@@ -255,6 +256,9 @@ export function ContactPageClient({ contact, initialSubject = "", initialService
       reset();
       turnstileRef.current?.reset();
       setTurnstileToken(null);
+      // Conversión de OpenAI Ads: el envío del formulario de
+      // servicios/estimados ya quedó aceptado por el servidor.
+      measureOpenAiLeadCreated();
       toast.success(t("contactPage.toastSent"));
     } catch (error) {
       toast.error(
