@@ -4,6 +4,7 @@ import { cartLineUnitPrice } from "@/components/store/cart-line-price";
 import { formatUsd } from "@/components/store/store-cart-format";
 import { useI18n } from "@/components/i18n/I18nProvider";
 import { Button } from "@/components/ui/button";
+import { trackMetaAddToCart } from "@/lib/analytics/meta-pixel";
 import { gcCartAddProduct, type GcCartItem } from "@/lib/store-cart";
 import type { StorefrontPriceTier } from "@/lib/storefront-pricing";
 import {
@@ -91,6 +92,15 @@ export function StoreCartCompatibles({
     setAddingId(productId);
     try {
       await gcCartAddProduct(productId, 1, undefined, { notifyAdded });
+      const added = products.find((p) => p.id === productId);
+      trackMetaAddToCart({
+        contentId: added?.sku ?? productId,
+        contentName: added
+          ? storefrontProductDisplayName(added, locale)
+          : undefined,
+        value: added ? cartLineUnitPrice(added, tier) : undefined,
+        numItems: 1,
+      });
       setProducts((current) => current.filter((p) => p.id !== productId));
     } finally {
       setAddingId(null);

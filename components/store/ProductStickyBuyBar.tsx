@@ -6,6 +6,7 @@ import { toast } from "react-toastify";
 import { ButtonPending } from "@/components/ui/button-pending";
 import { useI18n } from "@/components/i18n/I18nProvider";
 import { formatClientError } from "@/lib/errors/format-client-error";
+import { trackMetaAddToCart } from "@/lib/analytics/meta-pixel";
 import { gcCartAddProduct, type GcCartVariantSelection } from "@/lib/store-cart";
 import { cn } from "@/utils/cn";
 
@@ -13,6 +14,8 @@ type Props = {
   productId: string;
   productName: string;
   priceLabel: string;
+  /** Precio unitario numérico (para el evento AddToCart de Meta). */
+  priceValue?: number;
   imageUrl?: string | null;
   canBuy: boolean;
   /** Variante seleccionada en la ficha (kits configurables), si aplica. */
@@ -30,6 +33,7 @@ export function ProductStickyBuyBar({
   productId,
   productName,
   priceLabel,
+  priceValue,
   imageUrl,
   canBuy,
   variant,
@@ -98,6 +102,12 @@ export function ProductStickyBuyBar({
             setIsAdding(true);
             try {
               await gcCartAddProduct(productId, 1, variant ?? undefined);
+              trackMetaAddToCart({
+                contentId: variant?.sku ?? productId,
+                contentName: productName,
+                value: priceValue,
+                numItems: 1,
+              });
             } catch (error) {
               toast.error(
                 formatClientError(error, t, {

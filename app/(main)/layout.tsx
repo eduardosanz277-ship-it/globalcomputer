@@ -23,6 +23,7 @@ import { getPublicSiteContact } from "@/lib/site-contact.server";
 import { SITE_URL } from "@/lib/site-url";
 import { localBusinessJsonLd, socialMetadata } from "@/lib/seo";
 import { JsonLd } from "@/components/seo/JsonLd";
+import { MetaPixelTracker } from "@/components/analytics/MetaPixelTracker";
 import { OpenAiConversionTracker } from "@/components/analytics/OpenAiConversionTracker";
 import { UtmAttributionCapture } from "@/components/analytics/UtmAttributionCapture";
 import Script from "next/script";
@@ -142,6 +143,24 @@ export default async function RootLayout({
         <Script id="openai-ads-pixel" strategy="beforeInteractive">
           {`!function(w,d,s,u){if(w.oaiq)return;var q=function(){q.q.push(arguments)};q.q=[];w.oaiq=q;var j=d.createElement(s);j.async=1;j.src=u;var f=d.getElementsByTagName(s)[0];f.parentNode.insertBefore(j,f);}(window,document,"script","https://bzrcdn.openai.com/sdk/oaiq.min.js");oaiq("init",{pixelId:"KLdaJGrL8niFTkuUj1njuJ",debug:true});`}
         </Script>
+        {/* Píxel de Meta (Facebook/Instagram Ads): código estándar de la
+            plataforma para el dataset «Global Computers Usa»
+            (1234973911411885). beforeInteractive lo coloca en el <head>
+            del HTML servido; dispara init + PageView inicial. */}
+        <Script id="meta-pixel" strategy="beforeInteractive">
+          {`!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','1234973911411885');fbq('track','PageView');`}
+        </Script>
+        <noscript>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            height="1"
+            width="1"
+            style={{ display: "none" }}
+            src="https://www.facebook.com/tr?id=1234973911411885&ev=PageView&noscript=1"
+            alt=""
+          />
+        </noscript>
+        <MetaPixelTracker />
         <OpenAiConversionTracker />
         <UtmAttributionCapture />
         <JsonLd data={localBusinessJsonLd(contact, locale)} />

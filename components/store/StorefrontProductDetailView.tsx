@@ -52,6 +52,8 @@ import {
   PRODUCT_REVIEW_FORM_ID,
   ProductReviewForm,
 } from "@/components/site/ProductReviewForm";
+import { MetaViewContentTracker } from "@/components/analytics/MetaViewContentTracker";
+import { trackMetaAddToCart } from "@/lib/analytics/meta-pixel";
 import { gcCartAddProduct } from "@/lib/store-cart";
 import {
   activeDiscountPercent,
@@ -1061,6 +1063,11 @@ export function StorefrontProductDetailView({
 
   return (
     <div className={cn(inter.className)}>
+      <MetaViewContentTracker
+        contentId={selectedVariant ? selectedVariant.sku : product.sku}
+        contentName={displayName}
+        value={sale}
+      />
       <div className="grid w-full items-start gap-4 lg:grid-cols-[minmax(0,11fr)_minmax(0,9fr)] lg:gap-10">
         <div className="min-w-0 w-full space-y-5">
           <div
@@ -1489,6 +1496,14 @@ export function StorefrontProductDetailView({
                           }
                         : undefined,
                     );
+                    trackMetaAddToCart({
+                      contentId: selectedVariant
+                        ? selectedVariant.sku
+                        : product.sku,
+                      contentName: displayName,
+                      value: sale * cartQty,
+                      numItems: cartQty,
+                    });
                     setCartQty(1);
                   } catch (error) {
                     toast.error(
@@ -1727,6 +1742,7 @@ export function StorefrontProductDetailView({
         productId={product.id}
         productName={displayName}
         priceLabel={formatUsd(sale)}
+        priceValue={sale}
         imageUrl={images[activeIdx]?.url ?? images[0]?.url ?? null}
         canBuy={canBuy}
         variant={

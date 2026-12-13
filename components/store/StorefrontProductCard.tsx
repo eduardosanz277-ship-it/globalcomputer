@@ -1,6 +1,7 @@
 "use client";
 
 import { ButtonPending } from "@/components/ui/button-pending";
+import { trackMetaAddToCart } from "@/lib/analytics/meta-pixel";
 import { gcCartAddProduct } from "@/lib/store-cart";
 import {
   activeDiscountPercent,
@@ -188,6 +189,12 @@ function StorefrontProductCardInner({
     try {
       await new Promise((resolve) => window.setTimeout(resolve, 220));
       await gcCartAddProduct(productId, 1);
+      trackMetaAddToCart({
+        contentId: p.sku ?? productId,
+        contentName: displayName,
+        value: sale,
+        numItems: 1,
+      });
     } catch (error) {
       toast.error(
         formatClientError(error, t, {
