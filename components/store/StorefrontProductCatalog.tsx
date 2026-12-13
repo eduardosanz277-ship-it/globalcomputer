@@ -321,18 +321,56 @@ function StorefrontProductCatalogInner({
   const [isNavigating, startNavigation] = useTransition();
   const [current, setOptimisticQuery] = useOptimistic(query);
 
+  /**
+   * Árbol público cacheable `(pub)`: la página servida pertenece a un
+   * árbol de segmentos DISTINTO del dinámico (`[locale]/…` frente a
+   * `…`), así que una navegación suave del router hacia una URL con
+   * parámetros que el proxy deja en el árbol dinámico (todo lo que no
+   * sea solo `page`: tamaño, orden, filtros, búsqueda) hace que el
+   * servidor responda 500 a la petición de vuelo y el cliente descarta
+   * la navegación: el estado optimista revierte y el control vuelve al
+   * valor anterior (verificado en producción el 2026-12-13 con el
+   * selector de «Productos por página»: elegir 50 dejaba la vista en
+   * 20). Esas navegaciones salen del árbol público con una navegación
+   * de documento completa: el navegador pide la URL, el proxy la deja
+   * en el dinámico y la vista llega ya resuelta en servidor. Los
+   * cambios de solo página se quedan en el árbol público y conservan
+   * la navegación suave de siempre.
+   */
+  const isPublicTree = staticQueryString !== undefined;
+  const needsDocumentNavigation = useCallback((qs: string): boolean => {
+    if (!qs) return false;
+    for (const key of new URLSearchParams(qs).keys()) {
+      if (key !== "page") return true;
+    }
+    return false;
+  }, []);
+
   const navigate = useCallback(
     (next: StorefrontCatalogQuery) => {
       const qs = writeStorefrontCatalogQuery(
         next,
         new URLSearchParams(searchParams),
       ).toString();
+      const url = qs ? `${pathname}?${qs}` : pathname;
+      if (isPublicTree && needsDocumentNavigation(qs)) {
+        setOptimisticQuery(next);
+        window.location.assign(url);
+        return;
+      }
       startNavigation(() => {
         setOptimisticQuery(next);
-        router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+        router.replace(url, { scroll: false });
       });
     },
-    [pathname, router, searchParams, setOptimisticQuery],
+    [
+      pathname,
+      router,
+      searchParams,
+      setOptimisticQuery,
+      isPublicTree,
+      needsDocumentNavigation,
+    ],
   );
 
   /**
@@ -349,12 +387,25 @@ function StorefrontProductCatalogInner({
         next,
         new URLSearchParams(searchParams),
       ).toString();
+      const url = qs ? `${pathname}?${qs}` : pathname;
+      if (isPublicTree && needsDocumentNavigation(qs)) {
+        setOptimisticQuery(next);
+        window.location.assign(url);
+        return;
+      }
       startNavigation(() => {
         setOptimisticQuery(next);
-        router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+        router.push(url, { scroll: false });
       });
     },
-    [pathname, router, searchParams, setOptimisticQuery],
+    [
+      pathname,
+      router,
+      searchParams,
+      setOptimisticQuery,
+      isPublicTree,
+      needsDocumentNavigation,
+    ],
   );
 
   /** Cambiar cualquier filtro u orden vuelve a la primera página (como antes). */
