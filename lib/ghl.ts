@@ -24,6 +24,10 @@ export type GhlContactInput = {
   tags: string[];
   source: string;
   note?: string;
+  /** Atribución UTM de la visita, cuando el envío la trae. */
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
 };
 
 function getGhlConfig(): { token: string; locationId: string } | null {
@@ -112,6 +116,13 @@ export async function upsertGhlContact(input: GhlContactInput): Promise<void> {
     if (input.companyName) payload.companyName = input.companyName;
     const phone = normalizePhoneForGhl(input.phone);
     if (phone) payload.phone = phone;
+    // Atribución de campaña del envío (p. ej. ChatGPT Ads): viaja como
+    // campos del payload con sus nombres UTM; la nota del contacto lleva
+    // además las mismas líneas en texto claro, así la atribución queda
+    // visible en el CRM aunque la API no indexe estos campos.
+    if (input.utmSource) payload.utm_source = input.utmSource;
+    if (input.utmMedium) payload.utm_medium = input.utmMedium;
+    if (input.utmCampaign) payload.utm_campaign = input.utmCampaign;
 
     const res = await ghlFetch(config.token, "/contacts/upsert", {
       method: "POST",

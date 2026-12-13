@@ -22,6 +22,7 @@ import { SITE_URL } from "@/lib/site-url";
 import { localBusinessJsonLd, socialMetadata } from "@/lib/seo";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { OpenAiConversionTracker } from "@/components/analytics/OpenAiConversionTracker";
+import { UtmAttributionCapture } from "@/components/analytics/UtmAttributionCapture";
 import Script from "next/script";
 import {
   SUPPORTED_LOCALES,
@@ -162,6 +163,7 @@ export default async function PublicRootLayout({
           {`!function(w,d,s,u){if(w.oaiq)return;var q=function(){q.q.push(arguments)};q.q=[];w.oaiq=q;var j=d.createElement(s);j.async=1;j.src=u;var f=d.getElementsByTagName(s)[0];f.parentNode.insertBefore(j,f);}(window,document,"script","https://bzrcdn.openai.com/sdk/oaiq.min.js");oaiq("init",{pixelId:"KLdaJGrL8niFTkuUj1njuJ",debug:true});`}
         </Script>
         <OpenAiConversionTracker />
+        <UtmAttributionCapture />
         <JsonLd data={localBusinessJsonLd(contact, locale)} />
         <I18nProvider initialLocale={locale}>
           <a

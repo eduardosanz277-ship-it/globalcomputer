@@ -43,6 +43,24 @@ export async function POST(req: Request) {
     );
   }
 
+  // Atribución UTM de la visita (campañas): el formulario la adjunta al
+  // cuerpo cuando la sesión aterrizó con UTM. Se lee del cuerpo crudo,
+  // igual que el token de Turnstile, con tope de longitud; el esquema del
+  // formulario no cambia.
+  const rawPayload = payload as Record<string, unknown>;
+  const readUtm = (key: string): string | undefined => {
+    const value = rawPayload?.[key];
+    if (typeof value !== "string") return undefined;
+    const clean = value.trim().slice(0, 200);
+    return clean ? clean : undefined;
+  };
+  const utm = {
+    utmSource: readUtm("utm_source"),
+    utmMedium: readUtm("utm_medium"),
+    utmCampaign: readUtm("utm_campaign"),
+  };
+  const hasUtm = Boolean(utm.utmSource || utm.utmMedium || utm.utmCampaign);
+
   const locale = await getServerLocale();
 
   // Verificación Cloudflare Turnstile
@@ -102,6 +120,7 @@ export async function POST(req: Request) {
           ...(propertyTypeOption ? [propertyTypeOption.tag] : []),
         ],
         source: "Sitio web - Formulario de contacto",
+        ...(hasUtm ? utm : {}),
         note: [
           `Asunto: ${parsed.data.subject}`,
           ...(serviceOption
@@ -109,6 +128,17 @@ export async function POST(req: Request) {
             : []),
           ...(propertyTypeOption
             ? [`Tipo de propiedad: ${propertyTypeOption.labelEs}`]
+            : []),
+          ...(hasUtm
+            ? [
+                "",
+                "Origen de campaña:",
+                ...(utm.utmSource ? [`utm_source: ${utm.utmSource}`] : []),
+                ...(utm.utmMedium ? [`utm_medium: ${utm.utmMedium}`] : []),
+                ...(utm.utmCampaign
+                  ? [`utm_campaign: ${utm.utmCampaign}`]
+                  : []),
+              ]
             : []),
           "",
           parsed.data.message,

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { formatClientError } from "@/lib/errors/format-client-error";
 import { measureOpenAiLeadCreated } from "@/lib/analytics/openai-pixel";
+import { readUtmAttribution } from "@/lib/analytics/utm";
 import { toast } from "react-toastify";
 import type { TurnstileInstance } from "@marsidev/react-turnstile";
 import { TurnstileFit } from "@/components/site/TurnstileFit";
@@ -224,7 +225,13 @@ export function ContactPageClient({ contact, initialSubject = "", initialService
     try {
       const response = await fetch("/api/contact-requests", {
         method: "POST",
-        body: JSON.stringify({ ...values, cf_turnstile_response: turnstileToken }),
+        body: JSON.stringify({
+          ...values,
+          cf_turnstile_response: turnstileToken,
+          // Atribución de la visita (campañas): la ruta la reenvía al
+          // puente del CRM cuando la sesión aterrizó con UTM.
+          ...(readUtmAttribution() ?? {}),
+        }),
         headers: {
           "Content-Type": "application/json",
         },
