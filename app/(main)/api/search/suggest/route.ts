@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from "@/components/i18n/translations";
 import { formatServerErrorMessage } from "@/lib/errors/format-server-error";
 import { isNetworkActionError } from "@/lib/errors/network-action-error";
+import { resolveStorefrontPriceTier } from "@/lib/storefront-pricing";
+import { getCurrentUserService } from "@/modules/auth/auth.service";
 import { getCatalogSearchSuggestions } from "@/modules/catalog/catalog-search.service";
 import type { Locale } from "@/components/i18n/translations";
 
@@ -22,6 +24,15 @@ export async function GET(request: Request) {
 
   try {
     const suggestions = await getCatalogSearchSuggestions(q, locale);
+    // Regla de Jose (auditoría 2026-12-13): el precio de compañía no sale
+    // del servidor para quien no tiene cuenta de compañía aprobada.
+    const user = await getCurrentUserService();
+    if (resolveStorefrontPriceTier(user?.role) !== "business") {
+      suggestions.products = suggestions.products.map((product) => ({
+        ...product,
+        priceBusiness: product.price,
+      }));
+    }
     return NextResponse.json(suggestions);
   } catch (error) {
     console.error("[search/suggest] failed", error);

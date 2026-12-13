@@ -2,6 +2,7 @@ import type { Locale } from "@/components/i18n/translations";
 import { assertRemoteOk } from "@/lib/errors/rsc-network-error";
 import { attachJudgemeSummaries } from "@/lib/judgeme/judgeme.server";
 import type { StorefrontPriceTier } from "@/lib/storefront-pricing";
+import { toPublicCatalogPageData } from "@/lib/storefront-public";
 import { getCatalogSupabase, withCatalogCache } from "@/lib/supabaseCatalogClient";
 import {
   parseStorefrontCatalogPrice,
@@ -252,11 +253,18 @@ export async function loadStorefrontCatalogPage(
       : facets;
 
   const products = await attachJudgemeSummaries(page.products);
-  return {
+  const data: StorefrontCatalogPageData = {
     products,
     facets: visibleFacets,
     filteredCount: page.filteredCount,
     query: { ...query, page: page.pageIndex },
     locale,
   };
+  // Regla de Jose (auditoría 2026-12-13): el precio de compañía NUNCA sale
+  // del servidor para quien no tiene cuenta de compañía aprobada. Antes
+  // solo el árbol público (pub) saneaba y las rutas dinámicas servían el
+  // DTO completo con `price_business` real en el HTML/RSC. Ahora el
+  // saneado se aplica aquí, en el servidor, para todo tier que no sea
+  // «business», en listados y en el buscador por igual.
+  return priceTier === "business" ? data : toPublicCatalogPageData(data);
 }

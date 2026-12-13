@@ -19,6 +19,7 @@ import { JsonLd } from "@/components/seo/JsonLd";
 import { isNetworkActionError } from "@/lib/errors/network-action-error";
 import { throwRemoteError } from "@/lib/errors/rsc-network-error";
 import { resolveStorefrontPriceTier } from "@/lib/storefront-pricing";
+import { toPublicStorefrontProductList } from "@/lib/storefront-public";
 import { createSupabaseServerClient } from "@/lib/supabaseServer";
 import { getCurrentUserService } from "@/modules/auth/auth.service";
 import {
@@ -164,6 +165,16 @@ export default async function HomePage() {
   }
   const servicesData = servicesResult.data;
   const priceTier = resolveStorefrontPriceTier(user?.role);
+  // Regla de Jose (auditoría 2026-12-13): sin cuenta de compañía aprobada,
+  // los listados de la home tampoco llevan `price_business` real al cliente.
+  const visibleFeaturedProducts =
+    priceTier === "business"
+      ? featuredProducts
+      : toPublicStorefrontProductList(featuredProducts);
+  const visibleOfferProducts =
+    priceTier === "business"
+      ? offerProducts
+      : toPublicStorefrontProductList(offerProducts);
   const brands = nav?.brands ?? [];
   const brandIdsWithProducts = new Set(brandShowcase.map((b) => b.brandId));
   const brandImageById = new Map(
@@ -283,7 +294,7 @@ export default async function HomePage() {
             {featuredProducts.length > 0 ? (
               <SimilarProducts
                 hideHeading
-                products={featuredProducts}
+                products={visibleFeaturedProducts}
                 priceTier={priceTier}
                 productImageClassName="aspect-square"
               />
@@ -528,7 +539,7 @@ export default async function HomePage() {
           */}
           <div className="mt-6 lg:mt-8">
             <StorefrontProductGrid
-              products={offerProducts}
+              products={visibleOfferProducts}
               priceTier={priceTier}
               gridClassName="lg:grid-cols-4 xl:grid-cols-4 2xl:grid-cols-4"
             />

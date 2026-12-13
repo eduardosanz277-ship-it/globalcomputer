@@ -8,6 +8,11 @@ import { getServerLocale } from "@/lib/i18n/server-locale";
 import { plainTextFromHtml, resolveLocalizedRichHtml } from "@/lib/plainTextFromHtml";
 import { normalizeStorefrontFromHref } from "@/lib/storefront-product-nav";
 import { resolveStorefrontPriceTier } from "@/lib/storefront-pricing";
+import {
+  toPublicProductDetail,
+  toPublicPurchaseSuggestions,
+  toPublicStorefrontProductList,
+} from "@/lib/storefront-public";
 import { getCurrentUserService } from "@/modules/auth/auth.service";
 import { resolveProductDetailBreadcrumbPrefix, resolveProductTaxonomyListingPath } from "@/modules/catalog/storefront-product-breadcrumb.service";
 import {
@@ -287,13 +292,34 @@ export default async function ProductoDetallePage({
       </div>
 
       <div className="mx-auto mt-4 max-w-7xl px-4 pb-8 sm:px-6 lg:px-8">
+        {/*
+          Regla de Jose (auditoría 2026-12-13): sin cuenta de compañía
+          aprobada, ningún `price_business` real sale del servidor en la
+          ficha dinámica (producto, variantes, similares, accesorios y
+          sugerencias de compra). Las cuentas de compañía con sesión
+          siguen recibiendo sus precios reales.
+        */}
         <StorefrontProductDetailView
-          product={product}
+          product={
+            priceTier === "business" ? product : toPublicProductDetail(product)
+          }
           priceTier={priceTier}
           initialProductReviews={productReviews}
-          similarProducts={similarProducts}
-          accessoryProducts={accessoryProducts}
-          purchaseSuggestions={purchaseSuggestions}
+          similarProducts={
+            priceTier === "business"
+              ? similarProducts
+              : toPublicStorefrontProductList(similarProducts)
+          }
+          accessoryProducts={
+            priceTier === "business"
+              ? accessoryProducts
+              : toPublicStorefrontProductList(accessoryProducts)
+          }
+          purchaseSuggestions={
+            priceTier === "business"
+              ? purchaseSuggestions
+              : toPublicPurchaseSuggestions(purchaseSuggestions)
+          }
           colorVariants={PRODUCT_COLOR_VARIANTS[product.slug] ?? null}
           judgemeReviews={judgemeReviews}
           judgemeProductId={getShopifyProductIdForSku(product.sku)}

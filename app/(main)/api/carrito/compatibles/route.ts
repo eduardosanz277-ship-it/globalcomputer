@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { isNetworkActionError } from "@/lib/errors/network-action-error";
+import { resolveStorefrontPriceTier } from "@/lib/storefront-pricing";
+import { toPublicStorefrontProductList } from "@/lib/storefront-public";
 import { getCatalogSupabase } from "@/lib/supabaseCatalogClient";
+import { getCurrentUserService } from "@/modules/auth/auth.service";
 import { listAccessoryStorefrontProducts } from "@/modules/catalog/storefront-product-accessories.service";
 import {
   getStorefrontProductsByIds,
@@ -83,7 +86,15 @@ export async function GET(req: Request) {
       }
     }
 
-    return NextResponse.json({ products: products.slice(0, MAX_SUGGESTIONS) });
+    // Regla de Jose (auditoría 2026-12-13): el precio de compañía solo lo
+    // recibe una cuenta de compañía aprobada con sesión; al resto las
+    // sugerencias viajan con el campo igualado al precio público.
+    const user = await getCurrentUserService();
+    const visible =
+      resolveStorefrontPriceTier(user?.role) === "business"
+        ? products.slice(0, MAX_SUGGESTIONS)
+        : toPublicStorefrontProductList(products.slice(0, MAX_SUGGESTIONS));
+    return NextResponse.json({ products: visible });
   } catch (error: unknown) {
     const network = isNetworkActionError(error);
     return NextResponse.json(

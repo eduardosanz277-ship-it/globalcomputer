@@ -44,7 +44,7 @@ export function hasShopifyVariantMapping(sku: string | null | undefined): boolea
 
 const LIVE_CATALOG_QUERY = `
   query($cursor: String) {
-    products(first: 100, after: $cursor) {
+    products(first: 250, after: $cursor) {
       pageInfo { hasNextPage endCursor }
       nodes {
         id
@@ -81,47 +81,87 @@ type LiveCatalogData = {
 };
 
 /**
- * Mapa vivo completo SKU → variante, cargado una sola vez por proceso.
- * Se construye paginando todo el catálogo de la Storefront API: es la
- * única vía determinista, porque la búsqueda por texto de Shopify es
- * parcial (un SKU con tokens comunes devuelve otros modelos).
+ * Mapa vivo completo SKU → variante, construido paginando TODO el
+ * catálogo de la Storefront API: es la única vía determinista, porque la
+ * búsqueda por texto de Shopify es parcial (un SKU con tokens comunes
+ * devuelve otros modelos).
+ *
+ * Historia: hasta el 2026-12-13 el barrido se detenía a las 20 páginas
+ * (2,000 productos), y todo producto creado después de esa posición
+ * (CAME, DoorKing y parte de Hikvision, ~1,900 SKU) era imposible de
+ * pagar en línea aunque estuviera ACTIVO en Shopify. Ahora se pagina
+ * hasta agotar el catálogo, con un tope de seguridad muy por encima del
+ * tamaño real de la tienda.
+ *
+ * Caché por proceso con TTL de 30 minutos y refresco en segundo plano
+ * (stale-while-revalidate): vencido el mapa, las resoluciones siguen
+ * usando el anterior mientras el nuevo se construye, así un producto
+ * recién creado en Shopify entra sin redesplegar y sin bloquear el
+ * checkout. Solo la primera carga de cada proceso espera al barrido.
  */
+const LIVE_CATALOG_TTL_MS = 30 * 60 * 1000;
+const LIVE_CATALOG_MAX_PAGES = 400; // 400 × 250 = 100,000 productos.
+
+let liveCatalogCache: {
+  catalog: Map<string, ShopifyVariantMapping>;
+  loadedAt: number;
+} | null = null;
 let liveCatalogPromise: Promise<Map<string, ShopifyVariantMapping>> | null =
   null;
 
-function loadLiveCatalog(): Promise<Map<string, ShopifyVariantMapping>> {
-  if (!liveCatalogPromise) {
-    liveCatalogPromise = (async () => {
-      const catalog = new Map<string, ShopifyVariantMapping>();
-      let cursor: string | null = null;
-      for (let page = 0; page < 20; page++) {
-        const data: LiveCatalogData = await storefrontFetch<LiveCatalogData>(
-          LIVE_CATALOG_QUERY,
-          { cursor },
-        );
-        for (const product of data.products.nodes) {
-          for (const variant of product.variants.nodes) {
-            const key = variant.sku?.trim().toLowerCase();
-            if (key && variant.availableForSale && !catalog.has(key)) {
-              catalog.set(key, {
-                product_gid: product.id,
-                variant_gid: variant.id,
-                title: product.title,
-                price: variant.price.amount,
-                status: "ACTIVE",
-              });
-            }
-          }
+async function fetchFullLiveCatalog(): Promise<
+  Map<string, ShopifyVariantMapping>
+> {
+  const catalog = new Map<string, ShopifyVariantMapping>();
+  let cursor: string | null = null;
+  for (let page = 0; page < LIVE_CATALOG_MAX_PAGES; page++) {
+    const data: LiveCatalogData = await storefrontFetch<LiveCatalogData>(
+      LIVE_CATALOG_QUERY,
+      { cursor },
+    );
+    for (const product of data.products.nodes) {
+      for (const variant of product.variants.nodes) {
+        const key = variant.sku?.trim().toLowerCase();
+        if (key && variant.availableForSale && !catalog.has(key)) {
+          catalog.set(key, {
+            product_gid: product.id,
+            variant_gid: variant.id,
+            title: product.title,
+            price: variant.price.amount,
+            status: "ACTIVE",
+          });
         }
-        if (!data.products.pageInfo.hasNextPage) break;
-        cursor = data.products.pageInfo.endCursor;
       }
-      return catalog;
-    })();
-    // Si la carga falla, no dejar la promesa rechazada en caché.
-    liveCatalogPromise.catch(() => {
-      liveCatalogPromise = null;
-    });
+    }
+    if (!data.products.pageInfo.hasNextPage) break;
+    cursor = data.products.pageInfo.endCursor;
+  }
+  return catalog;
+}
+
+function loadLiveCatalog(): Promise<Map<string, ShopifyVariantMapping>> {
+  if (
+    liveCatalogCache &&
+    Date.now() - liveCatalogCache.loadedAt < LIVE_CATALOG_TTL_MS
+  ) {
+    return Promise.resolve(liveCatalogCache.catalog);
+  }
+  if (!liveCatalogPromise) {
+    liveCatalogPromise = fetchFullLiveCatalog()
+      .then((catalog) => {
+        liveCatalogCache = { catalog, loadedAt: Date.now() };
+        return catalog;
+      })
+      .finally(() => {
+        // Si la carga falla, la promesa no queda en caché y el próximo
+        // intento reintenta; el llamador decide el respaldo.
+        liveCatalogPromise = null;
+      });
+  }
+  // Con un mapa anterior disponible se sirve al instante y el refresco
+  // sigue en segundo plano; sin mapa, toca esperar la primera carga.
+  if (liveCatalogCache) {
+    return Promise.resolve(liveCatalogCache.catalog);
   }
   return liveCatalogPromise;
 }

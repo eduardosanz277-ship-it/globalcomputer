@@ -30,6 +30,7 @@ import type {
 } from "@/modules/catalog/storefront-product.shared";
 import type { StorefrontCatalogPageData } from "@/modules/catalog/storefront-catalog.shared";
 import type { StorefrontProductDetail } from "@/modules/catalog/storefront-product-detail.service";
+import type { PurchaseSuggestion } from "@/modules/catalog/storefront-suggestions.service";
 
 export function toPublicStorefrontVariant(
   variant: StorefrontProductVariant,
@@ -68,6 +69,31 @@ export function toPublicCatalogPageData(
       priceBusiness: { ...data.facets.priceClient },
     },
   };
+}
+
+/**
+ * Sugerencias de compra completa de la ficha: casi todas llevan el
+ * producto en `.product`; la de switch PoE lo lleva dentro de cada
+ * opción de `.options`. Se sanean ambas formas.
+ */
+export function toPublicPurchaseSuggestions(
+  suggestions: PurchaseSuggestion[],
+): PurchaseSuggestion[] {
+  return suggestions.map((suggestion) => {
+    if (suggestion.kind === "poe-switch") {
+      return {
+        ...suggestion,
+        options: suggestion.options.map((option) => ({
+          ...option,
+          product: toPublicStorefrontProduct(option.product),
+        })),
+      };
+    }
+    return {
+      ...suggestion,
+      product: toPublicStorefrontProduct(suggestion.product),
+    };
+  });
 }
 
 export function toPublicProductDetail(
