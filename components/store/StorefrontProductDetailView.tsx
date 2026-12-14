@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
 import {
   CheckCircle2,
@@ -653,15 +654,28 @@ function splitEmbeddedSpecs(html: string | null): {
   };
 }
 
-function ProductDescriptionCollapsible({
-  description,
+type ProductSectionCollapsibleProps = {
+  /** Encabezado del acordeón (p. ej. Descripción o Especificaciones). */
+  title: string;
+  /** Clase extra para el contenedor del contenido (p. ej. scroll horizontal en tablas anchas). */
+  contentClassName?: string;
+  children: ReactNode;
+};
+
+/**
+ * Carcasa única de los acordeones de la ficha: encabezado con botón + / −,
+ * cerrado por defecto y con la transición de despliegue compartida. La usan
+ * Descripción, Especificaciones técnicas y Especificaciones destacadas para
+ * que los tres bloques se vean y se comporten igual.
+ */
+function ProductSectionCollapsible({
   title,
   contentClassName,
-  viewerClassName,
-}: ProductDescriptionCollapsibleProps) {
+  children,
+}: ProductSectionCollapsibleProps) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const heading = title ?? t("storefront.productDetail.descriptionTitle");
+  const heading = title;
 
   return (
     <section className="overflow-hidden rounded-xl border border-border/70 bg-card/90 shadow-sm">
@@ -705,14 +719,30 @@ function ProductDescriptionCollapsible({
               contentClassName,
             )}
           >
-            <ProductDescriptionViewer
-              descripcion={description}
-              className={cn("[&>:last-child]:mb-0", viewerClassName)}
-            />
+            {children}
           </div>
         </div>
       </div>
     </section>
+  );
+}
+
+function ProductDescriptionCollapsible({
+  description,
+  title,
+  contentClassName,
+  viewerClassName,
+}: ProductDescriptionCollapsibleProps) {
+  const { t } = useI18n();
+  const heading = title ?? t("storefront.productDetail.descriptionTitle");
+
+  return (
+    <ProductSectionCollapsible title={heading} contentClassName={contentClassName}>
+      <ProductDescriptionViewer
+        descripcion={description}
+        className={cn("[&>:last-child]:mb-0", viewerClassName)}
+      />
+    </ProductSectionCollapsible>
   );
 }
 
@@ -814,18 +844,19 @@ export function StorefrontProductDetailView({
     />
   ) : null;
   // Destacadas de la ficha (mejora 2026-12-12): resumen legible con las
-  // primeras filas reales de la misma tabla, visible sin abrir el
-  // acordeón completo que queda justo debajo.
+  // primeras filas reales de la misma tabla. Desde el 2026-12-14 (orden de
+  // Jose) usa el mismo acordeón que Descripción y Especificaciones
+  // técnicas: nace plegado y se despliega al tocar el encabezado. La tabla
+  // de filas queda idéntica, solo cambia la carcasa.
   const specHighlightRows = hasSpecifications
     ? parseSpecificationRows(specificationsForLocale).slice(0, 6)
     : [];
   const specHighlightsBlock =
     specHighlightRows.length >= 2 ? (
-      <section className="overflow-hidden rounded-xl border border-border/70 bg-card/90 px-4 py-3 shadow-sm sm:py-4">
-        <h2 className="text-base font-semibold uppercase tracking-wider text-muted-foreground">
-          {t("storefront.productDetail.specsHighlightsTitle")}
-        </h2>
-        <dl className="mt-2 divide-y divide-border/50">
+      <ProductSectionCollapsible
+        title={t("storefront.productDetail.specsHighlightsTitle")}
+      >
+        <dl className="divide-y divide-border/50">
           {specHighlightRows.map((row, i) => (
             <div key={i} className="grid gap-0.5 py-2 sm:grid-cols-5 sm:gap-4">
               <dt className="text-sm text-muted-foreground sm:col-span-2">
@@ -837,7 +868,7 @@ export function StorefrontProductDetailView({
             </div>
           ))}
         </dl>
-      </section>
+      </ProductSectionCollapsible>
     ) : null;
   const displayName = storefrontProductDisplayName(product, locale);
   const displayBrandName = storefrontLocalizedText(
