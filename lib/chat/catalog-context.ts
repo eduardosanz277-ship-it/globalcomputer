@@ -3416,8 +3416,15 @@ function scoreRow(
       ? INTERCOM_DEVICE_RE.test(nameText) &&
         !INTERCOM_COMPONENT_RE.test(nameText)
       : false;
+  // Núcleo = el Hub EN SÍ, no un accesorio que lo nombra: la
+  // fuente de alimentación «para Hub 2» calzaba la expresión de
+  // hub y, por precio, lideraba el pedido genérico de alarma
+  // por encima del Hub verdadero (pasada 2, 2026-12-15).
   const alarmCore =
-    attrs.kind === "alarm" && ALARM_DEVICE_PRODUCT_RES.hub.test(nameText);
+    attrs.kind === "alarm" &&
+    ALARM_DEVICE_PRODUCT_RES.hub.test(nameText) &&
+    !ACCESSORY_HEAD_RE.test(nameText) &&
+    !/fuente de alimentaci|power supply/.test(nameText);
 
   return {
     hardOk,
