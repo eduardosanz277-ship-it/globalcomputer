@@ -5139,8 +5139,21 @@ async function buildChatCatalogContextInner(
       /\breten\w*\b|\bhold\b/.test(st) ||
       /\bcuotas\b|\bfinanc\w*\b|\bpagos? a plazos\b|\binstallments\b/.test(st) ||
       /\bshop pay\b/.test(st) ||
+      // Mecánica de pago de la tienda en línea (batería de
+      // negocio 2026-12-15): «me cargan la tarjeta de una vez o
+      // como es el pago?» no calzaba con ningún tema y la palabra
+      // «tarjeta» lo enrutaba a las tarjetas de ACCESO (producto),
+      // pegando 6 tarjetas de acceso a la explicación (correcta)
+      // de la retención. Cómo se paga es política, no producto.
+      /\bcomo (es el pago|pago|se paga|pagar)\b|\bformas? de pago\b|\bmetodos? de pago\b|\bpayment methods?\b|\bhow (do i|can i|to) pay\b|\b(cargan|cobran|descuentan)\b[^.?!]{0,25}\btarjeta\b|\btarjeta\b[^.?!]{0,25}\b(de una vez|cargan|cobran)\b/.test(st) ||
       /\brecog\w*\b|\bpickup\b|\bpick up\b/.test(st) ||
-      /\bzona de servicio\b|\bservice area\b|\binstalan en\b|\bhacen instalaciones en\b/.test(st);
+      // Zona de servicio: el cliente nombra el LUGAR tras el
+      // objeto («instalan camaras en orlando?»), no pegado al
+      // verbo: la forma adyacente «instalan en» no calzaba y la
+      // pregunta de INSTALACIÓN caía a la búsqueda de productos,
+      // enseñando kits sin decir que Orlando no es zona de
+      // servicio (batería de negocio 2026-12-15).
+      /\bzona de servicio\b|\bservice area\b|\binstalan\b[^.?!]{0,30}\ben\b|\bhacen instalaciones en\b|\binstall in\b/.test(st);
     const buySignal =
       /\b(quiero|necesito|busco|comprar|compro|recomiendas?|recomiendame|muestrame|ensename|venden|tienen|hay)\b[^.?!]{0,60}\b(camaras?|kits?|grabador\w*|nvr|dvr|xvr|alarmas?|sensores?|fuentes?|discos?|switch\w*|barreras?|motores?|portero\w*|domos?|bullet|turret|ptz|panel\w*)\b/.test(
         st,
