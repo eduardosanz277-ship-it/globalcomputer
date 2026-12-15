@@ -620,13 +620,13 @@ export async function PublicHomePage({ locale }: { locale: Locale }) {
                 <Link
                   href={`/brands/${brand.slug}`}
                   className="block"
-                  aria-label={`Ver productos / View products - ${brand.name}`}
+                  aria-label={locale === "en" ? `View products - ${brand.name}` : `Ver productos - ${brand.name}`}
                 >
                   <div className="relative aspect-[4/3] overflow-hidden">
                     {brand.imageUrl ? (
                       <Image
                         src={brand.imageUrl}
-                        alt={`Equipo / Product of ${brand.name}`}
+                        alt={locale === "en" ? `Equipment from ${brand.name}` : `Equipos de ${brand.name}`}
                         fill
                         sizes="(min-width: 1280px) 200px, (min-width: 1024px) 16vw, (min-width: 640px) 32vw, 50vw"
                         className="object-cover transition duration-500 group-hover:scale-105"
@@ -644,7 +644,7 @@ export async function PublicHomePage({ locale }: { locale: Locale }) {
                   </h3>
                   <Link
                     href={`/brands/${brand.slug}`}
-                    aria-label={`Ver productos / View products - ${brand.name}`}
+                    aria-label={locale === "en" ? `View products - ${brand.name}` : `Ver productos - ${brand.name}`}
                     className={cn(
                       buttonVariants({ variant: "outline", size: "sm" }),
                       "h-9 w-9 shrink-0 rounded-full border-primary/30 p-0 hover:bg-primary/5",

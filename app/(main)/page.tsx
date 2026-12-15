@@ -619,13 +619,13 @@ export default async function HomePage() {
                 <Link
                   href={`/brands/${brand.slug}`}
                   className="block"
-                  aria-label={`Ver productos / View products - ${brand.name}`}
+                  aria-label={homeLocale === "en" ? `View products - ${brand.name}` : `Ver productos - ${brand.name}`}
                 >
                   <div className="relative aspect-[4/3] overflow-hidden">
                     {brand.imageUrl ? (
                       <Image
                         src={brand.imageUrl}
-                        alt={`Equipo / Product of ${brand.name}`}
+                        alt={homeLocale === "en" ? `Equipment from ${brand.name}` : `Equipos de ${brand.name}`}
                         fill
                         sizes="(min-width: 1280px) 200px, (min-width: 1024px) 16vw, (min-width: 640px) 32vw, 50vw"
                         className="object-cover transition duration-500 group-hover:scale-105"
@@ -638,12 +638,12 @@ export default async function HomePage() {
                 </Link>
 
                 <div className="flex items-start justify-between gap-2.5 px-4 py-3">
-                  <h3 className="min-w-0 flex-1 text-base font-semibold leading-snug text-foreground break-words">
+                  <h3 className="min-w-0 flex-1 truncate text-base font-semibold leading-snug text-foreground">
                     <LocalizedText es={brand.name} en={brand.nameEn} />
                   </h3>
                   <Link
                     href={`/brands/${brand.slug}`}
-                    aria-label={`Ver productos / View products - ${brand.name}`}
+                    aria-label={homeLocale === "en" ? `View products - ${brand.name}` : `Ver productos - ${brand.name}`}
                     className={cn(
                       buttonVariants({ variant: "outline", size: "sm" }),
                       "h-9 w-9 shrink-0 rounded-full border-primary/30 p-0 hover:bg-primary/5",

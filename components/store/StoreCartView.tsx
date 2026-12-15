@@ -16,7 +16,7 @@ import { useRunCartMutation } from "@/components/store/useRunCartMutation";
 import { buttonVariants } from "@/components/ui/button-variants";
 import type { StorefrontPriceTier } from "@/lib/storefront-pricing";
 import { cn } from "@/utils/cn";
-import { ArrowRight, ShoppingBasket, Truck } from "lucide-react";
+import { ArrowRight, Loader2, ShoppingBasket, Truck } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -42,6 +42,32 @@ export function StoreCartView({
   useEffect(() => {
     if (items.length === 0) setAddressOpen(false);
   }, [items.length]);
+
+  /**
+   * El carrito vive en localStorage: el primer pintado siempre llega con
+   * la lista vacía y, sin esta guarda, el cliente con productos veía
+   * «Tu carrito está vacío» unos segundos antes de ver sus artículos
+   * (revisión UX 2026-12-15). Hasta hidratar se pinta un hueco neutro.
+   */
+  const [cartHydrated, setCartHydrated] = useState(false);
+  useEffect(() => {
+    setCartHydrated(true);
+  }, []);
+
+  if (!cartHydrated && items.length === 0) {
+    return (
+      <div
+        aria-busy="true"
+        className="flex min-h-[16rem] flex-col items-center justify-center py-10 md:py-14"
+      >
+        <Loader2
+          className="h-8 w-8 animate-spin text-muted-foreground"
+          aria-hidden
+        />
+        <span className="sr-only">{t("common.loading")}</span>
+      </div>
+    );
+  }
 
   if (items.length === 0) {
     return (
@@ -75,11 +101,21 @@ export function StoreCartView({
           Se añade la condición de envío gratis (hecho comercial real de
           la tienda) como texto con icono, sin forma de botón, y una
           salida secundaria de texto hacia Servicios/asesor.
+          Corrección UI 2026-12-15 (ronda 4): la pista de envío gratis
+          solo aplica al cliente final; las cuentas de compañía pagan
+          su envío (regla de Jose, confirmada en la prueba real como
+          compañía del 2026-12-15), así que a ese nivel no se muestra,
+          igual que el resumen del carrito ya limita su «Envío gratis»
+          a tier === "client".
         */}
-        <p className="mt-6 inline-flex items-center gap-2 text-sm text-muted-foreground">
-          <Truck className="h-4 w-4 shrink-0 text-primary" aria-hidden />
-          {t("storefront.cart.emptyShippingHint")}
-        </p>
+        {tier === "client" ? (
+          <p className="mt-6 inline-flex items-center gap-2 text-sm text-muted-foreground">
+            <Truck className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+            {tier === "business"
+              ? t("storefront.cart.emptyShippingHintBusiness")
+              : t("storefront.cart.emptyShippingHint")}
+          </p>
+        ) : null}
         <Link
           href="/services"
           className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-primary transition hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 rounded-md"

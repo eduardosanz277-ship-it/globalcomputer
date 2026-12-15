@@ -177,12 +177,8 @@ export function StoreHeroBanner({
               </h1>
               <p className="mx-auto mt-4 text-pretty text-[14px] font-medium text-muted-foreground sm:text-[15px] md:mx-0 md:text-[14px] lg:max-w-[78%] lg:text-[17px] min-[1180px]:max-w-none">
                 {t(
-                  "Cámaras, grabadoras y kits con precios claros, y equipos que te orientan.",
-                  "Cameras, recorders, and kits with clear prices, and teams that guide you.",
-                )}{" "}
-                {t(
-                  "Así debería ser comprar tecnología.",
-                  "This is how buying technology should feel.",
+                  "Cámaras, grabadoras y kits con precios claros, y equipos que te orientan. Así debería ser comprar tecnología.",
+                  "Cameras, recorders, and kits with clear prices, and teams that guide you. This is how buying technology should feel.",
                 )}
               </p>
             </div>
