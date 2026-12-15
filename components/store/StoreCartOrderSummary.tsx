@@ -15,9 +15,10 @@ import {
 } from "@/lib/store-cart";
 import type { StorefrontPriceTier } from "@/lib/storefront-pricing";
 import type { StorefrontProduct } from "@/modules/catalog/storefront-product.shared";
+import { BUSINESS_FREE_SHIPPING_MIN_SUBTOTAL } from "@/modules/shipping/shipping.calculator";
 import type { ShippingQuote } from "@/modules/shipping/shipping.types";
 import { cn } from "@/utils/cn";
-import { FileDown, Gift, Info, Loader2, MessageCircle, Store } from "lucide-react";
+import { FileDown, Gift, Info, Loader2, MessageCircle, Store, Truck } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { formatClientError } from "@/lib/errors/format-client-error";
@@ -291,6 +292,20 @@ export function StoreCartOrderSummary({
   /** Cliente final con envío gratis (desde $149, como en Shopify). */
   const retailFreeShipping =
     tier === "client" && Boolean(shippingQuote?.freeShippingApplied);
+  /** Compañía con envío gratis (desde $1,000, regla de Jose 2026-12-15). */
+  const businessFreeShipping =
+    tier === "business" && Boolean(shippingQuote?.freeShippingApplied);
+  /**
+   * Lo que le falta a la compañía para llegar al envío gratis: alimenta
+   * la nota motivadora del resumen («Te faltan $X para el envío gratis»).
+   */
+  const businessFreeShippingRemaining =
+    tier === "business" &&
+    !requiresQuote &&
+    shippingQuote?.status === "ok" &&
+    !shippingQuote.freeShippingApplied
+      ? Math.max(0, BUSINESS_FREE_SHIPPING_MIN_SUBTOTAL - subtotal)
+      : 0;
   const checkoutDisabled =
     loading ||
     items.length === 0 ||
@@ -523,6 +538,21 @@ export function StoreCartOrderSummary({
         </div>
       ) : null}
 
+      {businessFreeShippingRemaining > 0 ? (
+        <div className="flex items-start gap-2 rounded-xl border border-[#357fd2]/30 bg-[#357fd2]/[0.07] px-2.5 py-2 text-sm font-medium text-[#2f6db3]">
+          <Truck
+            className="mt-0.5 h-5 w-5 shrink-0 text-[#357fd2]"
+            aria-hidden
+          />
+          <span>
+            {t("storefront.cart.businessFreeShippingHint").replace(
+              "{amount}",
+              formatUsd(businessFreeShippingRemaining),
+            )}
+          </span>
+        </div>
+      ) : null}
+
       {variant === "page" ? (
         <h2 className="text-xl font-semibold tracking-tight text-foreground">
           {t("storefront.cart.summaryTitle")}
@@ -603,7 +633,8 @@ export function StoreCartOrderSummary({
               </div>
             </div>
           </div>
-        ) : retailFreeShipping ? (
+        ) : retailFreeShipping ||
+          (businessFreeShipping && shippingTotal === 0) ? (
           <div
             className={cn(
               "flex items-baseline justify-between gap-2",

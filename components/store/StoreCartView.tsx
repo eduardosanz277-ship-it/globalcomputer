@@ -102,16 +102,21 @@ export function StoreCartView({
           la tienda) como texto con icono, sin forma de botón, y una
           salida secundaria de texto hacia Servicios/asesor.
           Corrección UI 2026-12-15 (ronda 4): la pista de envío gratis
-          solo aplica al cliente final; las cuentas de compañía pagan
-          su envío (regla de Jose, confirmada en la prueba real como
-          compañía del 2026-12-15), así que a ese nivel no se muestra,
-          igual que el resumen del carrito ya limita su «Envío gratis»
-          a tier === "client".
+          del cliente final (desde $149) no aplica a las cuentas de
+          compañía, así que a ese nivel no se muestra. Regla nueva de
+          Jose (2026-12-15): las compañías tienen su propio umbral,
+          envío gratis desde $1,000, y el carrito vacío les muestra su
+          versión de la pista en vez de dejarlas sin nota.
         */}
         {tier === "client" ? (
           <p className="mt-6 inline-flex items-center gap-2 text-sm text-muted-foreground">
             <Truck className="h-4 w-4 shrink-0 text-primary" aria-hidden />
             {t("storefront.cart.emptyShippingHint")}
+          </p>
+        ) : tier === "business" ? (
+          <p className="mt-6 inline-flex items-center gap-2 text-sm text-muted-foreground">
+            <Truck className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+            {t("storefront.cart.emptyShippingHintBusiness")}
           </p>
         ) : null}
         <Link

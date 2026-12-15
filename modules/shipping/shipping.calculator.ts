@@ -173,6 +173,16 @@ export type ShippingQuoteAudience = "client" | "business";
  */
 export const RETAIL_FREE_SHIPPING_MIN_SUBTOTAL = 149;
 
+/**
+ * Subtotal desde el que las cuentas de compañía tienen envío gratis
+ * (regla de Jose, 2026-12-15: el margen de compañía es menor, así que
+ * pagan su envío por debajo de este monto). Espejo del ajuste
+ * «free_shipping_min_subtotal» con «free_shipping_enabled» activo en
+ * shipping_settings, que es lo que aplica el motor; la constante solo
+ * alimenta la nota motivadora del carrito.
+ */
+export const BUSINESS_FREE_SHIPPING_MIN_SUBTOTAL = 1000;
+
 export function isFreeShipping(
   subtotal: number,
   enabled: boolean,
