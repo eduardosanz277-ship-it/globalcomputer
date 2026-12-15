@@ -67,38 +67,60 @@ export function getShopifyConfig(): ShopifyConfig {
  *
  * Interruptor DOBLE, apagado por defecto:
  * - `SHOPIFY_BUSINESS_DRAFT_CHECKOUT=on` (o `true`/`1`/`yes`), y
- * - `SHOPIFY_ADMIN_API_TOKEN` presente (token de la app personalizada de
- *   Shopify con alcance `write_draft_orders`; el dominio y la versión
- *   reutilizan `SHOPIFY_STORE_DOMAIN` y `SHOPIFY_API_VERSION`).
+ * - una credencial de Admin API disponible, en cualquiera de sus formas:
+ *   a) `SHOPIFY_APP_CLIENT_ID` + `SHOPIFY_APP_CLIENT_SECRET` — la app
+ *      «Global Checkout» creada en el Dev Dashboard nuevo de Shopify NO
+ *      expone un token estático: se autentica con el intercambio
+ *      «client credentials» (`POST /admin/oauth/access_token` con
+ *      `grant_type=client_credentials`), que el cliente Admin ejecuta y
+ *      cachea en memoria (ver `lib/shopify/admin-client.ts`).
+ *   b) `SHOPIFY_ADMIN_API_TOKEN` — token estático directo, como respaldo
+ *      (p. ej. una app heredada); si existe, tiene prioridad.
+ *   El dominio y la versión reutilizan `SHOPIFY_STORE_DOMAIN` y
+ *   `SHOPIFY_API_VERSION` (ya existentes).
  *
  * Sin AMBAS cosas, `getShopifyAdminConfig()` devuelve null y el
- * comportamiento del checkout es exactamente el actual. El token es un
- * secreto: vive solo en variables de entorno del servidor (Vercel), nunca
- * en código ni en logs.
+ * comportamiento del checkout es exactamente el actual. Las credenciales
+ * son secretos: viven solo en variables de entorno del servidor
+ * (Vercel), nunca en código ni en logs.
  */
 export type ShopifyAdminConfig = {
   storeDomain: string;
-  adminAccessToken: string;
+  /** Token estático directo (respaldo); undefined si se usa el par cliente/secreto. */
+  staticAccessToken?: string;
+  /** Par de la app del Dev Dashboard (intercambio client credentials). */
+  clientId?: string;
+  clientSecret?: string;
   apiVersion: string;
   adminGraphqlEndpoint: string;
+  /** Endpoint OAuth para el intercambio client credentials. */
+  tokenEndpoint: string;
 };
 
 export function getShopifyAdminConfig(): ShopifyAdminConfig | null {
   const storeDomain = process.env.SHOPIFY_STORE_DOMAIN?.trim()
     .replace(/^https?:\/\//, "")
     .replace(/\/+$/, "");
-  const adminAccessToken = process.env.SHOPIFY_ADMIN_API_TOKEN?.trim();
+  const staticAccessToken = process.env.SHOPIFY_ADMIN_API_TOKEN?.trim();
+  const clientId = process.env.SHOPIFY_APP_CLIENT_ID?.trim();
+  const clientSecret = process.env.SHOPIFY_APP_CLIENT_SECRET?.trim();
   const apiVersion = process.env.SHOPIFY_API_VERSION?.trim() || "2025-10";
 
-  if (!storeDomain || !adminAccessToken) {
+  const hasStatic = Boolean(staticAccessToken);
+  const hasClientPair = Boolean(clientId && clientSecret);
+
+  if (!storeDomain || (!hasStatic && !hasClientPair)) {
     return null;
   }
 
   return {
     storeDomain,
-    adminAccessToken,
+    staticAccessToken: hasStatic ? staticAccessToken : undefined,
+    clientId: hasClientPair ? clientId : undefined,
+    clientSecret: hasClientPair ? clientSecret : undefined,
     apiVersion,
     adminGraphqlEndpoint: `https://${storeDomain}/admin/api/${apiVersion}/graphql.json`,
+    tokenEndpoint: `https://${storeDomain}/admin/oauth/access_token`,
   };
 }
 
