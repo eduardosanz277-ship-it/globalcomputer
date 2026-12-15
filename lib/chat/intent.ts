@@ -99,6 +99,12 @@ export type StructuredQuery = {
   powerBackup: boolean;
   bulkCable: boolean;
   autoTracking: boolean;
+  /**
+   * El cliente pide que la cámara opere SIN internet (en
+   * cualquiera de sus formulaciones): la respuesta de esta
+   * tienda es la cámara CELULAR 4G/LTE, que es tecnología IP.
+   */
+  offlineCellular: boolean;
   /** El mensaje solo se entiende como continuación del tema anterior. */
   refinesPrevious: boolean;
 };
@@ -122,7 +128,7 @@ const INTENT_SYSTEM_PROMPT = [
   "Tu trabajo es ENTENDER qué producto está pidiendo, como lo entendería una persona del oficio, y devolverlo en dos formas: conceptos de catálogo y una consulta estructurada.",
   "",
   "Devuelve SOLO un objeto JSON con esta forma exacta, sin texto adicional:",
-  '{"concepts": ["..."], "productType": "...", "query": {"family": "...", "alarmDevice": null, "brand": null, "excludedBrands": [], "technology": null, "resolutionMp": null, "channels": null, "capacityKg": null, "format": null, "colorNight": false, "audio": false, "poe": false, "solar": false, "powerBackup": false, "bulkCable": false, "autoTracking": false, "refinesPrevious": false}}',
+  '{"concepts": ["..."], "productType": "...", "query": {"family": "...", "alarmDevice": null, "brand": null, "excludedBrands": [], "technology": null, "resolutionMp": null, "channels": null, "capacityKg": null, "format": null, "colorNight": false, "audio": false, "poe": false, "solar": false, "powerBackup": false, "bulkCable": false, "autoTracking": false, "offlineCellular": false, "refinesPrevious": false}}',
   "",
   "query.family: QUÉ producto pide, por su SIGNIFICADO, uno de estos valores o null:",
   "- \"camera\": cámaras de vigilancia sueltas.",
@@ -150,7 +156,9 @@ const INTENT_SYSTEM_PROMPT = [
   "",
   "query.brand: la marca que el cliente nombra o la que el historial inmediato establece (\"Ajax\", \"Hikvision\", \"Uniview\"...), sin inventar marcas no mencionadas. query.excludedBrands: las marcas que RECHAZA («que no sea Hikvision», «menos Ajax», \"not Uniview\").",
   "",
-  "query.technology: \"ip\" si las cámaras son IP, de red, PoE o Wi-Fi; \"analog\" si son análogas, Turbo HD, coaxiales, TVI o BNC. LEE LA NEGACIÓN: «no análogas» = \"ip\"; «que no sean IP» = \"analog\".",
+  "query.technology: \"ip\" si las cámaras son IP, de red, PoE o Wi-Fi; \"analog\" si son análogas, Turbo HD, coaxiales, TVI o BNC. LEE LA NEGACIÓN: «no análogas» = \"ip\"; «que no sean IP\" = \"analog\".",
+  "query.offlineCellular: true si el cliente pide cámaras que funcionen SIN internet, en CUALQUIERA de sus formulaciones: «sin internet», «que no utilicen/usen/necesiten internet», «para un lugar donde no hay internet», «no tengo internet», «sin acceso a internet», «sin conexión», «cámaras con chip» o «con tarjeta SIM» (el chip ES la tarjeta SIM), «cámara celular», «cameras without internet», «no internet». DOCTRINA DE LA TIENDA: la cámara que no usa internet NO es la análoga por ese hecho — la respuesta real de esta tienda es la cámara CELULAR 4G/LTE, que es tecnología IP y se ve desde el teléfono por la red celular. NUNCA pongas technology \"analog\" porque el cliente dijo «sin internet»: \"analog\" exige que nombre la tecnología análoga (análoga, Turbo HD, TVI, coaxial, BNC). Con offlineCellular true, los conceptos incluyen siempre \"camara 4g\", \"4g camera\", \"camara celular\" y \"lte camera\" (y \"camara solar 4g\" si además no hay luz o pide solar).",
+  "PETICIONES POR CASO DE USO (el cliente describe el problema, no el producto; interprétalo): «quiero ver mi patio/entrada/negocio de noche» = camera (la visión nocturna va en los conceptos: \"camara vision nocturna\", \"night vision camera\"); «algo discreto, que no se vea» = camera con format \"turret\" o \"dome\"; «para la entrada del negocio» = camera si es vigilar la entrada, access si es controlar quién entra (puerta, cerradura, lector); «quiero vigilar a los empleados / el local por dentro» = camera; «que grabe aunque se vaya la luz» = powerBackup true (y solar true si además no hay servicio eléctrico o es una finca/campo); «para una finca/campo sin luz ni internet» = camera con solar true y offlineCellular true; «algo pa que no se apague el sistema» = power con powerBackup true.",
   "query.resolutionMp: los megapíxeles pedidos como número (5 por «5 mp», «5 megapixeles», «la de 5»; 8 por «4K»).",
   "query.channels: cuántas cámaras/canales debe soportar el grabador o el kit, EXACTAMENTE el número que dice el cliente («un servidor para 4 cámaras» = 4; «grabador de 16 canales» = 16; «kit de 8» = 8).",
   "query.capacityKg: el peso del portón en kg cuando lo dice («motor para 400 kg» = 400).",
@@ -243,6 +251,7 @@ function parseStructuredQuery(raw: unknown): StructuredQuery | null {
     powerBackup: bool(q.powerBackup),
     bulkCable: bool(q.bulkCable),
     autoTracking: bool(q.autoTracking),
+    offlineCellular: bool(q.offlineCellular),
     refinesPrevious: bool(q.refinesPrevious),
   };
 }
@@ -288,6 +297,7 @@ function mergeStructuredQueries(
     powerBackup: a.powerBackup || b.powerBackup,
     bulkCable: a.bulkCable || b.bulkCable,
     autoTracking: a.autoTracking || b.autoTracking,
+    offlineCellular: a.offlineCellular || b.offlineCellular,
     refinesPrevious: a.refinesPrevious || b.refinesPrevious,
   };
 }
@@ -371,6 +381,10 @@ export async function interpretChatIntent(input: {
       generateChatReply({
         systemPrompt: INTENT_SYSTEM_PROMPT,
         messages: [{ role: "user", content: userText }],
+        // La interpretación no puede colgar el turno: si el
+        // proveedor tarda más de esto, la vía determinista sigue
+        // sola (latencia, entrenamiento 2026-12-15).
+        timeoutMs: 12_000,
       }).catch(() => null);
     const [rawA, rawB] = await Promise.all([call(), call()]);
     let parsed = [rawA, rawB]

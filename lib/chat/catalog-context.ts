@@ -320,11 +320,15 @@ async function buildContextFromCards(
   locale: Locale,
   headerLines: string[] = [],
 ): Promise<ChatCatalogContext> {
-  const detailTexts: string[] = [];
-  for (const card of cards.slice(0, MAX_CONTEXT_PRODUCTS)) {
-    const text = await productDetailText(card, locale);
-    if (text) detailTexts.push(text);
-  }
+  // Las fichas de detalle son independientes: en paralelo
+  // (latencia 2026-12-15), conservando el orden de las tarjetas.
+  const detailTexts = (
+    await Promise.all(
+      cards
+        .slice(0, MAX_CONTEXT_PRODUCTS)
+        .map((card) => productDetailText(card, locale)),
+    )
+  ).filter((text) => text.length > 0);
 
   const listing = cards
     .map(
@@ -834,6 +838,91 @@ function bareNumberMp(message: string): number | null {
   return null;
 }
 
+/**
+ * La petición de «sin internet» como CLASE semántica completa
+ * (entrenamiento profundo del chat, 2026-12-15). La detección
+ * anterior solo cubría la forma adyacente («sin internet», «no
+ * necesita internet») y Jose demostró en vivo el hueco: «cámaras
+ * que no utilicen internet» y «quiero camaras para un lugar
+ * donde no hay internet» NO activaban el atributo, el intérprete
+ * rellenaba el significado con tecnología ANÁLOGA y el chat
+ * presentaba turrets Turbo HD como «las opciones que cumplen lo
+ * que pediste». La clase real es: negación con el verbo de por
+ * medio (no utilicen/usen/necesita/tengo/hay/llega internet),
+ * ausencia con «sin» y su complemento (sin acceso a internet,
+ * sin conexión), la forma telegráfica («no internet»), el
+ * coloquialismo del oficio (con chip = con tarjeta SIM) y el
+ * token celular suelto (4g/lte). Recibe el texto ya normalizado
+ * por scoringText (guiones convertidos en espacios: «wi fi»).
+ */
+function expressesNoInternet(t: string): boolean {
+  // El token suelto «4g»/«lte» en el pedido («camara 4g») ES el
+  // pedido de conexión celular. Las fronteras de palabra dejan
+  // fuera los SKU («1047g2» no trae un token «4g»).
+  if (/\b(4g|lte)\b/.test(t)) return true;
+  // Vetos de la negación: la CORRECCIÓN del cliente («no,
+  // internet sí tengo») afirma que SÍ hay internet, y la
+  // indiferencia («no importa si usan internet») no pide nada:
+  // ninguna de las dos es esta petición, aunque traigan el «no»
+  // pegado a «internet».
+  const negationVeto =
+    /\binternet\s+si\s+(tengo|hay|tenemos)\b/.test(t) ||
+    /\bsi\s+(tengo|hay|tenemos)\b[^.?!]{0,16}\binternet\b/.test(t) ||
+    /\bno\s+importa\b[^.?!]{0,24}\binternet\b/.test(t);
+  // «sin» + el servicio o su vía de acceso, con el complemento
+  // que el cliente meta en medio («sin acceso a internet»,
+  // «sin conexión a internet», «sin conectarse a internet»).
+  if (/\bsin\b[^.?!]{0,24}\b(internet|wifi|wi fi|red|conexion)\b/.test(t)) {
+    return true;
+  }
+  if (!negationVeto) {
+    // Negación con el verbo de por medio y forma telegráfica:
+    // la ventana corta mantiene la negación pegada a su objeto.
+    if (/\bno\b[^.?!]{0,24}\b(internet|wifi|wi fi)\b/.test(t)) return true;
+    if (/\bwithout\b[^.?!]{0,24}\b(internet|wifi|wi fi)\b/.test(t)) return true;
+    if (/\bdoesn'?t\s+(need|use|require)\b[^.?!]{0,16}\binternet\b/.test(t)) {
+      return true;
+    }
+    if (/\bdon'?t\s+(need|use|have)\b[^.?!]{0,16}\binternet\b/.test(t)) {
+      return true;
+    }
+  }
+  if (/\boffline\b|\boff grid\b/.test(t)) return true;
+  // El chip: en el español del oficio, «cámara con chip» es la
+  // cámara con tarjeta SIM, es decir, la celular.
+  if (
+    /\bcon chip\b|\btarjeta sim\b|\bsim card\b|\bcon sim\b|\bchip sim\b/.test(t)
+  ) {
+    return true;
+  }
+  // «Celular» como adjetivo de la cámara o de su conexión/red/
+  // señal/cobertura. NO cuenta «ver en mi celular» (mirar el
+  // teléfono): ahí «celular» es un sustantivo suelto, no el
+  // adjetivo de la conexión.
+  if (
+    /\bcamaras?\s+celular(es)?\b|\bconexion celular\b|\bred celular\b|\bsenal celular\b|\bcobertura celular\b/.test(
+      t,
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * «Sin luz» como falta de ENERGÍA ELÉCTRICA (la finca sin
+ * servicios, el corte de luz), no como oscuridad: la oscuridad
+ * se pide como «de noche» o «visión nocturna», nunca «sin luz»
+ * a secas en el español del cliente de esta tienda.
+ */
+function expressesNoPower(t: string): boolean {
+  return (
+    /\bsin\s+(luz|electricidad|corriente|energia)\b/.test(t) ||
+    /\bse\s+(va|vaya|fue)\s+la\s+luz\b/.test(t) ||
+    /\bapagon\b|\bcorte\s+de\s+luz\b|\bno\s+hay\s+luz\b/.test(t)
+  );
+}
+
 function parseAttributesFromText(text: string): PartialAttributes {
   const t = scoringText(text);
   const attrs = emptyPartial();
@@ -922,20 +1011,24 @@ function parseAttributesFromText(text: string): PartialAttributes {
   attrs.barrier = /\bbarrera|barrier/.test(t);
   // Fotocelda: el accesorio nombrado del portón.
   attrs.photocell = /fotocelda|photocell/.test(t);
-  // Funciona SIN internet: «que funcione sin internet», «sin
-  // wifi», «no necesita internet». La validación contra el
+  // Funciona SIN internet: la CLASE completa de la petición
+  // (expressesNoInternet), no una frase. La validación contra el
   // registro (scoreRow) exige la conexión celular documentada
   // (4G/LTE): es el único «sin internet» real del catálogo.
-  attrs.offlineCapable =
-    /\b(sin|without|no)\s+(internet|wifi|wi-fi|red|conexion)\b/.test(t) ||
-    /\bno\s+necesita\s+internet\b/.test(t) ||
-    /doesn'?t\s+need\s+internet/.test(t) ||
-    // El token suelto «4g»/«lte» en el pedido («camara 4g») ES el
-    // pedido de conexión celular: sin esto, «camara 4g» caía a la
-    // sopa de conceptos y devolvía cámaras IP genéricas (en vivo,
-    // ronda 2). Las fronteras de palabra dejan fuera los SKU
-    // («1047g2» no trae un token «4g»).
-    /\b(4g|lte)\b/.test(t);
+  attrs.offlineCapable = expressesNoInternet(t);
+  // Sin red eléctrica en el mismo texto («off grid», «sin luz
+  // ni internet»): la respuesta del catálogo es la cámara solar
+  // con batería, y solar/batería se piden como atributos duros
+  // desde ya. El «sin luz» que llega en un turno POSTERIOR se
+  // resuelve en detectAttributes con el contexto heredado.
+  if (/\boff grid\b/.test(t)) {
+    attrs.solar = true;
+    attrs.batteryPowered = true;
+  }
+  if (expressesNoPower(t) && attrs.offlineCapable) {
+    attrs.solar = true;
+    attrs.batteryPowered = true;
+  }
   // Escenario exigente: un ÁREA de trabajo nombrada (parqueo,
   // bodega, patio, finca, terreno…) junto a escala o noche. Solo
   // reordena la recomendación de cámaras; no filtra nada.
@@ -1309,6 +1402,23 @@ async function detectAttributes(
         gateType: current.gateType ?? fromHistory.gateType,
       };
 
+  // «Sin luz» en un hilo que ya es «sin internet» (entrenamiento
+  // 2026-12-15): el cliente suma la segunda carencia («¿y sin
+  // luz?» tras pedir las 4G) y la respuesta pasa a ser la cámara
+  // SOLAR con batería, que es la que el catálogo documenta para
+  // operar sin red eléctrica. Sin el contexto sin-internet, el
+  // «sin luz» suelto NO fuerza solar: en una casa con servicio
+  // puede ser el corte de luz (respaldo, vía interpretación) o
+  // una pregunta por la visión nocturna.
+  if (
+    merged.offlineCapable &&
+    !merged.solar &&
+    expressesNoPower(scoringText(message))
+  ) {
+    merged.solar = true;
+    merged.batteryPowered = true;
+  }
+
   // Fragmento que solo trae atributos («5 no análoga», «5 mp
   // análoga», «y en negro?»): es el REFINAMIENTO de la búsqueda del
   // turno anterior, no una consulta nueva. La familia y la marca
@@ -1535,6 +1645,14 @@ async function mergeIntentIntoAttrs(
   if (!current.technology && q.technology) {
     out.technology = q.technology;
   }
+  // «Sin internet» INTERPRETADO (entrenamiento 2026-12-15): el
+  // intérprete declara offlineCellular cuando el cliente pide
+  // operar sin internet por significado, en la formulación que
+  // sea; ese atributo vale como el literal y se suma a los
+  // atributos fusionados.
+  if (q.offlineCellular) {
+    out.offlineCapable = true;
+  }
   // «Sin internet» literal del mensaje actual manda sobre la
   // tecnología interpretada: el intérprete tiende a leer «sin
   // internet» como «análoga» (lo análogo no usa internet), pero el
@@ -1544,9 +1662,12 @@ async function mergeIntentIntoAttrs(
   // vivo de la ronda 2: «venden camaras que funcionen sin
   // internet?» devolvía turrets análogas baratas como verificadas).
   // La tecnología DETERMINISTA del mensaje («la quiero análoga»)
-  // no se toca: esto solo anula la interpretada.
+  // no se toca: esto solo anula la interpretada. Desde el
+  // entrenamiento 2026-12-15 la guarda cubre también el «sin
+  // internet» INTERPRETADO (q.offlineCellular): la clase es la
+  // misma venga de la capa que venga.
   if (
-    current.offlineCapable &&
+    (current.offlineCapable || q.offlineCellular) &&
     current.technology === null &&
     out.technology === "analog"
   ) {
@@ -1600,7 +1721,12 @@ async function mergeIntentIntoAttrs(
   if (q.autoTracking) out.autoTracking = true;
   const allText = scoringText([message, ...historyTexts].join(" "));
   if (q.solar && /\bsol\b|\bsolar\b/.test(allText)) out.solar = true;
-  if (q.powerBackup && /\bups\b|respaldo|bateria|apag/.test(allText)) {
+  if (
+    q.powerBackup &&
+    /\bups\b|respaldo|bateria|apag|se va(ya)? la luz|sin luz|corte de luz/.test(
+      allText,
+    )
+  ) {
     out.powerBackup = true;
   }
   if (q.bulkCable && /rollo|bobina|carrete|granel|pedazos|bulk/.test(allText)) {
@@ -1702,6 +1828,7 @@ async function mergeIntentIntoAttrs(
     out.biometric ||
     out.barrier ||
     out.photocell ||
+    out.offlineCapable ||
     out.format !== null ||
     out.kind !== null ||
     out.alarmDevice !== null ||
@@ -3392,11 +3519,14 @@ async function attributeSearch(
       : []),
   ];
 
-  const detailTexts: string[] = [];
-  for (const card of cards.slice(0, MAX_CONTEXT_PRODUCTS)) {
-    const text = await productDetailText(card, locale);
-    if (text) detailTexts.push(text);
-  }
+  // Fichas en paralelo, en el orden de las tarjetas (latencia 2026-12-15).
+  const detailTexts = (
+    await Promise.all(
+      cards
+        .slice(0, MAX_CONTEXT_PRODUCTS)
+        .map((card) => productDetailText(card, locale)),
+    )
+  ).filter((text) => text.length > 0);
 
   const listing = top
     .map((s) => {
@@ -3538,8 +3668,11 @@ async function conceptSearch(
       ? { ...attrs, alarmDevice: null }
       : attrs;
 
-  const conceptIds = await fetchConceptIds(intent.concepts, effectiveAttrs);
-  const evidenceIds = await fetchEvidenceIds(effectiveAttrs);
+  // Independientes entre sí: en paralelo (latencia 2026-12-15).
+  const [conceptIds, evidenceIds] = await Promise.all([
+    fetchConceptIds(intent.concepts, effectiveAttrs),
+    fetchEvidenceIds(effectiveAttrs),
+  ]);
   const poolIds = new Set<string>();
   for (const id of conceptIds) {
     if (poolIds.size >= MAX_POOL_IDS) break;
@@ -3887,11 +4020,14 @@ async function conceptSearch(
       : []),
   ];
 
-  const detailTexts: string[] = [];
-  for (const card of cards.slice(0, MAX_CONTEXT_PRODUCTS)) {
-    const text = await productDetailText(card, locale);
-    if (text) detailTexts.push(text);
-  }
+  // Fichas en paralelo, en el orden de las tarjetas (latencia 2026-12-15).
+  const detailTexts = (
+    await Promise.all(
+      cards
+        .slice(0, MAX_CONTEXT_PRODUCTS)
+        .map((card) => productDetailText(card, locale)),
+    )
+  ).filter((text) => text.length > 0);
 
   const listing = top
     .map((s) => {
@@ -4143,18 +4279,29 @@ async function cardsBySkus(
   skus: string[],
   locale: Locale,
 ): Promise<ChatProductCard[]> {
+  const wanted = skus.slice(0, MAX_CARDS);
+  if (wanted.length === 0) return [];
   const admin = createSupabaseAdminClient();
+  // UNA sola consulta para todos los SKU (latencia 2026-12-15):
+  // la versión anterior pagaba una consulta por SKU en serie, y
+  // resolveShownTurns la llama por cada turno mostrado de la
+  // conversación: un seguimiento tardío cargaba hasta 24
+  // consultas secuenciales antes de buscar nada. El orden de
+  // pantalla se reconstruye en memoria desde la lista pedida.
+  const { data } = await admin
+    .from("products")
+    .select(
+      "id, sku, name, name_en, price_client, slug, brands(name, name_en), product_images(url, is_primary, sort_order)",
+    )
+    .eq("active", true)
+    .in("sku", wanted);
+  const bySku = new Map<string, PoolRow>();
+  for (const row of (data ?? []) as unknown as PoolRow[]) {
+    if (!bySku.has(row.sku)) bySku.set(row.sku, row);
+  }
   const cards: ChatProductCard[] = [];
-  for (const sku of skus.slice(0, MAX_CARDS)) {
-    const { data } = await admin
-      .from("products")
-      .select(
-        "id, sku, name, name_en, price_client, slug, brands(name, name_en), product_images(url, is_primary, sort_order)",
-      )
-      .eq("active", true)
-      .eq("sku", sku)
-      .limit(1);
-    const row = (data ?? [])[0] as unknown as PoolRow | undefined;
+  for (const sku of wanted) {
+    const row = bySku.get(sku);
     if (!row) continue;
     const images = [...(row.product_images ?? [])].sort((a, b) => {
       if (a.is_primary !== b.is_primary) return a.is_primary ? -1 : 1;
@@ -5352,26 +5499,93 @@ async function buildChatCatalogContextInner(
       const reused = await productsNamedInText(lastAssistantText, locale);
       if (reused) return reused;
     }
+    // PREGUNTA DE SEGUIMIENTO SOBRE LO MOSTRADO (entrenamiento
+    // 2026-12-15): «¿y esas graban?», «¿cuánto cuestan?», «¿y
+    // tienen audio?» no piden un producto nuevo: preguntan por
+    // las tarjetas que el cliente YA tiene en pantalla. Sin esta
+    // puerta, el seguimiento re-buscaba con los atributos
+    // heredados y respondía con OTRO producto (en vivo,
+    // 2026-12-15: «¿y esas graban?» sobre las cámaras 4G devolvió
+    // grabadores genéricos y un DVR móvil presentado como «el
+    // grabador que funciona sin internet»). La puerta solo entra
+    // si el mensaje es corto, pregunta por una capacidad o el
+    // precio, y NO nombra producto, marca ni atributo nuevo; las
+    // clases con camino propio (sin internet, sin luz) y los
+    // temas de política quedan fuera: van por sus vías.
+    const shownForGate = conversation?.shownTurns ?? [];
+    if (shownForGate.length > 0) {
+      const stGate = scoringText(message);
+      const gateWords = stGate.split(/\s+/).filter(Boolean).length;
+      const capabilityAsk =
+        /grab\w+|record\w*|de noche|por la noche|at night|audio|microfon\w*|funcion\w+|sirv\w+|incluy\w+|trae\b|traen\b|dura\w+|resist\w+|aguant\w+|zoom|detect\w+|avis\w+|cuesta\w*|vale\w*|valen\b|precio|how much|does it|do they|can it|can they/.test(
+          stGate,
+        );
+      const policyTopic =
+        /monitoreo|monitoring|envio|shipping|garantia|warranty|estimado|estimate|instalacion|installation|horario|hours|direccion|address|factura|invoice|devolucion|returns?|pago|payment|cuotas|installments/.test(
+          stGate,
+        );
+      const noNewProduct =
+        !currentAttrs ||
+        (currentAttrs.kind === null &&
+          currentAttrs.alarmDevice === null &&
+          !currentAttrs.storageDevice &&
+          !currentAttrs.powerDevice &&
+          !currentAttrs.networkDevice &&
+          !currentAttrs.biometric &&
+          currentAttrs.brandIds.length === 0 &&
+          currentAttrs.resolutionMp === null &&
+          currentAttrs.channels === null &&
+          currentAttrs.technology === null &&
+          !currentAttrs.solar &&
+          !currentAttrs.powerBackup &&
+          !currentAttrs.offlineCapable);
+      if (
+        capabilityAsk &&
+        !policyTopic &&
+        noNewProduct &&
+        gateWords <= 12 &&
+        !expressesNoInternet(stGate) &&
+        !expressesNoPower(stGate)
+      ) {
+        const lastShown = shownForGate[shownForGate.length - 1];
+        if (lastShown && lastShown.length > 0) {
+          try {
+            const ctx = await buildContextFromCards(lastShown, locale, [
+              locale === "en"
+                ? "FOLLOW-UP QUESTION ABOUT THE PRODUCTS ALREADY SHOWN (the ones below, which the customer is looking at right now): answer ONLY about these products, using the data in their records below. Do NOT present other products, and do NOT invent requirements or features the record does not document (for example, do not claim they need a separate recorder if the record does not say so). If the record does not document what is asked, say so briefly and offer WhatsApp with an advisor. If the question is about price, give the public prices of these products."
+                : "PREGUNTA DE SEGUIMIENTO SOBRE LOS PRODUCTOS YA MOSTRADOS (los de abajo, que el cliente está viendo ahora mismo): responde SOLO sobre estos productos, con los datos de sus fichas de abajo. NO presentes otros productos ni inventes requisitos o características que la ficha no documente (por ejemplo, no afirmes que necesitan un grabador aparte si la ficha no lo dice). Si la ficha no documenta lo preguntado, dilo en breve y ofrece WhatsApp con un asesor. Si la pregunta es de precio, da los precios públicos de estos productos.",
+            ]);
+            return { ...ctx, productSearch: true };
+          } catch (error) {
+            console.error("[chat] fallo la puerta de seguimiento:", error);
+          }
+        }
+      }
+    }
   }
 
   if (attrs && !isBrandOnly(attrs)) {
     const messageWords = scoringText(message)
       .split(/\s+/)
       .filter((w) => w.length >= 3);
-    let byAttributes: ChatCatalogContext | null = null;
-    try {
-      byAttributes = await attributeSearch(attrs, locale, messageWords);
-    } catch (error) {
-      console.error("[chat] fallo la búsqueda por atributos:", error);
-    }
-    let byConcepts: ChatCatalogContext | null = null;
-    if (intent && intent.concepts.length > 0) {
-      try {
-        byConcepts = await conceptSearch(attrs, intent, locale);
-      } catch (error) {
-        console.error("[chat] fallo la búsqueda por conceptos:", error);
-      }
-    }
+    // Las dos vías de recuperación son independientes y cada una
+    // paga su propia ronda de consultas de evidencia y de pool:
+    // en serie sumaban sus latencias enteras (entrenamiento/
+    // latencia 2026-12-15: era la mayor parte evitable de los
+    // 15-25 s del turno de producto). En paralelo, el turno paga
+    // la más lenta de las dos, no la suma.
+    const [byAttributes, byConcepts] = await Promise.all([
+      attributeSearch(attrs, locale, messageWords).catch((error) => {
+        console.error("[chat] fallo la búsqueda por atributos:", error);
+        return null;
+      }),
+      intent && intent.concepts.length > 0
+        ? conceptSearch(attrs, intent, locale).catch((error) => {
+            console.error("[chat] fallo la búsqueda por conceptos:", error);
+            return null;
+          })
+        : Promise.resolve(null),
+    ]);
     const attrStrong =
       byAttributes !== null &&
       byAttributes.cards.length > 0 &&

@@ -33,9 +33,10 @@ export function isChatLlmConfigured(): boolean {
 async function fetchWithTimeout(
   url: string,
   init: RequestInit,
+  timeoutMs: number = LLM_TIMEOUT_MS,
 ): Promise<Response> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), LLM_TIMEOUT_MS);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(url, { ...init, signal: controller.signal });
   } finally {
@@ -47,6 +48,7 @@ async function callOpenAi(
   apiKey: string,
   systemPrompt: string,
   messages: ChatLlmMessage[],
+  timeoutMs?: number,
 ): Promise<string | null> {
   const model = process.env.CHAT_MODEL?.trim() || "gpt-4o-mini";
   const res = await fetchWithTimeout("https://api.openai.com/v1/chat/completions", {
@@ -64,7 +66,7 @@ async function callOpenAi(
         ...messages.map((m) => ({ role: m.role, content: m.content })),
       ],
     }),
-  });
+  }, timeoutMs);
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
     console.error(`[chat] OpenAI rechazó la llamada (${res.status}): ${detail.slice(0, 300)}`);
@@ -81,6 +83,7 @@ async function callAnthropic(
   apiKey: string,
   systemPrompt: string,
   messages: ChatLlmMessage[],
+  timeoutMs?: number,
 ): Promise<string | null> {
   const model = process.env.CHAT_MODEL?.trim() || "claude-haiku-4-5";
   const res = await fetchWithTimeout("https://api.anthropic.com/v1/messages", {
@@ -97,7 +100,7 @@ async function callAnthropic(
       system: systemPrompt,
       messages: messages.map((m) => ({ role: m.role, content: m.content })),
     }),
-  });
+  }, timeoutMs);
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
     console.error(`[chat] Anthropic rechazó la llamada (${res.status}): ${detail.slice(0, 300)}`);
@@ -121,15 +124,23 @@ async function callAnthropic(
 export async function generateChatReply(input: {
   systemPrompt: string;
   messages: ChatLlmMessage[];
+  /**
+   * Tope de espera propio de la llamada (entrenamiento/latencia
+   * 2026-12-15): la interpretación semántica usa un tope más corto
+   * que la respuesta final — si el proveedor se cuelga, la vía
+   * determinista responde sin esperar 20 s a un intérprete que no
+   * llega. Sin valor, el tope general de siempre.
+   */
+  timeoutMs?: number;
 }): Promise<string | null> {
   const openAiKey = process.env.OPENAI_API_KEY?.trim();
   const anthropicKey = process.env.ANTHROPIC_API_KEY?.trim();
   try {
     if (openAiKey) {
-      return await callOpenAi(openAiKey, input.systemPrompt, input.messages);
+      return await callOpenAi(openAiKey, input.systemPrompt, input.messages, input.timeoutMs);
     }
     if (anthropicKey) {
-      return await callAnthropic(anthropicKey, input.systemPrompt, input.messages);
+      return await callAnthropic(anthropicKey, input.systemPrompt, input.messages, input.timeoutMs);
     }
     return null;
   } catch (error) {
