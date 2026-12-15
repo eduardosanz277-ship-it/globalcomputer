@@ -533,6 +533,11 @@ export const es = {
       removeAria: "Quitar {name} de la comparación",
       viewProduct: "Ver producto",
     },
+    recentlyViewed: {
+      title: "Vistos recientemente",
+      subtitle:
+        "Los productos que miraste hace un momento, para volver a ellos sin buscarlos otra vez.",
+    },
     grid: {
       emptySection:
         "No hay productos disponibles en esta sección por ahora.",

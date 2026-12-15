@@ -7,6 +7,7 @@ import { StoreCartCompatibles } from "@/components/store/StoreCartCompatibles";
 import { StoreCartLineItems } from "@/components/store/StoreCartLineItems";
 import { StoreCartOrderSummary } from "@/components/store/StoreCartOrderSummary";
 import { ManualQuoteShippingAddressSlideOver } from "@/components/store/ManualQuoteShippingAddressSlideOver";
+import { RecentlyViewedRail } from "@/components/store/RecentlyViewedRail";
 import { ReorderResultBanner } from "@/components/store/ReorderResultBanner";
 import { useCartProductsMap } from "@/components/store/useCartProductsMap";
 import { useGcCart } from "@/components/store/useGcCart";
@@ -87,6 +88,16 @@ export function StoreCartView({
           <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
         </Link>
         </div>
+        {/*
+          Vistos recientemente (mejora UX 2026-12-14, ronda 2): el
+          carrito vacío deja de ser un callejón sin salida para el
+          cliente que venía comparando fichas: su historial le
+          devuelve los productos que ya vio. Sin historial, el riel
+          no pinta nada.
+        */}
+        <div className="mx-auto w-full max-w-7xl px-4 pb-10 text-left sm:px-6 lg:px-8">
+          <RecentlyViewedRail priceTier={tier} />
+        </div>
       </>
     );
   }
@@ -148,6 +159,14 @@ export function StoreCartView({
         submitting={quoteLoading}
         onSubmit={submitManualQuote}
       />
+      </div>
+      {/*
+        Vistos recientemente (mejora UX 2026-12-14, ronda 2): bajo
+        el carrito, el historial del visitante le recuerda lo demás
+        que estuvo mirando antes de decidir.
+      */}
+      <div className="mx-auto w-full max-w-7xl px-4 pb-10 sm:px-6 lg:px-8">
+        <RecentlyViewedRail priceTier={tier} />
       </div>
     </>
   );

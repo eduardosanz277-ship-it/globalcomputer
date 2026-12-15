@@ -79,6 +79,8 @@ import {
 } from "@/modules/catalog/storefront-product.shared";
 import { SimilarProducts } from "@/components/SimilarProducts";
 import { PurchaseSuggestions } from "@/components/store/PurchaseSuggestions";
+import { RecentlyViewedRail } from "@/components/store/RecentlyViewedRail";
+import { recordRecentlyViewed } from "@/lib/store-recently-viewed";
 import type { PurchaseSuggestion } from "@/modules/catalog/storefront-suggestions.service";
 import type { StorefrontProductDetail } from "@/modules/catalog/storefront-product-detail.service";
 import type { StorefrontProduct } from "@/modules/catalog/storefront-product.shared";
@@ -886,6 +888,14 @@ export function StorefrontProductDetailView({
     setCartQty(1);
     setActiveIdx(0);
     setSelectedVariantSku(null);
+  }, [product.id]);
+
+  // Historial «Vistos recientemente» (mejora UX 2026-12-14,
+  // ronda 2): cada ficha visitada se registra en el historial
+  // local del visitante; el riel de abajo y el del carrito lo
+  // leen para devolverle al cliente lo que ya comparó.
+  useEffect(() => {
+    recordRecentlyViewed(product.id);
   }, [product.id]);
 
   // Kits configurables: imagen compuesta por cantidad de cámaras.
@@ -1706,6 +1716,11 @@ export function StorefrontProductDetailView({
           />
         </div>
       ) : null}
+      <RecentlyViewedRail
+        excludeId={product.id}
+        priceTier={priceTier}
+        staticQueryString={staticQueryString}
+      />
       <JudgemeReviewsSection
         data={judgemeReviews ?? null}
         shopifyProductId={judgemeProductId ?? null}

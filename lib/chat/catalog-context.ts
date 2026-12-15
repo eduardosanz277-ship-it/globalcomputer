@@ -450,6 +450,25 @@ type DetectedAttributes = {
    * puesto por sopa de conceptos.
    */
   photocell: boolean;
+  /**
+   * Funciona SIN internet (auditoría UX ronda 2): el cliente pide
+   * una cámara que opere sin red local; la respuesta real del
+   * catálogo es la que documenta conexión CELULAR (4G/LTE). Sin
+   * atributo, la pregunta salía con cámaras análogas baratas
+   * presentadas como si cumplieran («venden camaras que funcionen
+   * sin internet» → turrets Turbo HD).
+   */
+  offlineCapable: boolean;
+  /**
+   * Escenario exigente de cámaras (auditoría UX ronda 2): el
+   * cliente describe un ÁREA de trabajo (parqueo, bodega, patio,
+   * finca) con escala o noche. No filtra nada: reordena la
+   * recomendación hacia lo que el escenario pide (IP, más
+   * resolución, más alcance IR documentado) en vez de hacia el
+   * precio más bajo («parqueo grande de noche» recomendaba
+   * turrets análogas 2 MP de $35.99).
+   */
+  demandingScenario: boolean;
   format: ProductFormat | null;
   kind: ProductKind | null;
   /**
@@ -496,6 +515,8 @@ function emptyPartial(): PartialAttributes {
     biometric: false,
     barrier: false,
     photocell: false,
+    offlineCapable: false,
+    demandingScenario: false,
     format: null,
     kind: null,
     alarmDevice: null,
@@ -901,6 +922,24 @@ function parseAttributesFromText(text: string): PartialAttributes {
   attrs.barrier = /\bbarrera|barrier/.test(t);
   // Fotocelda: el accesorio nombrado del portón.
   attrs.photocell = /fotocelda|photocell/.test(t);
+  // Funciona SIN internet: «que funcione sin internet», «sin
+  // wifi», «no necesita internet». La validación contra el
+  // registro (scoreRow) exige la conexión celular documentada
+  // (4G/LTE): es el único «sin internet» real del catálogo.
+  attrs.offlineCapable =
+    /\b(sin|without|no)\s+(internet|wifi|wi-fi|red|conexion)\b/.test(t) ||
+    /\bno\s+necesita\s+internet\b/.test(t) ||
+    /doesn'?t\s+need\s+internet/.test(t);
+  // Escenario exigente: un ÁREA de trabajo nombrada (parqueo,
+  // bodega, patio, finca, terreno…) junto a escala o noche. Solo
+  // reordena la recomendación de cámaras; no filtra nada.
+  attrs.demandingScenario =
+    /parqueo|parking|estacionamiento|bodega|warehouse|almacen|patio|finca|terreno|\blote\b|rancho|nave industrial|gasolinera|plaza comercial/.test(
+      t,
+    ) &&
+    /grande|\bgrand\b|amplio|extenso|\blarge\b|\bbig\b|de noche|por la noche|\bnoche\b|\bnight\b|oscur\w*|\bdark\b|lejos|larga distancia|long range/.test(
+      t,
+    );
 
   // Tecnología: «la quiero IP» frente a análoga/Turbo HD, CON la
   // negación leída («no análoga» = IP, «no IP» = análoga). El token
@@ -1246,6 +1285,9 @@ async function detectAttributes(
         biometric: current.biometric || fromHistory.biometric,
         barrier: current.barrier || fromHistory.barrier,
         photocell: current.photocell || fromHistory.photocell,
+        offlineCapable: current.offlineCapable || fromHistory.offlineCapable,
+        demandingScenario:
+          current.demandingScenario || fromHistory.demandingScenario,
         format: current.format ?? fromHistory.format,
         // Si la clase-sustantivo del mensaje anuló la familia
         // («un disco pa ese nvr»), la familia del historial NO se
@@ -1336,6 +1378,8 @@ async function detectAttributes(
     merged.biometric ||
     merged.barrier ||
     merged.photocell ||
+    merged.offlineCapable ||
+    merged.demandingScenario ||
     merged.format !== null ||
     merged.kind !== null ||
     merged.alarmDevice !== null ||
@@ -2052,6 +2096,15 @@ async function fetchEvidenceIds(
     // pool: aquí manda reunir la familia.
     groups.push(orIlike(["camara", "cámara", "camera"]));
   }
+  if (attrs.offlineCapable) {
+    // La evidencia del «sin internet» real: el registro documenta
+    // la conexión celular (4G/LTE, ranura SIM) en el nombre o la
+    // ficha. Trae candidatos al pool; la validación fina la hace
+    // scoreRow con fronteras de palabra.
+    groups.push(
+      orIlike(["4g", "lte", "celular", "cellular", "tarjeta sim", "sim card"]),
+    );
+  }
   if (attrs.poe) {
     groups.push(orIlike(["poe"]));
   }
@@ -2446,6 +2499,14 @@ type ScoredProduct = {
    * canales nativos, y va primero.
    */
   primaryChannelExact: boolean;
+  /**
+   * Ajuste al escenario exigente descrito por el cliente (área
+   * grande y/o de noche, auditoría UX ronda 2): premia la
+   * tecnología IP, la resolución documentada alta y el alcance
+   * infrarrojo documentado. Solo ordena cuando el escenario está
+   * activo en los atributos; en 0 para todos no mueve nada.
+   */
+  scenarioFit: number;
 };
 
 /**
@@ -2548,6 +2609,39 @@ function extractKgValues(text: string): number[] {
     values.push(parseInt(match[1], 10));
   }
   return values;
+}
+
+/**
+ * Alcance infrarrojo documentado, en metros: las fichas lo
+ * declaran como «IR distance: 30 m», «alcance IR de 30 m»,
+ * «Smart IR, 100 ft» y formas parecidas. Se leen solo las cifras
+ * pegadas a la mención IR/infrarrojo/visión nocturna, en metros o
+ * en pies (convertidos); sin esa mención no hay alcance probado
+ * y devuelve 0.
+ */
+function extractIrMeters(text: string): number {
+  let max = 0;
+  for (const m of text.matchAll(
+    /(ir|infrarrojo|infrared|vision nocturna|night vision)[^.]{0,45}?(\d{2,3})\s?m\b/g,
+  )) {
+    max = Math.max(max, parseInt(m[2], 10));
+  }
+  for (const m of text.matchAll(
+    /(\d{2,3})\s?m\b[^.]{0,25}(ir|infrarrojo|infrared|vision nocturna|night vision)/g,
+  )) {
+    max = Math.max(max, parseInt(m[1], 10));
+  }
+  for (const m of text.matchAll(
+    /(ir|infrarrojo|infrared|vision nocturna|night vision)[^.]{0,45}?(\d{2,3})\s?(ft|feet|pies)\b/g,
+  )) {
+    max = Math.max(max, Math.round(parseInt(m[2], 10) / 3.281));
+  }
+  for (const m of text.matchAll(
+    /(\d{2,3})\s?(ft|feet|pies)\b[^.]{0,25}(ir|infrarrojo|infrared|vision nocturna|night vision)/g,
+  )) {
+    max = Math.max(max, Math.round(parseInt(m[1], 10) / 3.281));
+  }
+  return max;
 }
 
 function scoreRow(
@@ -2700,6 +2794,10 @@ function scoreRow(
     biometric:
       locale === "en" ? "fingerprint / biometric" : "huella / biométrico",
     photocell: locale === "en" ? "photocell" : "fotocelda",
+    offlineCapable:
+      locale === "en"
+        ? "works without internet (cellular 4G/LTE)"
+        : "funciona sin internet (celular 4G/LTE)",
     poe: "PoE",
     technology:
       attrs.technology === "ip"
@@ -2849,6 +2947,20 @@ function scoreRow(
     photocellOk = /fotocelda|fotocelula|photocell/.test(nameText);
     track(photocellOk, L.photocell, photocellOk, true);
   }
+  let offlineOk = false;
+  if (attrs.offlineCapable) {
+    // «Sin internet» real = conexión celular documentada (4G/LTE)
+    // en el registro. Una cámara IP común también «funciona» sin
+    // internet en red local, pero no es lo que el cliente pide:
+    // pide verla sin internet, y eso solo lo da el celular.
+    offlineOk = /\b4g\b|\blte\b|celular|cellular/.test(fullText);
+    track(
+      offlineOk,
+      L.offlineCapable,
+      /\b4g\b|\blte\b|celular|cellular/.test(nameText),
+      true,
+    );
+  }
   if (attrs.poe) {
     const poeOk = /\bpoe\b/.test(fullText) && !/no poe|sin poe|non poe/.test(nameText);
     track(poeOk, L.poe, /\bpoe\b/.test(nameText), true);
@@ -2943,8 +3055,35 @@ function scoreRow(
     (!attrs.networkDevice || networkOk) &&
     (!attrs.biometric || biometricOk) &&
     (!attrs.photocell || photocellOk) &&
+    (!attrs.offlineCapable || offlineOk) &&
     (attrs.resolutionMp === null || resolutionOk) &&
     (attrs.technology === null || technologyOk);
+
+  // AJUSTE AL ESCENARIO EXIGENTE (auditoría UX ronda 2): si el
+  // cliente describió un área grande y/o de noche, la
+  // recomendación se ordena por lo que ese escenario pide —
+  // tecnología IP, resolución documentada y alcance infrarrojo
+  // documentado — y no por el precio más bajo. Es solo un orden:
+  // no filtra ningún producto ni afirma nada que la ficha no
+  // documente.
+  let scenarioFit = 0;
+  if (attrs.demandingScenario) {
+    if (technology === "ip") scenarioFit += 2;
+    else if (technology === "analog") scenarioFit -= 1;
+    const nameMp = extractMpNumbers(nameText);
+    const maxMp =
+      nameMp.length > 0
+        ? Math.max(...nameMp)
+        : Math.max(0, ...extractMpNumbers(fullText));
+    if (maxMp >= 8) scenarioFit += 2;
+    else if (maxMp >= 5) scenarioFit += 1.5;
+    else if (maxMp >= 4) scenarioFit += 1;
+    const irMeters = extractIrMeters(fullText);
+    if (irMeters >= 50) scenarioFit += 1.5;
+    else if (irMeters >= 30) scenarioFit += 1;
+    else if (irMeters >= 20) scenarioFit += 0.5;
+    if (/varifocal|motorizad|motorized/.test(nameText)) scenarioFit += 0.5;
+  }
 
   const images = [...(row.product_images ?? [])].sort((a, b) => {
     if (a.is_primary !== b.is_primary) return a.is_primary ? -1 : 1;
@@ -2953,6 +3092,7 @@ function scoreRow(
 
   return {
     hardOk,
+    scenarioFit,
     card: {
       id: row.id,
       name: storefrontLocalizedText(locale, row.name, row.name_en),
@@ -2993,6 +3133,7 @@ async function attributeSearch(
     (attrs.networkDevice ? 1 : 0) +
     (attrs.biometric ? 1 : 0) +
     (attrs.photocell ? 1 : 0) +
+    (attrs.offlineCapable ? 1 : 0) +
     (attrs.format ? 1 : 0) +
     (attrs.channels !== null ? 1 : 0) +
     (attrs.poe ? 1 : 0) +
@@ -3067,9 +3208,16 @@ async function attributeSearch(
   }
   if (scored.length === 0) return null;
 
+  // Escenario exigente de cámaras (auditoría UX ronda 2): la
+  // pregunta es una recomendación para un uso («parqueo grande de
+  // noche»), no la búsqueda de un producto nombrado: el ajuste al
+  // escenario ordena tras el cumplimiento duro y el rescate por
+  // nombre pasa a desempatar. Sin escenario, el orden es el de
+  // siempre, término a término.
+  const scenarioActive = attrs.demandingScenario && attrs.kind === "camera";
   scored.sort(
     (a, b) =>
-      b.rescue - a.rescue ||
+      (scenarioActive ? 0 : b.rescue - a.rescue) ||
       // Quien cumple los atributos duros pedidos va primero: entre
       // los operadores que «mueven» 400 kg y los que solo mencionan
       // la corredera, manda el que la ficha verifica capaz.
@@ -3079,7 +3227,9 @@ async function attributeSearch(
       // 16 canales «+ 4 IP» no es el DVR de 4 que el cliente pidió).
       Number(b.result.primaryChannelExact) -
         Number(a.result.primaryChannelExact) ||
+      (scenarioActive ? b.result.scenarioFit - a.result.scenarioFit : 0) ||
       b.result.score - a.result.score ||
+      (scenarioActive ? b.rescue - a.rescue : 0) ||
       a.result.capacityDelta - b.result.capacityDelta ||
       Number(b.result.familyNameMatch) - Number(a.result.familyNameMatch) ||
       b.result.nameHits - a.result.nameHits ||
@@ -3124,6 +3274,12 @@ async function attributeSearch(
     requested.push(locale === "en" ? "barrier" : "barrera");
   if (attrs.photocell)
     requested.push(locale === "en" ? "photocell" : "fotocelda");
+  if (attrs.offlineCapable)
+    requested.push(
+      locale === "en"
+        ? "works without internet (cellular 4G/LTE)"
+        : "funciona sin internet (celular 4G/LTE)",
+    );
   if (attrs.format) requested.push(attrs.format);
   if (attrs.channels !== null)
     requested.push(
@@ -3177,6 +3333,13 @@ async function attributeSearch(
   const headerLines = [
     `ATRIBUTOS QUE PIDIÓ EL CLIENTE: ${requested.join(", ")}.`,
     "Es el pedido ACTUAL del cliente y SUSTITUYE lo que haya pedido en turnos anteriores (si antes pidió otra tecnología, otra resolución u otra marca, eso ya no es lo que busca): presenta estos productos como la respuesta a lo que pide AHORA, sin decir que no tienes lo que pidió antes ni lo que pide ahora.",
+    ...(scenarioActive
+      ? [
+          locale === "en"
+            ? "CUSTOMER SCENARIO: a large area and/or nighttime use (parking lot, warehouse, yard...). The options above were ordered for that scenario: IP cameras with higher documented resolution and infrared range first, because a large area at night needs coverage and detail, not the cheapest camera. Recommend along those lines and say why; do not present the lowest-priced option as the recommendation for that use."
+            : "ESCENARIO DEL CLIENTE: un área grande y/o uso de noche (parqueo, bodega, patio…). Las opciones de arriba se ordenaron para ese escenario: cámaras IP de mayor resolución y alcance infrarrojo documentados primero, porque un área grande de noche necesita cobertura y detalle, no la cámara más barata. Recomienda en esa línea y di por qué; no presentes la opción más económica como la recomendada para ese uso.",
+        ]
+      : []),
     ...(attrs.interpretedFamily
       ? [
           locale === "en"
@@ -3571,6 +3734,8 @@ async function conceptSearch(
   });
   if (scored.length === 0) return null;
   const finalScored = scored;
+  const scenarioActive =
+    effectiveAttrs.demandingScenario && effectiveAttrs.kind === "camera";
 
   // Si el cliente no pidió un accesorio, los accesorios van detrás de
   // los dispositivos de verdad aunque su nombre acumule conceptos
@@ -3597,6 +3762,11 @@ async function conceptSearch(
       Number(b.base.primaryChannelExact) -
         Number(a.base.primaryChannelExact) ||
       b.base.score - a.base.score ||
+      // Escenario exigente de cámaras (auditoría UX ronda 2):
+      // entre candidatos que cubren igual los conceptos, manda el
+      // ajuste al escenario (IP, resolución, alcance IR) sobre el
+      // precio más bajo.
+      (scenarioActive ? b.base.scenarioFit - a.base.scenarioFit : 0) ||
       Number(b.base.familyNameMatch) - Number(a.base.familyNameMatch) ||
       b.base.nameHits - a.base.nameHits ||
       a.base.card.price - b.base.card.price,
@@ -3658,6 +3828,13 @@ async function conceptSearch(
   });
   const headerLines = [
     `INTERPRETACIÓN DE LA CONSULTA: el cliente pide ${intent.productType ?? intent.concepts.join(", ")}. Los productos de abajo son los que el catálogo real tiene para eso: preséntalos como la respuesta a su pedido, con sus precios.`,
+    ...(scenarioActive
+      ? [
+          locale === "en"
+            ? "CUSTOMER SCENARIO: a large area and/or nighttime use (parking lot, warehouse, yard...). The options above were ordered for that scenario: IP cameras with higher documented resolution and infrared range first, because a large area at night needs coverage and detail, not the cheapest camera. Recommend along those lines and say why; do not present the lowest-priced option as the recommendation for that use."
+            : "ESCENARIO DEL CLIENTE: un área grande y/o uso de noche (parqueo, bodega, patio…). Las opciones de arriba se ordenaron para ese escenario: cámaras IP de mayor resolución y alcance infrarrojo documentados primero, porque un área grande de noche necesita cobertura y detalle, no la cámara más barata. Recomienda en esa línea y di por qué; no presentes la opción más económica como la recomendada para ese uso.",
+        ]
+      : []),
     ...(effectiveAttrs.interpretedFamily
       ? [
           locale === "en"
@@ -3799,6 +3976,8 @@ function emptyDetectedAttributes(): DetectedAttributes {
     biometric: false,
     barrier: false,
     photocell: false,
+    offlineCapable: false,
+    demandingScenario: false,
     format: null,
     kind: null,
     alarmDevice: null,
@@ -4154,6 +4333,8 @@ function summarizeNeed(
   if (attrs.audio) parts.push(en ? "with audio" : "con audio");
   if (attrs.poe) parts.push("PoE");
   if (attrs.solar) parts.push("solar");
+  if (attrs.offlineCapable)
+    parts.push(en ? "works without internet (cellular)" : "funciona sin internet (celular)");
   if (attrs.bulkCable) parts.push(en ? "bulk cable" : "cable por rollo");
   if (attrs.excludedBrandLabels.length > 0) {
     parts.push(
@@ -4612,56 +4793,18 @@ async function buildChatCatalogContextInner(
       }
     }
   }
-  let attrs: DetectedAttributes | null = null;
-  try {
-    attrs = await detectAttributes(message, historyTexts);
-  } catch (error) {
-    console.error("[chat] fallo detectando atributos:", error);
-  }
-
-  // INTERPRETACIÓN SEMÁNTICA (solución general, mandato 2026-12-06;
-  // reestructura profunda de la cuarta ronda): TODO mensaje se
-  // interpreta primero a una consulta estructurada (familia, marca,
-  // atributos, exclusiones) por SIGNIFICADO — así se resuelven los
-  // nombres coloquiales («servidor» por el grabador) sin listas que
-  // mantener — y la fusión (mergeIntentIntoAttrs) la ejecuta sobre
-  // los atributos deterministas: lo literal del texto no se pisa,
-  // el significado manda donde la palabra literal engaña, y la
-  // validación contra el catálogo sigue siendo la que decide. Si la
-  // interpretación no está disponible o no devuelve nada, el flujo
-  // sigue exactamente como antes.
-  let intent: ChatIntent | null = null;
-  const wordCount = message.split(/\s+/).filter(Boolean).length;
-  if (attrs !== null || wordCount >= 2) {
-    intent = await interpretChatIntent({
-      message,
-      historyUserTexts: historyTexts,
-      locale,
-      digest: conversation?.digest,
-    });
-  }
-  if (intent?.structured) {
-    try {
-      attrs = await mergeIntentIntoAttrs(attrs, intent, message, historyTexts);
-    } catch (error) {
-      console.error("[chat] fallo fusionando la interpretación:", error);
-    }
-  }
-  // VALORES FUERA DEL MUNDO DEL CATÁLOGO: ningún grabador de esta
-  // tienda pasa de 128 canales ni ninguna cámara de 32 MP (los
-  // topes físicos de las líneas que se venden, y los mismos topes
-  // que el validador de la consulta estructurada aplica). Pedir
-  // «un NVR de 500 canales» o «una cámara de 100 MP» no tiene
-  // respuesta cercana honesta: enseñar el grabador de 4 canales
-  // como si fuera la alternativa es inventar una respuesta. Cero
-  // honesto con derivación, como cualquier producto inexistente.
-  if (
-    attrs &&
-    ((attrs.channels !== null && attrs.channels > 128) ||
-      (attrs.resolutionMp !== null && attrs.resolutionMp > 32))
-  ) {
-    return { cards: [], contextText: "", productSearch: true };
-  }
+  // PUERTAS DE TEMA CERRADO SIN INTERPRETACIÓN (auditoría UX
+  // ronda 2, latencia): las puertas de este bloque solo leen el
+  // mensaje (regex deterministas; no usan atributos detectados ni
+  // la interpretación semántica) y devuelven la respuesta de tema
+  // cerrado: políticas, servicios y productos fuera del mundo de
+  // la tienda. Corren ANTES de detectAttributes y de
+  // interpretChatIntent a propósito: un turno de política pagaba
+  // la interpretación entera (2-3 llamadas al modelo) más la
+  // detección de atributos para terminar en la misma nota, y esa
+  // era la latencia de 8-28 s de las respuestas de política. Con
+  // la puerta primero, el turno paga UNA sola llamada al modelo:
+  // la que redacta la respuesta con las políticas del prompt.
   // PRODUCTO FUERA DEL MUNDO DE LA TIENDA: el dron. La tienda no
   // vende drones; en «venden drones con camara?» el sujeto es el
   // dron y ninguna vía debe rescatar cámaras por la mención
@@ -4827,6 +4970,54 @@ async function buildChatCatalogContextInner(
       return { cards: [], contextText: note, productSearch: false };
     }
   }
+  // PREGUNTA DE FUNCIONAMIENTO BAJO UNA CONDICIÓN, NO UNA COMPRA
+  // (auditoría UX ronda 2): «la alarma ajax funciona si se va el
+  // internet» recibía el texto correcto (el conocimiento del Hub
+  // Ajax vive en las políticas) pero con 6 tarjetas Ajax pegadas
+  // debajo, y «si se va la luz la alarma sigue funcionando?» salía
+  // con cámaras y luces estroboscópicas, porque la palabra «luz»
+  // secuestraba la búsqueda. Preguntar si un sistema SIGUE
+  // FUNCIONANDO cuando se va el internet o la luz es una pregunta
+  // de conocimiento, no un pedido de producto: se responde solo
+  // con las políticas, sin tarjetas. La compra con ese atributo
+  // («venden camaras que funcionen sin internet») NO entra aquí:
+  // trae señal de compra o la cláusula «que funcione» tras el
+  // producto, y su camino es el atributo offlineCapable.
+  {
+    const st = scoringText(message);
+    const outageMention =
+      /\b(se (va|cae|corta|fue)|sin|no hay|falla|apagon\w*|corte de)\b[^.?!]{0,30}\b(internet|wifi|wi fi|luz|electricidad|corriente|energia)\b/.test(
+        st,
+      ) ||
+      /\b(internet|wifi|luz|electricidad|corriente)\b[^.?!]{0,30}\b(se (va|cae|corta|fue)|falla|apagon\w*)\b/.test(
+        st,
+      ) ||
+      /\b(without|no)\s+(internet|wifi|power|electricity)\b/.test(st) ||
+      /\b(internet|power|electricity)\b[^.?!]{0,30}\b(goes out|goes down|outage|is down)\b/.test(
+        st,
+      );
+    const worksVerb =
+      /\b(funcion\w+|trabaj\w+|oper\w+|sigue|siguen|continu\w+|responde|avisa|works?|working|still (work|works|working))\b/.test(
+        st,
+      );
+    const buySignal =
+      /\b(quiero|necesito|busco|comprar|compro|recomiendas?|recomiendame|muestrame|ensename|venden|tienen|hay|precio|cuesta|cuestan|vale|valen)\b/.test(
+        st,
+      ) ||
+      /\b(camaras?|kits?|grabador\w*|nvr|dvr|xvr|sensores?|panel\w*)\b[^.?!]{0,25}\bque\s+(funcion\w+|trabaj\w+)\b/.test(
+        st,
+      );
+    if (outageMention && worksVerb && !buySignal) {
+      return {
+        cards: [],
+        contextText:
+          locale === "en"
+            ? "NOTE: the customer is asking whether a system KEEPS WORKING under a condition (the internet or the power goes out), NOT asking to buy a product. Answer ONLY from the STORE POLICIES in this prompt: the documented case is the Ajax Hub panels (cellular backup plus built-in battery). Do not invent the behavior of other brands or products: if the policies do not document the asked case, say so briefly and offer WhatsApp with an advisor. Do not mention products or product prices in this reply."
+            : "NOTA: el cliente pregunta si un sistema SIGUE FUNCIONANDO bajo una condición (se va el internet o la luz), NO pide comprar un producto. Responde SOLO con las POLÍTICAS DE LA TIENDA de este prompt: el caso documentado es el de los paneles Hub de Ajax (respaldo celular y batería incorporada). No inventes el comportamiento de otras marcas o productos: si las políticas no documentan el caso preguntado, dilo en breve y ofrece WhatsApp con un asesor. No menciones productos ni precios de productos en esta respuesta.",
+        productSearch: false,
+      };
+    }
+  }
   // EL PRECIO DE LA INSTALACIÓN ES UN SERVICIO, NO UN PRODUCTO:
   // en «cuanto cuesta instalar 4 camaras en una casa?» el sujeto
   // es el servicio (lo cotiza un técnico; el chat deriva a un
@@ -4842,7 +5033,17 @@ async function buildChatCatalogContextInner(
   {
     const st = scoringText(message);
     const servicePriceAsk =
-      /(cuanto|que)\s+(cuesta|vale|sale|cobran?)\s+(instalar|la instalacion|instalacion)/.test(
+      /(cuanto|que)\s+(cuesta|vale|sale|cobran?)\s+(por\s+)?(instalar|la instalacion|instalacion)/.test(
+        st,
+      ) ||
+      // «cuanto cobran por instalar un control de acceso» NO
+      // calzaba con el patrón original (el «por» en medio) y la
+      // pregunta caía a la búsqueda de productos, saliendo con
+      // tarjetas de accesorios y un «no tengo información»
+      // (auditoría UX ronda 2). El «cobran» con la instalación
+      // cerca, en cualquier orden, es la misma pregunta.
+      /\bcuanto\s+cobran\b[^.?!]{0,40}\binstal/.test(st) ||
+      /\binstalacion\b[^.?!]{0,30}\b(cuanto|cuesta|vale|sale|cobran|precio|costo)\b/.test(
         st,
       ) ||
       /(precio|costo)\s+de\s+(instalacion|instalar)/.test(st) ||
@@ -4853,7 +5054,18 @@ async function buildChatCatalogContextInner(
         st,
       );
     if (servicePriceAsk && !alsoBuys) {
-      return { cards: [], contextText: "", productSearch: true };
+      // La nota pone POR DELANTE el estimado gratuito en sitio
+      // (propuesta de la ronda 1 de UX): es la respuesta
+      // comercial fuerte de la tienda y la respuesta anterior la
+      // dejaba enterrada tras el «no cotizamos en el chat».
+      return {
+        cards: [],
+        contextText:
+          locale === "en"
+            ? "NOTE: the customer is asking the PRICE OF INSTALLATION, which is a service, not a product. Installation is NOT quoted with a fixed price in chat: LEAD WITH THE FREE ON-SITE ESTIMATE (it is free and normally scheduled for the next day), explain that the technician quotes the exact price there based on the project, and offer WhatsApp with an advisor to schedule the estimate. If the customer already bought the equipment somewhere else, say the store also does the installation labor only. Do not show products or product prices for this question."
+            : "NOTA: el cliente pregunta el PRECIO DE LA INSTALACIÓN, que es un servicio, no un producto. La instalación NO se cotiza con precio cerrado en el chat: pon POR DELANTE EL ESTIMADO GRATUITO EN SITIO (es gratis y se agenda normalmente al día siguiente), explica que el técnico cotiza el precio exacto ahí según el proyecto y ofrece WhatsApp con un asesor para agendar el estimado. Si el cliente ya compró los equipos en otro lugar, di que la tienda también hace solo la labor de instalación. No enseñes productos ni precios de productos para esta pregunta.",
+        productSearch: true,
+      };
     }
   }
   // LA LABOR SOLA ES UN SERVICIO, NO UN PRODUCTO: el cliente YA
@@ -4928,6 +5140,57 @@ async function buildChatCatalogContextInner(
     ) {
       return { cards: [], contextText: "", productSearch: true };
     }
+  }
+
+  let attrs: DetectedAttributes | null = null;
+  try {
+    attrs = await detectAttributes(message, historyTexts);
+  } catch (error) {
+    console.error("[chat] fallo detectando atributos:", error);
+  }
+
+  // INTERPRETACIÓN SEMÁNTICA (solución general, mandato 2026-12-06;
+  // reestructura profunda de la cuarta ronda): TODO mensaje se
+  // interpreta primero a una consulta estructurada (familia, marca,
+  // atributos, exclusiones) por SIGNIFICADO — así se resuelven los
+  // nombres coloquiales («servidor» por el grabador) sin listas que
+  // mantener — y la fusión (mergeIntentIntoAttrs) la ejecuta sobre
+  // los atributos deterministas: lo literal del texto no se pisa,
+  // el significado manda donde la palabra literal engaña, y la
+  // validación contra el catálogo sigue siendo la que decide. Si la
+  // interpretación no está disponible o no devuelve nada, el flujo
+  // sigue exactamente como antes.
+  let intent: ChatIntent | null = null;
+  const wordCount = message.split(/\s+/).filter(Boolean).length;
+  if (attrs !== null || wordCount >= 2) {
+    intent = await interpretChatIntent({
+      message,
+      historyUserTexts: historyTexts,
+      locale,
+      digest: conversation?.digest,
+    });
+  }
+  if (intent?.structured) {
+    try {
+      attrs = await mergeIntentIntoAttrs(attrs, intent, message, historyTexts);
+    } catch (error) {
+      console.error("[chat] fallo fusionando la interpretación:", error);
+    }
+  }
+  // VALORES FUERA DEL MUNDO DEL CATÁLOGO: ningún grabador de esta
+  // tienda pasa de 128 canales ni ninguna cámara de 32 MP (los
+  // topes físicos de las líneas que se venden, y los mismos topes
+  // que el validador de la consulta estructurada aplica). Pedir
+  // «un NVR de 500 canales» o «una cámara de 100 MP» no tiene
+  // respuesta cercana honesta: enseñar el grabador de 4 canales
+  // como si fuera la alternativa es inventar una respuesta. Cero
+  // honesto con derivación, como cualquier producto inexistente.
+  if (
+    attrs &&
+    ((attrs.channels !== null && attrs.channels > 128) ||
+      (attrs.resolutionMp !== null && attrs.resolutionMp > 32))
+  ) {
+    return { cards: [], contextText: "", productSearch: true };
   }
   // La necesidad acumulada (atributos finales de ESTE turno, que ya
   // heredan y corrigen lo de los turnos anteriores) queda registrada
@@ -5103,6 +5366,7 @@ async function buildChatCatalogContextInner(
       attrs.networkDevice ||
       attrs.biometric ||
       attrs.photocell ||
+      attrs.offlineCapable ||
       attrs.resolutionMp !== null ||
       attrs.technology !== null;
     if (attrStrong && byAttributes && hardRequested && byAttributes.topHardOk) {

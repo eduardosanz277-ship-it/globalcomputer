@@ -528,6 +528,11 @@ export const en = {
       removeAria: "Remove {name} from the comparison",
       viewProduct: "View product",
     },
+    recentlyViewed: {
+      title: "Recently viewed",
+      subtitle:
+        "The products you looked at a moment ago, so you can get back to them without searching again.",
+    },
     grid: {
       emptySection: "No products are available in this section yet.",
     },
