@@ -5031,7 +5031,14 @@ async function buildChatCatalogContextInner(
       /\b(quiero|necesito|busco|comprar|compro|recomiendas?|recomiendame|muestrame|ensename|venden|tienen|hay|precio|cuesta|cuestan|vale|valen)\b/.test(
         st,
       ) ||
+      /\b(buy|price|cost|sell|order)\b/.test(st) ||
+      /\bdo you (have|sell|carry)\b|\bhave you got\b|\blooking for\b|\bi (need|want)\b|\bshow me\b/.test(
+        st,
+      ) ||
       /\b(camaras?|kits?|grabador\w*|nvr|dvr|xvr|sensores?|panel\w*)\b[^.?!]{0,25}\bque\s+(funcion\w+|trabaj\w+)\b/.test(
+        st,
+      ) ||
+      /\b(cameras?|recorders?|nvrs?|dvrs?|kits?)\b[^.?!]{0,30}\b(that|which)\s+(work|works|function)/.test(
         st,
       );
     if (outageMention && worksVerb && !buySignal) {
