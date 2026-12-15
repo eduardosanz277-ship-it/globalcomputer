@@ -50,6 +50,7 @@ export type ChatProductCard = {
 export type ChatCatalogContext = {
   cards: ChatProductCard[];
   contextText: string;
+
   /** Atributos pedidos que cumple el mejor candidato (vía atributos). */
   topScore?: number;
   /** El mejor candidato cumple todos los atributos duros pedidos. */
@@ -5126,7 +5127,14 @@ async function buildChatCatalogContextInner(
       // modelo terminó ofreciendo placas de nombre de CAME por la
       // palabra «nombre». Es un tema administrativo, no un producto.
       /\bfactura\w*\b|\binvoice\b|\bcomprobante\b/.test(st) ||
-      /\bhorarios?\b|\bhours\b|\babren\b|\bcierran\b|\ba que hora\b/.test(st) ||
+      // «abren/cierran» como HORARIO de la tienda («¿cuándo
+      // abren?»): la guarda de objeto directo lo separa de «abren
+      // LA PUERTA», que es alguien abriendo una puerta, no el
+      // horario: «el que detecta cuando abren la puerta» caía en
+      // esta puerta de políticas y el chat negaba el contacto
+      // magnético que sí vende (causa raíz hallada con depuración
+      // en producción, entrenamiento 2026-12-15).
+      /\bhorarios?\b|\bhours\b|\b(abren|cierran)\b(?!\s+(la|el|una|un)\s+(puerta|ventana|porton))|\ba que hora\b/.test(st) ||
       /\bdireccion\b|\bdonde (estan|queda|se encuentran)\b|\bubicados\b|\baddress\b/.test(st) ||
       /\breten\w*\b|\bhold\b/.test(st) ||
       /\bcuotas\b|\bfinanc\w*\b|\bpagos? a plazos\b|\binstallments\b/.test(st) ||
@@ -5362,6 +5370,7 @@ async function buildChatCatalogContextInner(
   } catch (error) {
     console.error("[chat] fallo detectando atributos:", error);
   }
+
 
   // INTERPRETACIÓN SEMÁNTICA (solución general, mandato 2026-12-06;
   // reestructura profunda de la cuarta ronda): TODO mensaje se
