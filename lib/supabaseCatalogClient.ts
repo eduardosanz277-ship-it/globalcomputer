@@ -30,9 +30,10 @@ export async function getCatalogSupabase() {
 export function withCatalogCache<A extends unknown[], T>(
   key: string,
   fn: (...args: A) => Promise<T>,
+  revalidateSeconds: number = CATALOG_CACHE_SECONDS,
 ): (...args: A) => Promise<T> {
   const cached = unstable_cache(fn, [key], {
-    revalidate: CATALOG_CACHE_SECONDS,
+    revalidate: revalidateSeconds,
     tags: [CATALOG_CACHE_TAG],
   });
   return (...args: A) => (hasServiceRoleKey() ? cached(...args) : fn(...args));

@@ -325,7 +325,18 @@ function levenshtein(a: string, b: string): number {
   return row[n];
 }
 
-/** Página de ids cruda del RPC (sin hidratar productos), para el rescate. */
+/**
+ * Página de ids cruda del RPC (sin hidratar productos), para el rescate.
+ * Caché propia de 300 s (auditoría UX 2026-12-15, ronda 3): cada
+ * página del RPC cuesta ~1 s de escaneo y una búsqueda rescatada
+ * cosecha decenas; con la caché general de 60 s casi todo cliente
+ * pagaba la cosecha entera (5-15 s). Los ids de un término apenas
+ * cambian y el riesgo está acotado: un producto desactivado se
+ * filtra después al hidratar (active=true) y uno recién activado
+ * solo tarda en aparecer en la vía de rescate, nunca en la
+ * búsqueda normal. Precios y stock NO usan esta caché.
+ */
+const SEARCH_IDS_CACHE_SECONDS = 300;
 const fetchCatalogPageIds = withCatalogCache(
   "storefront-catalog-page-ids",
   async (
@@ -356,6 +367,7 @@ const fetchCatalogPageIds = withCatalogCache(
       total: Number(row.filtered_count ?? 0),
     };
   },
+  SEARCH_IDS_CACHE_SECONDS,
 );
 
 const MAX_TOKEN_IDS = 8000;
