@@ -21,7 +21,7 @@ type Props = {
 function BreadcrumbHomeIcon({ className }: { className?: string }) {
   return (
     <Home
-      className={cn("h-5 w-5 shrink-0 text-current", className)}
+      className={cn("h-[18px] w-[18px] shrink-0 text-current", className)}
       aria-hidden
       strokeWidth={2}
       color="currentColor"
@@ -29,14 +29,16 @@ function BreadcrumbHomeIcon({ className }: { className?: string }) {
   );
 }
 
-const breadcrumbButtonClassName =
-  "inline-flex h-10 min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-border/80 bg-card text-sm font-semibold leading-none text-foreground shadow-sm transition hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 focus-visible:ring-offset-2";
+const breadcrumbLinkClassName =
+  "inline-flex items-center leading-none text-inherit underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:underline focus-visible:outline-none";
 
 /**
- * Migas del storefront: Home y Catálogo se presentan como botones sutiles
- * (superficie de tarjeta, borde suave y texto normal, como el botón Filtro).
- * Los demás enlaces conservan el tratamiento muted + hover y el último tramo
- * no navegable va en negrita.
+ * Migas del storefront (UI-10, 2026-12-15): TODOS los tramos en texto plano
+ * estándar — enlaces de texto simple con separador «/», sin fondos, sin
+ * píldoras, sin bordes ni sombras; nada parece botón. El último tramo
+ * (página actual) va en texto en negrita, sin enlace. Antes Home y Catálogo
+ * se renderizaban como botones con superficie de tarjeta y el resto como
+ * texto, y esa mezcla era el defecto corregido.
  */
 export function MarketingBreadcrumb({ items, className }: Props) {
   const { t } = useI18n();
@@ -57,7 +59,7 @@ export function MarketingBreadcrumb({ items, className }: Props) {
           const isLast = i === items.length - 1;
           const isHome = item.href === "/";
           const isCatalog = item.href === "/products";
-          const isNavigationButton = isHome || isCatalog;
+          const isNavigationLink = isHome || isCatalog;
           const content = isHome ? <BreadcrumbHomeIcon /> : item.label;
 
           return (
@@ -70,26 +72,22 @@ export function MarketingBreadcrumb({ items, className }: Props) {
                   /
                 </span>
               ) : null}
-              {item.href && (!isLast || isNavigationButton) ? (
+              {item.href && (!isLast || isNavigationLink) ? (
                 <Link
                   href={item.href}
-                  className={
-                    isNavigationButton
-                      ? cn(
-                          breadcrumbButtonClassName,
-                          isHome ? "w-10 px-0" : "px-3.5",
-                        )
-                      : "inline-flex items-center leading-none text-inherit transition-colors hover:text-foreground"
-                  }
+                  className={breadcrumbLinkClassName}
                   aria-label={isHome ? t("common.home") : undefined}
                   aria-current={
-                    isNavigationButton && isLast ? "page" : undefined
+                    isNavigationLink && isLast ? "page" : undefined
                   }
                 >
                   {content}
                 </Link>
               ) : (
-                <span className="inline-flex items-center font-bold leading-none text-inherit">
+                <span
+                  className="inline-flex items-center font-bold leading-none text-inherit"
+                  aria-current={isLast ? "page" : undefined}
+                >
                   {content}
                 </span>
               )}
