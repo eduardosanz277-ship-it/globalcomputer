@@ -1029,6 +1029,16 @@ function parseAttributesFromText(text: string): PartialAttributes {
     attrs.solar = true;
     attrs.batteryPowered = true;
   }
+  // «Que grabe aunque se vaya la luz» en un lugar CON servicio
+  // eléctrico (entrenamiento 2026-12-15): no es la finca sin red
+  // de arriba, es el CORTE de luz, y lo que lo resuelve es el
+  // respaldo de energía (UPS). Sin atributo determinista, el
+  // pedido caía a la palabra «luz» y el chat recomendaba una
+  // cámara ColorVu («graba en color con poca luz») como si eso
+  // respondiera a un apagón.
+  if (expressesNoPower(t) && !attrs.offlineCapable) {
+    attrs.powerBackup = true;
+  }
   // Escenario exigente: un ÁREA de trabajo nombrada (parqueo,
   // bodega, patio, finca, terreno…) junto a escala o noche. Solo
   // reordena la recomendación de cámaras; no filtra nada.
