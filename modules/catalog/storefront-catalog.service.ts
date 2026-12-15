@@ -364,17 +364,34 @@ async function collectIdsForTerm(
   scopeParams: ScopeArgs,
   term: string,
 ): Promise<Set<string>> {
+  // Paralelización (auditoría UX 2026-12-15, ronda 3): la cosecha
+  // secuencial página a página hacía que una búsqueda rescatada
+  // («camara ip», «kit 8 camaras») tardara 5-15 s en producción.
+  // La primera página dice el total; las restantes son
+  // independientes y se piden en lotes paralelos acotados. El
+  // conjunto de ids resultante es el mismo de antes.
   const ids = new Set<string>();
-  let page = 0;
-  while (page < 80 && ids.size < MAX_TOKEN_IDS) {
-    const { ids: pageIds, total } = await fetchCatalogPageIds({
-      ...scopeParams,
-      p_query: term,
-      p_page: page,
-    });
-    for (const id of pageIds) ids.add(id);
-    if (pageIds.length === 0 || ids.size >= total) break;
-    page += 1;
+  const first = await fetchCatalogPageIds({
+    ...scopeParams,
+    p_query: term,
+    p_page: 0,
+  });
+  for (const id of first.ids) ids.add(id);
+  const pageCount = Math.min(Math.ceil(first.total / 100), 80);
+  const PAGE_BATCH = 6;
+  for (let start = 1; start < pageCount && ids.size < MAX_TOKEN_IDS; start += PAGE_BATCH) {
+    const pages: number[] = [];
+    for (let p = start; p < Math.min(start + PAGE_BATCH, pageCount); p++) {
+      pages.push(p);
+    }
+    const results = await Promise.all(
+      pages.map((p) =>
+        fetchCatalogPageIds({ ...scopeParams, p_query: term, p_page: p }),
+      ),
+    );
+    for (const result of results) {
+      for (const id of result.ids) ids.add(id);
+    }
   }
   return ids;
 }
@@ -383,11 +400,20 @@ async function collectIdsForToken(
   scopeParams: ScopeArgs,
   token: string,
 ): Promise<Set<string>> {
+  // Las variantes de un token (sinónimos ES/EN, singular/plural)
+  // son independientes: se cosechan en paralelo y se unen, igual
+  // que antes pero sin pagar cada una en serie.
   const union = new Set<string>();
-  for (const variant of tokenVariants(token)) {
-    const ids = await collectIdsForTerm(scopeParams, variant);
+  const sets = await Promise.all(
+    tokenVariants(token).map((variant) =>
+      collectIdsForTerm(scopeParams, variant),
+    ),
+  );
+  for (const ids of sets) {
     for (const id of ids) union.add(id);
-    if (union.size >= MAX_TOKEN_IDS) break;
+  }
+  if (union.size > MAX_TOKEN_IDS) {
+    return new Set([...union].slice(0, MAX_TOKEN_IDS));
   }
   return union;
 }
@@ -414,10 +440,21 @@ function correctTokenFromVocab(
 async function getStorefrontProductsInOrderChunked(
   ids: string[],
 ): Promise<StorefrontProduct[]> {
-  const out: StorefrontProduct[] = [];
+  // Hidratación en lotes paralelos acotados (mismo orden y mismo
+  // resultado que la pasada secuencial de trozos de 100).
+  const chunks: string[][] = [];
   for (let i = 0; i < ids.length; i += 100) {
-    const chunk = await getStorefrontProductsInOrder(ids.slice(i, i + 100));
-    out.push(...chunk);
+    chunks.push(ids.slice(i, i + 100));
+  }
+  const out: StorefrontProduct[] = [];
+  const CHUNK_BATCH = 4;
+  for (let start = 0; start < chunks.length; start += CHUNK_BATCH) {
+    const results = await Promise.all(
+      chunks
+        .slice(start, start + CHUNK_BATCH)
+        .map((chunk) => getStorefrontProductsInOrder(chunk)),
+    );
+    for (const products of results) out.push(...products);
   }
   return out;
 }

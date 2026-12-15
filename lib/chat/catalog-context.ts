@@ -5458,8 +5458,8 @@ async function buildChatCatalogContextInner(
       /\bgarantia\b|\bwarranty\b/.test(st) ||
       /\bmonitoreo\b|\bmonitoring\b/.test(st) ||
       /\bestimados?\b|\bestimates?\b/.test(st) ||
-      /\benvios?\b|\bshipping\b|\bdespacho\b/.test(st) ||
-      /\bdevolucion\w*\b|\bdevuelv\w*\b|\breembols\w*\b|\bregres\w*\b|\breturns?\b|\brefund\b/.test(st) ||
+      /\benvios?\b|\bshipping\b|\bships?\b|\bshipped\b|\bdeliver\w*\b|\bentreg\w*\b|\bdespacho\b/.test(st) ||
+      /\bdevolucion\w*\b|\bdevuelv\w*\b|\bdevolv\w*\b|\breembols\w*\b|\bregres\w*\b|\breturns?\b|\brefund\b/.test(st) ||
       // Producto que LLEGA DAÑADO o no funciona al llegar
       // (auditoría UX 2026-12-14): «si la camara me llega danada
       // que hago» no calzaba con ningún tema y se enrutaba a
@@ -5481,7 +5481,7 @@ async function buildChatCatalogContextInner(
       /\bhorarios?\b|\bhours\b|\b(abren|cierran)\b(?!\s+(la|el|una|un)\s+(puerta|ventana|porton))|\ba que hora\b/.test(st) ||
       /\bdireccion\b|\bdonde (estan|queda|se encuentran)\b|\bubicados\b|\baddress\b/.test(st) ||
       /\breten\w*\b|\bhold\b/.test(st) ||
-      /\bcuotas\b|\bfinanc\w*\b|\bpagos? a plazos\b|\binstallments\b/.test(st) ||
+      /\bcuotas\b|\bfinanc\w*\b|\bpagos? a plazos\b|\bpagar a plazos\b|\binstallments\b/.test(st) ||
       /\bshop pay\b/.test(st) ||
       // Mecánica de pago de la tienda en línea (batería de
       // negocio 2026-12-15): «me cargan la tarjeta de una vez o
