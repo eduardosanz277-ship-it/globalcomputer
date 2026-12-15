@@ -1810,7 +1810,7 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
                           <span className="inline-flex min-w-0 items-center gap-1.5">
                             <MessageCircle
                               className="h-4 w-4 shrink-0 text-[#25D366]"
-                              strokeWidth={2.25}
+                              strokeWidth={2}
                               aria-hidden
                             />
                             <span className="truncate">
