@@ -8,9 +8,12 @@ import { cn } from "@/utils/cn";
 
 const STATUS_DOT_CLASSES: Record<SiteOrderStatus, string> = {
   pending: "bg-slate-500 ring-slate-200",
-  confirmed: "bg-sky-500 ring-sky-200",
+  // Ronda UI 2 (2026-12-14): confirmado y envío en dos intensidades de
+  // la familia del primary (#357fd2), igual que las insignias de estado
+  // corregidas en la ronda UI 1 (UI-9); fuera sky y violeta.
+  confirmed: "bg-[#357fd2] ring-[#357fd2]/30",
   processing: "bg-amber-500 ring-amber-200",
-  shipping: "bg-violet-500 ring-violet-200",
+  shipping: "bg-[#2f6db3] ring-[#2f6db3]/30",
   completed: "bg-emerald-500 ring-emerald-200",
   cancelled: "bg-red-500 ring-red-200",
 };

@@ -455,9 +455,9 @@ export function StoreCartOrderSummary({
       ) : null}
 
       {hasOffer && !offerApplies ? (
-        <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-sm font-medium text-emerald-800">
+        <div className="flex items-start gap-2 rounded-xl border border-[#357fd2]/30 bg-[#357fd2]/[0.07] px-2.5 py-2 text-sm font-medium text-[#2f6db3]">
           <Gift
-            className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700"
+            className="mt-0.5 h-5 w-5 shrink-0 text-[#357fd2]"
             aria-hidden
           />
           <span>{offerText}</span>
@@ -501,7 +501,7 @@ export function StoreCartOrderSummary({
         {offerApplies ? (
           <div
             className={cn(
-              "flex items-baseline justify-between gap-2 text-emerald-800 dark:text-emerald-200/90",
+              "flex items-baseline justify-between gap-2 text-[#2f6db3]",
               variant === "page" && "text-sm",
               variant === "drawer" && "text-xs",
             )}

@@ -35,6 +35,36 @@ const PUBLIC_CACHE_ENABLED_KINDS: ReadonlySet<PublicStorefrontRoute["kind"]> =
     "legal",
   ]);
 
+/**
+ * Segmentos raíz que SÍ son rutas reales del sitio (páginas de un nivel
+ * de los árboles `(main)` y `(pub)`, más `/catalog`, que no tiene página
+ * a secas pero `next.config` lo redirige 308 a `/products`). Todo GET o
+ * HEAD de un solo segmento fuera de esta lista es una URL inexistente.
+ */
+const VALID_ROOT_SEGMENTS: ReadonlySet<string> = new Set([
+  "accessibility",
+  "admin",
+  "brands",
+  "cart",
+  "catalog",
+  "categories",
+  "compare",
+  "contact",
+  "dashboard",
+  "image-search",
+  "leave-review",
+  "login",
+  "order-lookup",
+  "privacy",
+  "products",
+  "profile",
+  "register",
+  "services",
+  "shipping-returns",
+  "terms",
+  "warranty",
+]);
+
 /** Next.js 16+: sustituye la convención `middleware.ts` (renombrada a proxy). */
 export async function proxy(request: NextRequest) {
   // SEO4-1 (2026-12-12, aprobado por Jose): las rutas dinámicas servían 200
@@ -63,6 +93,29 @@ export async function proxy(request: NextRequest) {
       const url = request.nextUrl.clone();
       url.pathname = rest;
       return NextResponse.redirect(url, 308);
+    }
+  }
+
+  // 404 duro de raíz (Ronda UI 2, 2026-12-14): un GET/HEAD de UN solo
+  // segmento que no es ruta real caía en `(pub)/[locale]` como si el
+  // segmento fuera un idioma inválido, y el layout respondía 200 (soft
+  // 404) con la vista de marca dentro de la carcasa. Aquí se reescribe
+  // a una ruta interna inexistente de dos segmentos para que Next
+  // resuelva el 404 global con marca con estado 404 real, sin cambiar
+  // la URL del visitante. Los segmentos con punto quedan fuera
+  // (archivos servidos tipo `manifest.json`, que no son páginas), y
+  // `/en` y `/es` ya salieron arriba por la guardia de prefijo.
+  if (request.method === "GET" || request.method === "HEAD") {
+    const segments = pathname.split("/").filter(Boolean);
+    if (
+      segments.length === 1 &&
+      !segments[0].includes(".") &&
+      !VALID_ROOT_SEGMENTS.has(segments[0])
+    ) {
+      const url = request.nextUrl.clone();
+      url.pathname = `/__not-found__/${segments[0]}`;
+      url.search = "";
+      return NextResponse.rewrite(url);
     }
   }
 

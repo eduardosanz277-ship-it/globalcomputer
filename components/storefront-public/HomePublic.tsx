@@ -114,7 +114,7 @@ const CATEGORIES: Array<{
     href: "#destacados",
     Icon: HardDrive,
     chip: "Pro",
-    tint: "from-cyan-500/10 via-card to-card",
+    tint: "from-primary/[0.07] via-card to-card",
   },
   {
     title: "Kits completos",
@@ -130,7 +130,7 @@ const CATEGORIES: Array<{
     href: "#destacados",
     Icon: Cable,
     chip: "Extra",
-    tint: "from-violet-500/10 via-card to-card",
+    tint: "from-slate-500/10 via-card to-card",
   },
 ];
 

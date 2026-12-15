@@ -65,7 +65,7 @@ export function ServiceAdvisorCta({
     >
       <div
         className={cn(
-          "relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary/50 via-primary/20 to-emerald-400/40 p-px shadow-soft-lg",
+          "relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary/50 via-primary/20 to-secondary/40 p-px shadow-soft-lg",
           flushTop && "max-lg:rounded-t-none max-lg:border-x-0",
         )}
       >
@@ -81,7 +81,7 @@ export function ServiceAdvisorCta({
           />
           <div
             aria-hidden
-            className="pointer-events-none absolute -bottom-12 -left-8 h-36 w-36 rounded-full bg-emerald-400/10 blur-3xl"
+            className="pointer-events-none absolute -bottom-12 -left-8 h-36 w-36 rounded-full bg-secondary/10 blur-3xl"
           />
 
           <div className="relative flex flex-col gap-5 p-5 sm:gap-5 sm:p-6 md:flex-row md:items-center md:justify-between md:gap-6 lg:gap-8 lg:p-8">
