@@ -5,6 +5,7 @@ import { isNetworkActionError } from "@/lib/errors/network-action-error";
 import type { GcCartItem } from "@/lib/store-cart";
 import { getCheckoutProvider } from "@/lib/shopify/config";
 import { createShopifyCheckoutSession } from "@/modules/commerce/shopify-checkout.service";
+import { resolveBusinessDraftCheckout } from "@/modules/commerce/shopify-draft-checkout.service";
 import {
   CheckoutSessionError,
   createHostedCheckoutSession,
@@ -61,9 +62,17 @@ export async function POST(req: Request) {
      */
     const provider = getCheckoutProvider();
     console.info("[checkout/session] proveedor de checkout", { provider });
+    /**
+     * Con Shopify, una compañía aprobada paga por draft order (precio
+     * exacto de compañía + envío del motor web) SOLO si el interruptor de
+     * esa vía está activo; `resolveBusinessDraftCheckout` devuelve null
+     * en cualquier otro caso y la sesión sigue siendo el carrito de
+     * Storefront de siempre. Ver modules/commerce/shopify-draft-checkout.service.ts.
+     */
     const session =
       provider === "shopify"
-        ? await createShopifyCheckoutSession(items, locale)
+        ? ((await resolveBusinessDraftCheckout(items, locale)) ??
+          (await createShopifyCheckoutSession(items, locale)))
         : await createHostedCheckoutSession(items, locale);
     const cartId = "cartId" in session ? session.cartId : undefined;
     // Con Shopify el cliente vuelve desde el dominio de Shopify sin pasar

@@ -56,3 +56,54 @@ export function getShopifyConfig(): ShopifyConfig {
     graphqlEndpoint: `https://${storeDomain}/api/${apiVersion}/graphql.json`,
   };
 }
+
+/**
+ * Pago de compañía por draft order en tiempo real (vía a1 de la
+ * investigación de la brecha de envío, 2026-12-15): cuando el comprador es
+ * una compañía aprobada, el «Pagar» crea un draft order por la Admin API
+ * con el precio exacto de compañía por línea y la línea de envío del motor
+ * web, en vez del carrito anónimo de Storefront (que cobra el precio
+ * público y el envío del perfil clásico, gratis desde $149 para todos).
+ *
+ * Interruptor DOBLE, apagado por defecto:
+ * - `SHOPIFY_BUSINESS_DRAFT_CHECKOUT=on` (o `true`/`1`/`yes`), y
+ * - `SHOPIFY_ADMIN_API_TOKEN` presente (token de la app personalizada de
+ *   Shopify con alcance `write_draft_orders`; el dominio y la versión
+ *   reutilizan `SHOPIFY_STORE_DOMAIN` y `SHOPIFY_API_VERSION`).
+ *
+ * Sin AMBAS cosas, `getShopifyAdminConfig()` devuelve null y el
+ * comportamiento del checkout es exactamente el actual. El token es un
+ * secreto: vive solo en variables de entorno del servidor (Vercel), nunca
+ * en código ni en logs.
+ */
+export type ShopifyAdminConfig = {
+  storeDomain: string;
+  adminAccessToken: string;
+  apiVersion: string;
+  adminGraphqlEndpoint: string;
+};
+
+export function getShopifyAdminConfig(): ShopifyAdminConfig | null {
+  const storeDomain = process.env.SHOPIFY_STORE_DOMAIN?.trim()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/+$/, "");
+  const adminAccessToken = process.env.SHOPIFY_ADMIN_API_TOKEN?.trim();
+  const apiVersion = process.env.SHOPIFY_API_VERSION?.trim() || "2025-10";
+
+  if (!storeDomain || !adminAccessToken) {
+    return null;
+  }
+
+  return {
+    storeDomain,
+    adminAccessToken,
+    apiVersion,
+    adminGraphqlEndpoint: `https://${storeDomain}/admin/api/${apiVersion}/graphql.json`,
+  };
+}
+
+export function isShopifyBusinessDraftCheckoutEnabled(): boolean {
+  const raw = process.env.SHOPIFY_BUSINESS_DRAFT_CHECKOUT?.trim().toLowerCase();
+  const flagOn = raw === "on" || raw === "true" || raw === "1" || raw === "yes";
+  return flagOn && getShopifyAdminConfig() !== null;
+}
