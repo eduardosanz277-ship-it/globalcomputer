@@ -4151,6 +4151,16 @@ async function conceptSearch(
       (wantsAccessory
         ? 0
         : Number(a.accessory) - Number(b.accessory)) ||
+      // Pedido genérico de alarma (sin dispositivo nombrado): el
+      // Hub/panel lidera sobre sensores y repetidores AUNQUE el
+      // repetidor valide por frase («...para Sistema de Alarma»)
+      // y el Hub no: el núcleo del sistema ES la respuesta al
+      // pedido genérico (pasada 2, 2026-12-15; misma regla que
+      // en la vía por atributos, donde el rescate ya no premia
+      // la palabra de la familia).
+      (effectiveAttrs.kind === "alarm" && !effectiveAttrs.alarmDevice
+        ? Number(b.base.alarmCore) - Number(a.base.alarmCore)
+        : 0) ||
       // Los validados por frase siempre delante de los rescatados por
       // cobertura de palabras.
       Number(b.phraseValid) - Number(a.phraseValid) ||
@@ -4160,12 +4170,6 @@ async function conceptSearch(
       // tokens. Sin atributos duros pedidos, hardOk es vacuo en
       // todos y el criterio no mueve nada.
       Number(b.base.hardOk) - Number(a.base.hardOk) ||
-      // Pedido genérico de alarma (sin dispositivo nombrado): el
-      // Hub/panel lidera sobre sensores y repetidores (pasada 2,
-      // 2026-12-15, misma regla que en la vía por atributos).
-      (effectiveAttrs.kind === "alarm" && !effectiveAttrs.alarmDevice
-        ? Number(b.base.alarmCore) - Number(a.base.alarmCore)
-        : 0) ||
       b.conceptScore - a.conceptScore ||
       b.tokenScore - a.tokenScore ||
       Number(b.base.primaryChannelExact) -
