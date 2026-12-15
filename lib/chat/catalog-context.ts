@@ -485,6 +485,14 @@ type DetectedAttributes = {
   classSubject?: boolean;
   alarmDevice: AlarmDevice | null;
   channels: number | null;
+  /**
+   * Puertos pedidos de un equipo de red («switch de 8 puertos»):
+   * el análogo a `channels` para switches/routers. Sin atributo
+   * propio, el conteo no se validaba contra el registro y un
+   * switch de 4 puertos salía como verificado ante un pedido de
+   * 8 (pasada 2 de la reparación, 2026-12-15).
+   */
+  ports: number | null;
   poe: boolean;
   technology: Technology | null;
   capacityKg: number | null;
@@ -526,6 +534,7 @@ function emptyPartial(): PartialAttributes {
     kind: null,
     alarmDevice: null,
     channels: null,
+    ports: null,
     poe: false,
     technology: null,
     capacityKg: null,
@@ -557,6 +566,21 @@ const INTERCOM_KIND_RE =
 /** ¿El producto pertenece a la familia de videoporteros/intercomunicación? */
 const INTERCOM_PRODUCT_RE =
   /intercom|video ?portero|videoportero|frente de calle|door ?station|door ?phone|doorbell|timbre|estacion de puerta|estacion interior|indoor station|kit de intercom/;
+
+/**
+ * Equipo COMPLETO de intercomunicación frente a componente suelto
+ * (pasada 2, 2026-12-15): el equipo declara en su nombre el
+ * dispositivo mismo (videoportero, timbre, estación, auricular,
+ * intercomunicador como sustantivo); el componente declara la
+ * pieza (soporte, módulo, marco…) o que se empareja CON el
+ * equipo. Los soportes CAME «para emparejarse con un módulo de
+ * intercomunicador» pasaban la familia por la mención y lideraban
+ * el pedido de un videoportero por precio.
+ */
+const INTERCOM_DEVICE_RE =
+  /video ?portero|videoportero|video doorbell|doorbell|timbre|frente de calle|door ?station|door ?phone|estacion|intercomunicador|intercom|auricular|monitor|kit de intercom/;
+const INTERCOM_COMPONENT_RE =
+  /soporte|bracket|marco|tapa|cubierta|carcasa|placa|montaje|modulo|module|emparejarse|alimentador/;
 
 /**
  * Familia de ALARMAS y sus dispositivos: el cliente habla el lenguaje
@@ -1167,6 +1191,40 @@ function parseAttributesFromText(text: string): PartialAttributes {
     attrs.classSubject = true;
   }
 
+  // PUERTOS de un equipo de red («switch poe de 8 puertos»): el
+  // conteo se lee con su unidad, como los canales del grabador.
+  // Sin lectura propia, el pedido de 8 puertos no se validaba y
+  // un switch de 4 salía como verificado (pasada 2, 2026-12-15).
+  if (attrs.networkDevice) {
+    const portsMatch = t.match(/(\d{1,2})\s*-?\s*(?:puertos?|ports?)\b/);
+    if (portsMatch) {
+      const v = parseInt(portsMatch[1], 10);
+      if (v >= 2 && v <= 48) attrs.ports = v;
+    }
+  }
+
+  // CAPACIDAD SUELTA COMO ÚNICO PRODUCTO DEL MENSAJE («de 6tb
+  // tienen?» tras hablar del disco del grabador): una capacidad
+  // en TB/GB sin ningún otro sustantivo de producto ES una
+  // pregunta por el disco. La lectura de la clase exigía la
+  // palabra «disco» en el mismo mensaje, así que el seguimiento
+  // corto perdía la clase del hilo y caía a la familia heredada
+  // (cámaras baratas «que cumplen lo que pediste» por un disco
+  // de 6 TB: pasada 2, 2026-12-15, hilo H5). La regla solo entra
+  // sin familia ni dispositivo en el mensaje: con familia
+  // explícita («kit con disco de 6tb») mandan las vías de
+  // siempre.
+  if (
+    !attrs.storageDevice &&
+    attrs.kind === null &&
+    !attrs.alarmDevice &&
+    !attrs.networkDevice &&
+    !attrs.powerDevice &&
+    /\d+\s?(?:tb|gb)\b|terabytes?|gigabytes?/.test(t)
+  ) {
+    attrs.storageDevice = true;
+  }
+
   const channelsMatch = t.match(
     /(\d{1,3})\s*-?\s*(?:camaras|canales|channels?|ch)\b/,
   );
@@ -1413,6 +1471,7 @@ async function detectAttributes(
           : (current.kind ?? fromHistory.kind),
         alarmDevice: current.alarmDevice ?? fromHistory.alarmDevice,
         channels: current.channels ?? fromHistory.channels,
+        ports: current.ports ?? fromHistory.ports,
         poe: current.poe || fromHistory.poe,
         technology: current.technology ?? fromHistory.technology,
         capacityKg: current.capacityKg ?? fromHistory.capacityKg,
@@ -1517,6 +1576,7 @@ async function detectAttributes(
     merged.kind !== null ||
     merged.alarmDevice !== null ||
     merged.channels !== null ||
+    merged.ports !== null ||
     merged.poe ||
     merged.technology !== null ||
     merged.capacityKg !== null ||
@@ -1766,6 +1826,16 @@ async function mergeIntentIntoAttrs(
     out.powerDevice = true;
   }
 
+  // PUERTOS: el intérprete vuelca el conteo de un equipo de red
+  // en su único campo de conteo (channels): en «switch de 8
+  // puertos» ese 8 son PUERTOS, no canales de grabador. Se mueve
+  // al atributo de puertos ANTES de que la regla de canales de
+  // abajo lo anule por no ser familia de grabador (pasada 2,
+  // 2026-12-15).
+  if (out.networkDevice && out.channels !== null && out.ports === null) {
+    out.ports = out.channels;
+  }
+
   // CANALES: si la familia final es grabador o kit y el número está
   // en el mensaje con su unidad, se lee literal («servidor para 4
   // camaras»: la lectura determinista no lo recogió porque en su
@@ -1850,6 +1920,7 @@ async function mergeIntentIntoAttrs(
     out.kind !== null ||
     out.alarmDevice !== null ||
     out.channels !== null ||
+    out.ports !== null ||
     out.poe ||
     out.technology !== null ||
     out.capacityKg !== null ||
@@ -2678,6 +2749,22 @@ type ScoredProduct = {
    * activo en los atributos; en 0 para todos no mueve nada.
    */
   scenarioFit: number;
+  /**
+   * El producto ES el equipo completo de la familia pedida, no
+   * un componente o accesorio suyo (pasada 2, 2026-12-15): en
+   * videoporteros, los soportes y módulos CAME cuyo nombre
+   * menciona el intercomunicador lideraban sobre los equipos
+   * completos por precio. Solo ordena; no filtra.
+   */
+  completeDevice: boolean;
+  /**
+   * El producto es el NÚCLEO del sistema de alarma (el Hub /
+   * panel central): ante un pedido genérico de alarma sin
+   * dispositivo nombrado, el cerebro del sistema lidera y los
+   * sensores y repetidores van después (pasada 2, 2026-12-15).
+   * Solo ordena dentro de la familia de alarmas.
+   */
+  alarmCore: boolean;
 };
 
 /**
@@ -3180,10 +3267,12 @@ function scoreRow(
       true,
     );
   }
+  let gateTypeOk = false;
   if (attrs.gateType) {
     const typeRe = GATE_TYPE_RES[attrs.gateType];
+    gateTypeOk = typeRe.test(fullText);
     track(
-      typeRe.test(fullText),
+      gateTypeOk,
       attrs.gateType === "sliding"
         ? locale === "en"
           ? "sliding"
@@ -3192,6 +3281,48 @@ function scoreRow(
           ? "swing"
           : "batiente",
       typeRe.test(nameText) || typeRe.test(typeText),
+      true,
+    );
+  }
+
+  // PUERTOS de red (pasada 2, 2026-12-15): el análogo a los
+  // canales del grabador. Los conteos documentados se extraen
+  // del nombre y la ficha con patrones estrictos: el número va
+  // pegado a «puertos/ports» sin letra delante (el «45» de
+  // «RJ45» no es un conteo), o es el extremo de un rango
+  // «Port1-Port8», o el multiplicador de «8× 10/100…». Un switch
+  // que documenta OTRO conteo no verifica el pedido, igual que
+  // un grabador de 4 canales no verifica uno de 8.
+  let portsOk = false;
+  if (attrs.ports !== null) {
+    const counts = new Set<number>();
+    const addCount = (v: number) => {
+      if (v >= 2 && v <= 48) counts.add(v);
+    };
+    for (const m of nameText.matchAll(
+      /(?:^|[^\w])(\d{1,2})\s*-?\s*(?:puertos?|ports?)\b/g,
+    )) {
+      addCount(parseInt(m[1], 10));
+    }
+    const nameCounts = new Set(counts);
+    for (const m of fullText.matchAll(
+      /(?:^|[^\w])(\d{1,2})\s*-?\s*(?:puertos?|ports?)\b/g,
+    )) {
+      addCount(parseInt(m[1], 10));
+    }
+    for (const m of fullText.matchAll(
+      /port\s*1\s*[-–]\s*port\s*(\d{1,2})\b/g,
+    )) {
+      addCount(parseInt(m[1], 10));
+    }
+    for (const m of fullText.matchAll(/(\d{1,2})\s*[x×]\s*10\/(?:100|1000)/g)) {
+      addCount(parseInt(m[1], 10));
+    }
+    portsOk = counts.has(attrs.ports);
+    track(
+      portsOk,
+      locale === "en" ? `${attrs.ports} ports` : `${attrs.ports} puertos`,
+      nameCounts.has(attrs.ports),
       true,
     );
   }
@@ -3227,6 +3358,8 @@ function scoreRow(
   const hardOk =
     (attrs.capacityKg === null || capacityOk) &&
     (attrs.channels === null || channelsOk) &&
+    (attrs.ports === null || portsOk) &&
+    (attrs.gateType === null || gateTypeOk) &&
     (!attrs.solar || solarOk) &&
     (!attrs.batteryPowered || batteryOk) &&
     (!attrs.powerBackup || powerBackupOk) &&
@@ -3271,9 +3404,21 @@ function scoreRow(
     return (a.sort_order ?? 0) - (b.sort_order ?? 0);
   });
 
+  // Equipo completo frente a componente (videoporteros) y
+  // núcleo del sistema (alarmas): señales de ORDEN solamente.
+  const completeDevice =
+    attrs.kind === "intercom"
+      ? INTERCOM_DEVICE_RE.test(nameText) &&
+        !INTERCOM_COMPONENT_RE.test(nameText)
+      : false;
+  const alarmCore =
+    attrs.kind === "alarm" && ALARM_DEVICE_PRODUCT_RES.hub.test(nameText);
+
   return {
     hardOk,
     scenarioFit,
+    completeDevice,
+    alarmCore,
     card: {
       id: row.id,
       name: storefrontLocalizedText(locale, row.name, row.name_en),
@@ -3318,6 +3463,7 @@ async function attributeSearch(
     (attrs.offlineCapable ? 1 : 0) +
     (attrs.format ? 1 : 0) +
     (attrs.channels !== null ? 1 : 0) +
+    (attrs.ports !== null ? 1 : 0) +
     (attrs.poe ? 1 : 0) +
     (attrs.technology ? 1 : 0) +
     (attrs.capacityKg !== null ? 1 : 0) +
@@ -3409,6 +3555,15 @@ async function attributeSearch(
       // 16 canales «+ 4 IP» no es el DVR de 4 que el cliente pidió).
       Number(b.result.primaryChannelExact) -
         Number(a.result.primaryChannelExact) ||
+      // Pedido genérico de alarma (sin dispositivo nombrado): el
+      // Hub/panel es el cerebro del sistema y lidera; sensores,
+      // repetidores y demás van después (pasada 2, 2026-12-15).
+      (attrs.kind === "alarm" && !attrs.alarmDevice
+        ? Number(b.result.alarmCore) - Number(a.result.alarmCore)
+        : 0) ||
+      // Videoporteros: el equipo completo antes que los
+      // componentes sueltos de la misma familia (pasada 2).
+      Number(b.result.completeDevice) - Number(a.result.completeDevice) ||
       (scenarioActive ? b.result.scenarioFit - a.result.scenarioFit : 0) ||
       b.result.score - a.result.score ||
       (scenarioActive ? b.rescue - a.rescue : 0) ||
@@ -3466,6 +3621,10 @@ async function attributeSearch(
   if (attrs.channels !== null)
     requested.push(
       locale === "en" ? `${attrs.channels} channels` : `${attrs.channels} canales`,
+    );
+  if (attrs.ports !== null)
+    requested.push(
+      locale === "en" ? `${attrs.ports} ports` : `${attrs.ports} puertos`,
     );
   if (attrs.poe) requested.push("PoE");
   if (attrs.technology === "ip") requested.push("IP");
@@ -3920,7 +4079,16 @@ async function conceptSearch(
         Math.min(fullHits, 1),
       accessory:
         ACCESSORY_HEAD_RE.test(scoringText(base.card.name)) ||
-        isCameraAccessoryName(scoringText(base.card.name)),
+        isCameraAccessoryName(scoringText(base.card.name)) ||
+        // Componente de intercomunicación (soporte, módulo,
+        // marco…): la cabeza de accesorio clásica va anclada al
+        // inicio del nombre y los nombres de CAME la llevan tras
+        // la marca y el SKU («CAME 60020050 — Con soporte…»), así
+        // que nunca calzaba y el componente lideraba el pedido
+        // de un videoportero (pasada 2, 2026-12-15).
+        (effectiveAttrs.kind === "intercom" &&
+          !base.completeDevice &&
+          INTERCOM_COMPONENT_RE.test(nameText)),
       phraseValid,
       tokenScore,
       nameHits: nameTypeHits,
@@ -3951,6 +4119,12 @@ async function conceptSearch(
       // tokens. Sin atributos duros pedidos, hardOk es vacuo en
       // todos y el criterio no mueve nada.
       Number(b.base.hardOk) - Number(a.base.hardOk) ||
+      // Pedido genérico de alarma (sin dispositivo nombrado): el
+      // Hub/panel lidera sobre sensores y repetidores (pasada 2,
+      // 2026-12-15, misma regla que en la vía por atributos).
+      (effectiveAttrs.kind === "alarm" && !effectiveAttrs.alarmDevice
+        ? Number(b.base.alarmCore) - Number(a.base.alarmCore)
+        : 0) ||
       b.conceptScore - a.conceptScore ||
       b.tokenScore - a.tokenScore ||
       Number(b.base.primaryChannelExact) -
@@ -4127,6 +4301,7 @@ function isBrandOnly(attrs: DetectedAttributes): boolean {
     attrs.kind === null &&
     attrs.alarmDevice === null &&
     attrs.channels === null &&
+    attrs.ports === null &&
     !attrs.poe &&
     attrs.technology === null &&
     attrs.capacityKg === null &&
@@ -4179,6 +4354,7 @@ function emptyDetectedAttributes(): DetectedAttributes {
     kind: null,
     alarmDevice: null,
     channels: null,
+    ports: null,
     poe: false,
     technology: null,
     capacityKg: null,
@@ -4819,6 +4995,122 @@ async function findConfigurableWithDisk(
   return cardsBySkus(skus, locale);
 }
 
+/**
+ * KIT ARMADO POR COMPONENTES (pasada 2, 2026-12-15): el cliente
+ * pide «un kit de alarma Ajax» y la marca NO vende ningún
+ * producto-kit (verificado: 0 productos Ajax con «kit» en el
+ * nombre; Ajax vende el sistema por componentes). Negarse sin
+ * más («no veo un kit») es comercialmente falso: el sistema SÍ
+ * se puede armar con componentes reales del catálogo. Esta
+ * composición elige, SOLO de la marca pedida, el núcleo del
+ * sistema (el Hub) y un representante real de cada dispositivo
+ * básico (contacto de puerta, movimiento, teclado, sirena,
+ * control remoto), cada uno con su precio público real, y la
+ * nota obliga a presentarlo como kit armado por componentes
+ * con su total, nunca como un producto-kit que no existe.
+ * Para kits de cámaras de una marca sin producto-kit: cámaras
+ * reales de la marca + un grabador real de la marca.
+ */
+async function composeKitByComponents(
+  attrs: DetectedAttributes,
+  message: string,
+  locale: Locale,
+): Promise<ChatCatalogContext | null> {
+  const st = scoringText(message);
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin
+    .from("products")
+    .select("sku, name, name_en, price_client")
+    .eq("active", true)
+    .in("brand_id", attrs.brandIds);
+  if (error || !data) return null;
+  type CompRow = { sku: string; nameText: string; price: number };
+  const rows: CompRow[] = (
+    data as Array<{
+      sku: string;
+      name: string;
+      name_en: string | null;
+      price_client: number;
+    }>
+  ).map((r) => ({
+    sku: r.sku,
+    nameText: scoringText(`${r.name} ${r.name_en ?? ""}`),
+    price: r.price_client,
+  }));
+  const pickCheapest = (
+    re: RegExp,
+    prefer?: (nameText: string) => number,
+    exclude?: RegExp,
+  ): string | null => {
+    const cands = rows
+      .filter((r) => re.test(r.nameText))
+      .filter((r) => !exclude || !exclude.test(r.nameText))
+      .sort(
+        (a, b) =>
+          (prefer ? prefer(a.nameText) - prefer(b.nameText) : 0) ||
+          a.price - b.price,
+      );
+    return cands.length > 0 ? cands[0].sku : null;
+  };
+
+  const brandLabel = attrs.brandLabels.join(" / ");
+  let skus: string[] = [];
+  let systemKind: "alarm" | "camera" | null = null;
+
+  if (/\balarmas?\b|\balarm\b/.test(st)) {
+    systemKind = "alarm";
+    // El Hub base de la línea (el «Hub 2» a secas antes que las
+    // variantes 4G/Plus, que son gama superior): la fuente de
+    // poder «para Hub 2» NO es un hub aunque lo nombre.
+    const hub = pickCheapest(
+      ALARM_DEVICE_PRODUCT_RES.hub,
+      (n) => (/\bhub 2\b/.test(n) && !/4g|plus/.test(n) ? 0 : 1),
+      /fuente|power supply|holder|soporte|caja de conexiones/,
+    );
+    const door = pickCheapest(ALARM_DEVICE_PRODUCT_RES.door_contact);
+    const motion = pickCheapest(ALARM_DEVICE_PRODUCT_RES.motion);
+    const keypad = pickCheapest(ALARM_DEVICE_PRODUCT_RES.keypad);
+    const siren = pickCheapest(ALARM_DEVICE_PRODUCT_RES.siren);
+    const remote = pickCheapest(/space ?control|control remoto|remote control/);
+    skus = [hub, door, motion, keypad, siren, remote].filter(
+      (s): s is string => s !== null,
+    );
+    // Sin núcleo no hay sistema que armar: no se compone nada.
+    if (!hub || skus.length < 3) return null;
+  } else if (/\bcamaras?\b|\bcameras?\b/.test(st)) {
+    systemKind = "camera";
+    const recorder = pickCheapest(
+      /\bnvr\b|\bdvr\b|\bxvr\b|network video recorder|digital video recorder/,
+      undefined,
+      /\bkit\b/,
+    );
+    const cameraSkus = rows
+      .filter(
+        (r) =>
+          /camara|camera/.test(r.nameText) &&
+          !INTERCOM_PRODUCT_RE.test(r.nameText) &&
+          !/\bnvr\b|\bdvr\b|\bxvr\b|\bkit\b/.test(r.nameText) &&
+          !isCameraAccessoryName(r.nameText),
+      )
+      .sort((a, b) => a.price - b.price)
+      .slice(0, 4)
+      .map((r) => r.sku);
+    if (!recorder || cameraSkus.length === 0) return null;
+    skus = [...cameraSkus, recorder];
+  }
+  if (systemKind === null || skus.length === 0) return null;
+
+  const cards = await cardsBySkus(skus, locale);
+  if (cards.length === 0) return null;
+  const total = cards.reduce((sum, c) => sum + c.price, 0);
+  const note =
+    locale === "en"
+      ? `KIT BUILT FROM COMPONENTS: the catalog has NO single "kit" product from ${brandLabel} for this: the brand sells the system BY COMPONENTS. The products below are REAL ${brandLabel} components picked to build the system the customer asked for${systemKind === "alarm" ? ", with the Hub/panel FIRST as the brain of the system" : ""}. Present them as a kit built from components: list each component with its public price and give the TOTAL of the set, $${total.toFixed(2)}. Say clearly that it is a kit assembled from separate components (not one boxed product) and that quantities and devices can be adjusted. Do NOT just say you don't have the kit without offering this composition.`
+      : `KIT ARMADO POR COMPONENTES: en el catálogo NO existe un producto «kit» de ${brandLabel} para esto: la marca vende el sistema POR COMPONENTES. Los productos de abajo son componentes REALES de ${brandLabel} elegidos para armar el sistema que el cliente pidió${systemKind === "alarm" ? ", con el Hub/panel PRIMERO como el cerebro del sistema" : ""}. Preséntalos como un kit armado por componentes: lista cada componente con su precio público y da el TOTAL del conjunto, $${total.toFixed(2)}. Di con claridad que es un kit armado con componentes por separado (no un solo producto en caja) y que se pueden ajustar las cantidades y los dispositivos. NO digas solo que no tienes el kit sin ofrecer esta composición.`;
+  const ctx = await buildContextFromCards(cards, locale, [note]);
+  return { ...ctx, productSearch: true };
+}
+
 async function buildChatCatalogContextInner(
   message: string,
   locale: Locale,
@@ -5242,7 +5534,26 @@ async function buildChatCatalogContextInner(
       /\b(cameras?|recorders?|nvrs?|dvrs?|kits?)\b[^.?!]{0,30}\b(that|which)\s+(work|works|function)/.test(
         st,
       );
-    if (outageMention && worksVerb && !buySignal) {
+    // SEGUIMIENTO EN UN HILO «SIN INTERNET» (pasada 2,
+    // 2026-12-15): si la conversación ya va de productos que
+    // funcionan sin internet y el cliente suma la segunda
+    // carencia («¿y sin luz funcionan?» sobre las cámaras 4G
+    // mostradas), la pregunta es por ESOS productos, no la
+    // pregunta genérica de funcionamiento: la capa de atributos
+    // ya sabe resolverla (sin luz + sin internet del hilo =
+    // solar con batería, verificado contra la ficha). La puerta
+    // solo se salta cuando el mensaje no nombra otro sistema ni
+    // marca: «la alarma Ajax funciona si se va la luz» sigue
+    // siendo la pregunta de conocimiento de siempre.
+    const threadOffline = expressesNoInternet(historyTexts.join(" "));
+    const namesAnotherSystem =
+      /alarma|alarm|\bhub\b|panel|ajax|hikvision|uniview|sistema de/.test(st);
+    if (
+      outageMention &&
+      worksVerb &&
+      !buySignal &&
+      !(threadOffline && !namesAnotherSystem)
+    ) {
       return {
         cards: [],
         contextText:
@@ -5601,8 +5912,8 @@ async function buildChatCatalogContextInner(
           try {
             const ctx = await buildContextFromCards(lastShown, locale, [
               locale === "en"
-                ? "FOLLOW-UP QUESTION ABOUT THE PRODUCTS ALREADY SHOWN (the ones below, which the customer is looking at right now): answer ONLY about these products, using the data in their records below. Do NOT present other products, and do NOT invent requirements or features the record does not document (for example, do not claim they need a separate recorder if the record does not say so). If the record does not document what is asked, say so briefly and offer WhatsApp with an advisor. If the question is about price, give the public prices of these products."
-                : "PREGUNTA DE SEGUIMIENTO SOBRE LOS PRODUCTOS YA MOSTRADOS (los de abajo, que el cliente está viendo ahora mismo): responde SOLO sobre estos productos, con los datos de sus fichas de abajo. NO presentes otros productos ni inventes requisitos o características que la ficha no documente (por ejemplo, no afirmes que necesitan un grabador aparte si la ficha no lo dice). Si la ficha no documenta lo preguntado, dilo en breve y ofrece WhatsApp con un asesor. Si la pregunta es de precio, da los precios públicos de estos productos.",
+                ? "FOLLOW-UP QUESTION ABOUT THE PRODUCTS ALREADY SHOWN (the ones below, which the customer is looking at right now): answer ONLY about these products, using the data in their records below. Do NOT present other products, and do NOT invent requirements or features the record does not document (for example, do not claim they need a separate recorder if the record does not say so). IMPORTANT: answer WITH the concrete data the record DOES document instead of hedging: if the record lists storage/recording (microSD, eMMC, recording, ANR), the camera DOES record — say where it records; if the record documents a battery or solar panel, say it works without grid power thanks to that. Only when the record truly says nothing about what is asked, say so briefly and offer WhatsApp with an advisor. If the question is about price, give the public prices of these products."
+                : "PREGUNTA DE SEGUIMIENTO SOBRE LOS PRODUCTOS YA MOSTRADOS (los de abajo, que el cliente está viendo ahora mismo): responde SOLO sobre estos productos, con los datos de sus fichas de abajo. NO presentes otros productos ni inventes requisitos o características que la ficha no documente (por ejemplo, no afirmes que necesitan un grabador aparte si la ficha no lo dice). IMPORTANTE: responde con el dato concreto que la ficha SÍ documenta en vez de cubrirte: si la ficha lista almacenamiento/grabación (microSD, eMMC, grabación, ANR), la cámara SÍ graba: di dónde graba; si la ficha documenta batería o panel solar, di que funciona sin red eléctrica gracias a eso. Solo cuando la ficha de verdad no diga nada de lo preguntado, dilo en breve y ofrece WhatsApp con un asesor. Si la pregunta es de precio, da los precios públicos de estos productos.",
             ]);
             return { ...ctx, productSearch: true };
           } catch (error) {
@@ -5669,6 +5980,8 @@ async function buildChatCatalogContextInner(
     const hardRequested =
       attrs.capacityKg !== null ||
       attrs.channels !== null ||
+      attrs.ports !== null ||
+      attrs.gateType !== null ||
       attrs.solar ||
       attrs.batteryPowered ||
       attrs.powerBackup ||
@@ -5704,7 +6017,14 @@ async function buildChatCatalogContextInner(
         attrs.powerDevice ||
         attrs.networkDevice ||
         attrs.biometric) &&
-      (attrs.kind === null || attrs.kind === "camera") &&
+      (attrs.kind === null ||
+        attrs.kind === "camera" ||
+        // La clase la nombra el mensaje ACTUAL y la familia
+        // viene solo HEREDADA del hilo («de 6tb tienen?» tras
+        // hablar del grabador): la clase de ahora manda sobre
+        // la familia de antes, igual que el atributo nuevo
+        // manda sobre el heredado (pasada 2, 2026-12-15).
+        attrs.currentKind === null) &&
       !(byAttributes && byAttributes.topHardOk)
     ) {
       // DISCO SIN PRODUCTO SUELTO VALIDADO (auditoría ronda 2):
@@ -5745,6 +6065,26 @@ async function buildChatCatalogContextInner(
         }
       }
       return { cards: [], contextText: "", productSearch: true };
+    }
+    // KIT SIN PRODUCTO-KIT EN LA MARCA PEDIDA (pasada 2,
+    // 2026-12-15): la vía por atributos no encontró ningún kit
+    // de esa marca porque la marca no vende producto-kit
+    // («kit de alarma Ajax»: 0 productos Ajax con «kit» en el
+    // nombre). Antes de pagar conceptos, se compone el sistema
+    // con componentes reales de la marca (el Hub y los
+    // dispositivos básicos), que es como esa marca vende el
+    // sistema: negarse sin ofrecerlo era la respuesta anterior.
+    if (
+      attrs.kind === "kit" &&
+      attrs.brandIds.length > 0 &&
+      (!byAttributes || byAttributes.cards.length === 0)
+    ) {
+      try {
+        const composed = await composeKitByComponents(attrs, message, locale);
+        if (composed) return composed;
+      } catch (error) {
+        console.error("[chat] fallo el kit por componentes:", error);
+      }
     }
     // Recién aquí, cuando los atributos no verificaron ni mandó
     // la guarda de clase, se paga la vía por CONCEPTOS (con la
