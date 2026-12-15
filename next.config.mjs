@@ -44,6 +44,10 @@ const nextConfig = {
     serverActions: {
       bodySizeLimit: "20mb",
     },
+    // 404 global con marca (app/global-not-found.tsx): sin esta bandera,
+    // las URLs raíz fuera de los dos árboles de layout muestran el 404
+    // de fábrica de Next. Revisión UI 2026-12-14.
+    globalNotFound: true,
   },
   images: {
     // AVIF primero (≈20–30 % menos que WebP); el navegador sin soporte recibe WebP.

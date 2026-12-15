@@ -639,7 +639,7 @@ export async function PublicHomePage({ locale }: { locale: Locale }) {
                 </Link>
 
                 <div className="flex items-start justify-between gap-2.5 px-4 py-3">
-                  <h3 className="min-w-0 flex-1 text-base font-semibold leading-snug text-foreground break-words">
+                  <h3 className="min-w-0 flex-1 truncate text-base font-semibold leading-snug text-foreground">
                     <LocalizedText es={brand.name} en={brand.nameEn} />
                   </h3>
                   <Link

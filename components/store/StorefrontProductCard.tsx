@@ -289,7 +289,7 @@ function StorefrontProductCardInner({
               <span
                 className={cn(
                   interClassName,
-                  "rounded-full bg-gradient-to-br from-rose-600 to-red-600 px-2 py-[2px] text-[11px] font-semibold tabular-nums text-white ring-2 ring-white/25 sm:text-[12px]",
+                  "rounded-full bg-primary px-2 py-[2px] text-[11px] font-semibold tabular-nums text-white ring-2 ring-white/25 sm:text-[12px]",
                   embedPlain ? "shadow-none" : "shadow-md",
                 )}
                 aria-label={t("storefront.card.discountAria").replace(
@@ -321,6 +321,7 @@ function StorefrontProductCardInner({
             "translate-y-0 opacity-100 transition-all duration-300 ease-out",
             "lg:translate-y-1 lg:opacity-0",
             "lg:group-hover/card:translate-y-0 lg:group-hover/card:opacity-100",
+            "lg:group-focus-within/card:translate-y-0 lg:group-focus-within/card:opacity-100",
           )}
         >
           <span

@@ -219,7 +219,7 @@ export function StoreHeroBanner({
                 {TRUST_PILLS.map(({ Icon, label, labelEn }) => (
                   <li
                     key={label}
-                    className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3.5 py-2 text-[12.8px] font-medium text-foreground"
+                    className="inline-flex items-center gap-2 py-1 text-[12.8px] font-medium text-foreground"
                   >
                     <Icon
                       className="h-4 w-4 shrink-0 text-primary"

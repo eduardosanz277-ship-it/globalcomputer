@@ -305,7 +305,7 @@ function DesktopNavDropdownTrigger({
           <span>{label}</span>
           <ChevronDown
             className="h-3.5 w-3.5 shrink-0"
-            strokeWidth={2.75}
+            strokeWidth={2}
             aria-hidden
           />
         </span>
@@ -1201,9 +1201,11 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
                     strokeWidth={2}
                     aria-hidden
                   />
-                  <span className="absolute -right-1.5 -top-1.5 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
-                    {cartBadgeText}
-                  </span>
+                  {cartCount > 0 ? (
+                    <span className="absolute -right-1.5 -top-1.5 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
+                      {cartBadgeText}
+                    </span>
+                  ) : null}
                 </span>
               </Button>
             </div>
@@ -1269,9 +1271,11 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
                       strokeWidth={2}
                       aria-hidden
                     />
-                    <span className="absolute -right-2 -top-2 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
-                      {cartBadgeText}
-                    </span>
+                    {cartCount > 0 ? (
+                      <span className="absolute -right-2 -top-2 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
+                        {cartBadgeText}
+                      </span>
+                    ) : null}
                   </span>
                   <span className="hidden text-sm font-medium md:inline">
                     {t("header.nav.cart")}

@@ -1,7 +1,6 @@
 import "@/app/globals.css";
 import type { Metadata, Viewport } from "next";
 import { Inter, Outfit, Roboto } from "next/font/google";
-import { notFound } from "next/navigation";
 import { ScrollToTopOnPathname } from "@/components/ScrollToTopOnPathname";
 import { AppLoadingListener } from "@/components/AppLoadingListener";
 import { ConditionalSiteHeader } from "@/components/marketing/ConditionalSiteHeader";
@@ -15,6 +14,7 @@ import { StoreChatWidget } from "@/components/store/StoreChatWidget";
 import { CompareTray } from "@/components/store/CompareTray";
 import { PendingCheckoutReconciler } from "@/components/store/PendingCheckoutReconciler";
 import { PublicNavigationGuard } from "@/components/errors/PublicNavigationGuard";
+import { NotFoundView } from "@/components/marketing/NotFoundView";
 import { getNavigationData } from "@/modules/navigation/navigation.service";
 import { hasStorefrontOffers } from "@/modules/catalog/storefront-catalog.service";
 import { getPublicSiteContact } from "@/lib/site-contact.server";
@@ -86,11 +86,19 @@ type LayoutProps = {
   params: Promise<{ locale: string }>;
 };
 
-function layoutLocale(value: string): Locale {
-  if ((SUPPORTED_LOCALES as string[]).includes(value)) {
-    return value as Locale;
-  }
-  notFound();
+/**
+ * Un segmento raíz que no es un locale válido (p. ej. un enlace roto de
+ * un solo segmento, /pagina-que-no-existe) NO debe lanzar notFound()
+ * desde el propio layout: al ser un layout raíz no hay frontera
+ * not-found por encima y Next caía al 404 de fábrica sin marca
+ * (hallazgo crítico de la revisión UI 2026-12-14). En su lugar el
+ * layout renderiza la vista 404 con marca dentro de la carcasa del
+ * sitio (ver el <main> más abajo). Nota: la respuesta sale con estado
+ * 200 (soft 404) en vez de 404; es el precio de mantener la marca en
+ * este caso límite sin enumerar rutas en el proxy.
+ */
+function isSupportedLocale(value: string): boolean {
+  return (SUPPORTED_LOCALES as string[]).includes(value);
 }
 
 export async function generateMetadata({
@@ -133,7 +141,8 @@ export default async function PublicRootLayout({
   params,
 }: LayoutProps) {
   const { locale: rawLocale } = await params;
-  const locale = layoutLocale(rawLocale);
+  const validLocale = isSupportedLocale(rawLocale);
+  const locale: Locale = validLocale ? (rawLocale as Locale) : "en";
   const [contact, navData, hasOffers] = await Promise.all([
     getPublicSiteContact(),
     getNavigationData().catch((error) => {
@@ -201,7 +210,11 @@ export default async function PublicRootLayout({
             tabIndex={-1}
             className="relative isolate z-0 flex-1"
           >
-            <PublicNavigationGuard>{children}</PublicNavigationGuard>
+            {validLocale ? (
+              <PublicNavigationGuard>{children}</PublicNavigationGuard>
+            ) : (
+              <NotFoundView />
+            )}
           </main>
           <ConditionalSiteFooter contact={contact} hasOffers={hasOffers} />
           <HomeBackToTopButton />

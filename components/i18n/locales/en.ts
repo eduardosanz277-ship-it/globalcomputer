@@ -615,6 +615,8 @@ export const en = {
       emptyTitle: "Your cart is empty",
       emptyDescription: "Add products from the catalog to see them here.",
       continueShopping: "Continue shopping",
+      emptyShippingHint: "Free U.S. shipping on orders over $149",
+      emptyAdvisorPrompt: "Not sure what you need? Talk to an advisor",
       clearCart: "Empty cart",
       clearCartConfirm: "Empty the cart?",
       clearCartConfirmAction: "Empty",

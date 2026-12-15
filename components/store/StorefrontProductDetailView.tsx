@@ -1355,7 +1355,7 @@ export function StorefrontProductDetailView({
                   <span
                     className={cn(
                       inter.className,
-                      "rounded-full bg-gradient-to-br from-rose-600 to-red-600 px-2 py-[2px] text-[11px] font-semibold tabular-nums text-white shadow-md ring-2 ring-white/25 sm:text-[12px]",
+                      "rounded-full bg-primary px-2 py-[2px] text-[11px] font-semibold tabular-nums text-white shadow-md ring-2 ring-white/25 sm:text-[12px]",
                     )}
                     aria-label={t("storefront.card.discountAria").replace(
                       "{pct}",

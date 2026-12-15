@@ -622,6 +622,8 @@ export const es = {
       emptyDescription:
         "Añade productos desde el catálogo para verlos aquí.",
       continueShopping: "Seguir comprando",
+      emptyShippingHint: "Envío gratis en EE. UU. en órdenes desde $149",
+      emptyAdvisorPrompt: "¿No sabes qué necesitas? Habla con un asesor",
       clearCart: "Vaciar carrito",
       clearCartConfirm: "¿Vaciar el carrito?",
       clearCartConfirmAction: "Vaciar",

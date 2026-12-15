@@ -259,6 +259,25 @@ export function PurchaseSuggestions({
 
   if (rendered.length === 0) return null;
 
+  /**
+   * Presentación (mejora UI 2026-12-14): las sugerencias se agrupan por
+   * motivo idéntico. Un grupo con varias tarjetas (p. ej. las monturas
+   * documentadas para el modelo) muestra el motivo una sola vez como
+   * caption y las tarjetas en rejilla responsive, como el catálogo; antes
+   * cada tarjeta repetía la misma frase en una fila de dos columnas con
+   * la izquierda casi vacía y la sección se hacía larguísima y se veía
+   * rota. Solo un motivo LARGO y único (los cálculos de switch PoE o
+   * fuente, que sí llenan la columna de texto) conserva la fila
+   * texto + tarjeta original.
+   */
+  const LONG_REASON_CHARS = 140;
+  const groups: { reason: string; items: RenderedSuggestion[] }[] = [];
+  for (const item of rendered) {
+    const group = groups.find((g) => g.reason === item.reason);
+    if (group) group.items.push(item);
+    else groups.push({ reason: item.reason, items: [item] });
+  }
+
   return (
     <div
       className={cn(
@@ -274,23 +293,42 @@ export function PurchaseSuggestions({
           {t("storefront.productDetail.suggestionsSubtitle")}
         </p>
         <div className="mt-6 space-y-8">
-          {rendered.map((item) => (
-            <div
-              key={item.key}
-              className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_320px] sm:items-start"
-            >
-              <p className="text-sm leading-relaxed text-foreground">
-                {item.reason}
-              </p>
-              <ul>
-                <StorefrontProductCard
-                  product={item.product}
-                  priceTier={priceTier}
-                  staticQueryString={staticQueryString}
-                />
-              </ul>
-            </div>
-          ))}
+          {groups.map((group) =>
+            group.items.length === 1 &&
+            group.reason.length > LONG_REASON_CHARS ? (
+              <div
+                key={group.items[0].key}
+                className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_320px] sm:items-start"
+              >
+                <p className="text-sm leading-relaxed text-foreground">
+                  {group.reason}
+                </p>
+                <ul>
+                  <StorefrontProductCard
+                    product={group.items[0].product}
+                    priceTier={priceTier}
+                    staticQueryString={staticQueryString}
+                  />
+                </ul>
+              </div>
+            ) : (
+              <div key={group.items[0].key}>
+                <p className="max-w-3xl text-sm leading-relaxed text-foreground">
+                  {group.reason}
+                </p>
+                <ul className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {group.items.map((item) => (
+                    <StorefrontProductCard
+                      key={item.key}
+                      product={item.product}
+                      priceTier={priceTier}
+                      staticQueryString={staticQueryString}
+                    />
+                  ))}
+                </ul>
+              </div>
+            ),
+          )}
         </div>
       </div>
     </div>

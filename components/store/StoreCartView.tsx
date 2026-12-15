@@ -15,7 +15,7 @@ import { useRunCartMutation } from "@/components/store/useRunCartMutation";
 import { buttonVariants } from "@/components/ui/button-variants";
 import type { StorefrontPriceTier } from "@/lib/storefront-pricing";
 import { cn } from "@/utils/cn";
-import { ShoppingBasket } from "lucide-react";
+import { ArrowRight, ShoppingBasket, Truck } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -67,6 +67,24 @@ export function StoreCartView({
           )}
         >
           {t("storefront.cart.continueShopping")}
+        </Link>
+        {/*
+          Mejora UI 2026-12-14: el estado vacío quedaba como un callejón
+          con un solo botón y una gran franja gris muerta hasta el pie.
+          Se añade la condición de envío gratis (hecho comercial real de
+          la tienda) como texto con icono, sin forma de botón, y una
+          salida secundaria de texto hacia Servicios/asesor.
+        */}
+        <p className="mt-6 inline-flex items-center gap-2 text-sm text-muted-foreground">
+          <Truck className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+          {t("storefront.cart.emptyShippingHint")}
+        </p>
+        <Link
+          href="/services"
+          className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-primary transition hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 rounded-md"
+        >
+          {t("storefront.cart.emptyAdvisorPrompt")}
+          <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
         </Link>
         </div>
       </>
