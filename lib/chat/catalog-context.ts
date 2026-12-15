@@ -3742,6 +3742,7 @@ async function attributeSearch(
     interpretedFamily: attrs.interpretedFamily,
     familyVerified:
       attrs.alarmDevice !== null ||
+      attrs.kind === "alarm" ||
       attrs.kind === "gate" ||
       attrs.kind === "intercom" ||
       attrs.kind === "kit" ||
@@ -4273,6 +4274,7 @@ async function conceptSearch(
     // apertura sobre él también es falsa.
     familyVerified:
       effectiveAttrs.alarmDevice !== null ||
+      effectiveAttrs.kind === "alarm" ||
       effectiveAttrs.kind === "gate" ||
       effectiveAttrs.kind === "intercom" ||
       effectiveAttrs.kind === "kit" ||
@@ -5888,7 +5890,18 @@ async function buildChatCatalogContextInner(
       const stGate = scoringText(message);
       const gateWords = stGate.split(/\s+/).filter(Boolean).length;
       const capabilityAsk =
-        /grab\w+|record\w*|de noche|por la noche|at night|audio|microfon\w*|funcion\w+|sirv\w+|incluy\w+|trae\b|traen\b|dura\w+|resist\w+|aguant\w+|zoom|detect\w+|avis\w+|cuesta\w*|vale\w*|valen\b|precio|how much|does it|do they|can it|can they/.test(
+        /grab\w+|record\w*|de noche|por la noche|at night|audio|microfon\w*|funcion\w+|sirv\w+|incluy\w+|incluid\w*|trae\b|traen\b|dura\w+|resist\w+|aguant\w+|zoom|detect\w+|avis\w+|cuesta\w*|vale\w*|valen\b|precio|how much|does it|do they|can it|can they/.test(
+          stGate,
+        );
+      // Pregunta de INCLUSIÓN sobre lo mostrado («¿y el sensor
+      // de la puerta viene incluido?»): el dispositivo nombrado
+      // es el TEMA de la pregunta, no un pedido nuevo: se
+      // responde sobre el sistema mostrado (el sensor se vende
+      // por separado y su precio consta en los accesorios
+      // documentados del Hub), no con una búsqueda nueva del
+      // sensor como si fuera el pedido (pasada 2, 2026-12-15).
+      const inclusionAsk =
+        /incluid\w*|incluy\w+|viene con|does it include|is it included|\bincluded\b/.test(
           stGate,
         );
       const policyTopic =
@@ -5897,8 +5910,8 @@ async function buildChatCatalogContextInner(
         );
       const noNewProduct =
         !currentAttrs ||
-        (currentAttrs.kind === null &&
-          currentAttrs.alarmDevice === null &&
+        ((currentAttrs.kind === null || inclusionAsk) &&
+          (currentAttrs.alarmDevice === null || inclusionAsk) &&
           !currentAttrs.storageDevice &&
           !currentAttrs.powerDevice &&
           !currentAttrs.networkDevice &&
@@ -6155,6 +6168,7 @@ async function buildChatCatalogContextInner(
             (attrs.kind === "intercom" ||
               attrs.kind === "gate" ||
               attrs.kind === "kit" ||
+              attrs.kind === "alarm" ||
               attrs.kind === "nvr" ||
               attrs.kind === "dvr"));
         const semanticAttrs: DetectedAttributes = attrs.currentAlarmDevice
