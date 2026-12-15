@@ -8,6 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { formatClientError } from "@/lib/errors/format-client-error";
 import { measureOpenAiLeadCreated } from "@/lib/analytics/openai-pixel";
 import { readUtmAttribution } from "@/lib/analytics/utm";
+import { readClientContact, saveClientContact } from "@/lib/client-contact";
 import { toast } from "react-toastify";
 import type { TurnstileInstance } from "@marsidev/react-turnstile";
 import { TurnstileFit } from "@/components/site/TurnstileFit";
@@ -174,6 +175,33 @@ export function ContactPageClient({ contact, initialSubject = "", initialService
     formState: { errors, isSubmitting },
     reset,
   } = form;
+  // Datos de contacto recordados en el navegador del propio cliente
+  // (lib/client-contact): al montar se pre-rellenan nombre, correo y
+  // teléfono si el formulario los trae vacíos, y mientras escribe se
+  // van guardando, para que en su próxima visita no tenga que
+  // teclearlos otra vez. Nunca pisa lo que la vista ya traiga.
+  useEffect(() => {
+    const saved = readClientContact();
+    if (saved.name && !form.getValues("name")) {
+      form.setValue("name", saved.name, { shouldValidate: false });
+    }
+    if (saved.email && !form.getValues("email")) {
+      form.setValue("email", saved.email, { shouldValidate: false });
+    }
+    if (saved.phone && !form.getValues("phone")) {
+      form.setValue("phone", saved.phone, { shouldValidate: false });
+    }
+    const subscription = form.watch((values) => {
+      saveClientContact({
+        name: values.name,
+        email: values.email,
+        phone: values.phone,
+      });
+    });
+    return () => subscription.unsubscribe();
+    // Solo al montar: el recordatorio es de la visita, no del render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Si hay errores visibles y el usuario cambia de idioma,
   // se vuelven a validar para que los mensajes salgan en el locale actual.
   useEffect(() => {

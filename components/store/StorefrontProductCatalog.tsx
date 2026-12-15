@@ -59,6 +59,7 @@ import {
   saveListingScroll,
 } from "@/lib/listing-scroll";
 import { readLastBackArrival, readLastPopArrival } from "@/lib/history-trail";
+import { readCatalogPrefs, saveCatalogPrefs } from "@/lib/catalog-prefs";
 
 const PAGE_SIZE_OPTIONS = STOREFRONT_CATALOG_PAGE_SIZE_OPTIONS;
 const DEFAULT_PAGE_SIZE = STOREFRONT_CATALOG_DEFAULT_PAGE_SIZE;
@@ -410,8 +411,46 @@ function StorefrontProductCatalogInner({
 
   /** Cambiar cualquier filtro u orden vuelve a la primera página (como antes). */
   const updateFilters = (patch: Partial<StorefrontCatalogQuery>) => {
+    // El orden elegido se recuerda entre sesiones (lib/catalog-prefs).
+    if (patch.sort !== undefined) saveCatalogPrefs({ sort: patch.sort });
     navigate({ ...current, ...patch, page: 0 });
   };
+
+  /**
+   * Preferencias de listado recordadas (tamaño de página y orden,
+   * lib/catalog-prefs): al montar un listado cuya URL NO trae ese
+   * parámetro se aplica lo que el cliente eligió en visitas
+   * anteriores. La URL manda siempre: un enlace compartido con
+   * `?size=` o `?sort=` no se toca. Una sola vez por montaje.
+   */
+  const prefsAppliedRef = useRef(false);
+  useEffect(() => {
+    if (prefsAppliedRef.current) return;
+    prefsAppliedRef.current = true;
+    const params = new URLSearchParams(searchParams);
+    const prefs = readCatalogPrefs();
+    const patch: Partial<StorefrontCatalogQuery> = {};
+    if (
+      !params.has("size") &&
+      prefs.pageSize !== undefined &&
+      prefs.pageSize !== query.pageSize
+    ) {
+      patch.pageSize = prefs.pageSize;
+    }
+    if (
+      !params.has("sort") &&
+      prefs.sort !== undefined &&
+      prefs.sort !== query.sort
+    ) {
+      patch.sort = prefs.sort;
+    }
+    if (Object.keys(patch).length > 0) {
+      navigate({ ...query, ...patch, page: 0 });
+    }
+    // Solo al montar: la preferencia se aplica a la llegada, no en
+    // cada cambio de la URL durante la visita.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /** Texto de precio mientras se escribe; `null` = sin edición pendiente (se usa la URL). */
   const [priceDraft, setPriceDraft] = useState<{ min: string; max: string } | null>(
@@ -1690,6 +1729,9 @@ function StorefrontProductCatalogInner({
                       menuPlacement="top"
                       onChange={(opt) => {
                         if (opt) {
+                          // El tamaño elegido se recuerda entre sesiones
+                          // (lib/catalog-prefs).
+                          saveCatalogPrefs({ pageSize: opt.value });
                           navigate({ ...current, pageSize: opt.value, page: 0 });
                         }
                       }}
