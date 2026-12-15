@@ -386,8 +386,38 @@ export async function interpretChatIntent(input: {
         // sola (latencia, entrenamiento 2026-12-15).
         timeoutMs: 12_000,
       }).catch(() => null);
-    const [rawA, rawB] = await Promise.all([call(), call()]);
-    let parsed = [rawA, rawB]
+    // Carrera con salida temprana (latencia 2026-12-15): las dos
+    // pasadas salen en paralelo como siempre, pero si la PRIMERA
+    // que vuelve ya trae una interpretación completa (familia
+    // estructurada o 4+ conceptos), la segunda solo se espera
+    // 800 ms más para enriquecer la unión: la cola larga de la
+    // pasada lenta dejaba de mandar en el turno. Si la primera
+    // vuelve flaca, se espera a la segunda entera, como antes.
+    const passA = call();
+    const passB = call();
+    const firstDone = await Promise.race([
+      passA.then((raw) => ({ raw, other: passB })),
+      passB.then((raw) => ({ raw, other: passA })),
+    ]);
+    const firstParsed = firstDone.raw
+      ? parseIntentJson(firstDone.raw)
+      : null;
+    const firstComplete =
+      firstParsed !== null &&
+      (firstParsed.structured?.family != null ||
+        firstParsed.concepts.length >= 4);
+    let secondRaw: string | null;
+    if (firstComplete) {
+      secondRaw = await Promise.race([
+        firstDone.other,
+        new Promise<null>((resolve) =>
+          setTimeout(() => resolve(null), 800),
+        ),
+      ]);
+    } else {
+      secondRaw = await firstDone.other;
+    }
+    let parsed = [firstDone.raw, secondRaw]
       .map((raw) => (raw ? parseIntentJson(raw) : null))
       .filter((p): p is ChatIntent => p !== null);
     // Si ambas pasadas volvieron sin conceptos ni familia (un fallo

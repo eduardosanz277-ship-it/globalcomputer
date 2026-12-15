@@ -3278,6 +3278,7 @@ async function attributeSearch(
   attrs: DetectedAttributes,
   locale: Locale,
   messageWords: string[] = [],
+  precomputedPoolIds?: Set<string>,
 ): Promise<ChatCatalogContext | null> {
   const softCount =
     (attrs.resolutionMp !== null ? 1 : 0) +
@@ -3301,7 +3302,7 @@ async function attributeSearch(
     (attrs.capacityKg !== null ? 1 : 0) +
     (attrs.gateType ? 1 : 0);
 
-  const poolIds = await fetchEvidenceIds(attrs);
+  const poolIds = precomputedPoolIds ?? (await fetchEvidenceIds(attrs));
   if (poolIds.size === 0) return null;
 
   const admin = createSupabaseAdminClient();
@@ -3655,6 +3656,7 @@ async function conceptSearch(
   attrs: DetectedAttributes,
   intent: ChatIntent,
   locale: Locale,
+  precomputedEvidenceIds?: Set<string>,
 ): Promise<ChatCatalogContext | null> {
   // Regla del turno actual: si el mensaje de AHORA entra en la familia
   // de alarmas sin nombrar dispositivo, el dispositivo heredado del
@@ -3669,9 +3671,14 @@ async function conceptSearch(
       : attrs;
 
   // Independientes entre sí: en paralelo (latencia 2026-12-15).
+  // La evidencia se reutiliza cuando el llamador la precalculó
+  // para los MISMOS atributos (la vista semántica, que cambia la
+  // familia, siempre calcula la suya).
   const [conceptIds, evidenceIds] = await Promise.all([
     fetchConceptIds(intent.concepts, effectiveAttrs),
-    fetchEvidenceIds(effectiveAttrs),
+    precomputedEvidenceIds && effectiveAttrs === attrs
+      ? Promise.resolve(precomputedEvidenceIds)
+      : fetchEvidenceIds(effectiveAttrs),
   ]);
   const poolIds = new Set<string>();
   for (const id of conceptIds) {
@@ -5573,17 +5580,31 @@ async function buildChatCatalogContextInner(
     // en serie sumaban sus latencias enteras (entrenamiento/
     // latencia 2026-12-15: era la mayor parte evitable de los
     // 15-25 s del turno de producto). En paralelo, el turno paga
-    // la más lenta de las dos, no la suma.
+    // la más lenta de las dos, no la suma. Y la EVIDENCIA (los
+    // escaneos ilike por grupo, la parte pesada de la base) se
+    // calcula UNA sola vez y se comparte: antes cada vía la
+    // pagaba entera por su cuenta, duplicando la carga sobre la
+    // misma tabla en el mismo turno.
+    const sharedEvidenceIds = await fetchEvidenceIds(attrs).catch(
+      (error) => {
+        console.error("[chat] fallo la evidencia compartida:", error);
+        return undefined;
+      },
+    );
     const [byAttributes, byConcepts] = await Promise.all([
-      attributeSearch(attrs, locale, messageWords).catch((error) => {
-        console.error("[chat] fallo la búsqueda por atributos:", error);
-        return null;
-      }),
+      attributeSearch(attrs, locale, messageWords, sharedEvidenceIds).catch(
+        (error) => {
+          console.error("[chat] fallo la búsqueda por atributos:", error);
+          return null;
+        },
+      ),
       intent && intent.concepts.length > 0
-        ? conceptSearch(attrs, intent, locale).catch((error) => {
-            console.error("[chat] fallo la búsqueda por conceptos:", error);
-            return null;
-          })
+        ? conceptSearch(attrs, intent, locale, sharedEvidenceIds).catch(
+            (error) => {
+              console.error("[chat] fallo la búsqueda por conceptos:", error);
+              return null;
+            },
+          )
         : Promise.resolve(null),
     ]);
     const attrStrong =
