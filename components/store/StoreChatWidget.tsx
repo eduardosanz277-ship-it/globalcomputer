@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { useI18n } from "@/components/i18n/I18nProvider";
+import { translations } from "@/components/i18n/translations";
 import { formatUsd } from "@/components/store/store-cart-format";
 import { appendPhotoWithCenterCrops } from "@/lib/chat/image-variants";
 import { cn } from "@/utils/cn";
@@ -325,7 +326,26 @@ export function StoreChatWidget() {
       if (raw) {
         const parsed = JSON.parse(raw) as ChatMessage[];
         if (Array.isArray(parsed) && parsed.length > 0) {
-          setMessages(parsed.slice(-40));
+          // La transcripción persiste entre visitas y sobrevive al
+          // cambio de idioma: el saludo guardado quedaba en el idioma
+          // anterior con el sitio ya en el nuevo (prueba real como
+          // compañía, 2026-12-15). Si el primer mensaje ES el saludo
+          // conocido de cualquiera de los dos idiomas, se repone en
+          // el idioma actual; el resto de la conversación no se toca.
+          const restored = parsed.slice(-40);
+          const knownGreetings: string[] = [
+            translations.es.storefront.chat.greeting,
+            translations.en.storefront.chat.greeting,
+          ];
+          const currentGreeting = t("storefront.chat.greeting");
+          if (
+            restored[0]?.role === "assistant" &&
+            knownGreetings.includes(restored[0].content) &&
+            restored[0].content !== currentGreeting
+          ) {
+            restored[0] = { ...restored[0], content: currentGreeting };
+          }
+          setMessages(restored);
           return;
         }
       }

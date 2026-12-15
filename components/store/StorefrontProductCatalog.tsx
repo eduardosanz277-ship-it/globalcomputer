@@ -1167,9 +1167,16 @@ function StorefrontProductCatalogInner({
             ) : null}
           </div>
           <p className="text-sm font-medium text-muted-foreground">
-            {activeFilterCount > 0
-              ? `${filteredCount} ${t("storefront.catalog.countSeparator")} ${totalProducts} ${totalProducts === 1 ? t("storefront.catalog.productOne") : t("storefront.catalog.productMany")}`
-              : `${totalProducts} ${totalProducts === 1 ? t("storefront.catalog.productOne") : t("storefront.catalog.productMany")}`}
+            {activeFilterCount > 0 ? (
+              <>
+                {`${filteredCount} ${filteredCount === 1 ? t("storefront.catalog.productOne") : t("storefront.catalog.productMany")}`}
+                <span className="text-muted-foreground/70">
+                  {` (${totalProducts} ${t("storefront.catalog.countTotalSuffix")})`}
+                </span>
+              </>
+            ) : (
+              `${totalProducts} ${totalProducts === 1 ? t("storefront.catalog.productOne") : t("storefront.catalog.productMany")}`
+            )}
           </p>
         </div>
 

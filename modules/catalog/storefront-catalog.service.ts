@@ -268,6 +268,14 @@ const SEARCH_SYNONYMS: Record<string, string[]> = {
   timbre: ["doorbell"],
   timbres: ["timbre", "doorbell"],
   citofono: ["intercom", "doorbell"],
+  citofonos: ["citofono", "intercom", "doorbell"],
+  // «Interfono» y «telefonillo» son la misma clase en español
+  // (auditoría UX 2026-12-15, ronda 5): sin puente daban 0 en la
+  // búsqueda completa y en el suggest, con ~200 videoporteros vivos.
+  interfono: ["intercom", "doorbell"],
+  interfonos: ["interfono", "intercom", "doorbell"],
+  telefonillo: ["intercom", "doorbell"],
+  telefonillos: ["telefonillo", "intercom", "doorbell"],
   // «Puertos» de un switch: el catálogo usa «port»/«ports» en inglés.
   puertos: ["ports", "port"],
   puerto: ["port", "ports"],
@@ -290,6 +298,17 @@ function tokenizeSearchQuery(raw: string): string[] {
     .filter((t) => !SEARCH_STOPWORDS.has(t))
     .filter((t) => t.length >= 2 || /^\d$/.test(t));
   return [...new Set(tokens)];
+}
+
+/**
+ * Sinónimos ES↔EN de un token, para superficies que buscan por su
+ * cuenta (el suggest del buscador): la búsqueda completa los aplica
+ * vía `tokenVariants`, pero el RPC del suggest busca la frase cruda
+ * y sin este puente «citofono» devolvía el desplegable vacío aunque
+ * la búsqueda completa rescata 80 productos (auditoría UX ronda 5).
+ */
+export function searchSynonymsFor(token: string): string[] {
+  return SEARCH_SYNONYMS[token] ?? [];
 }
 
 function tokenVariants(token: string): string[] {
@@ -501,7 +520,8 @@ async function tokenSearchFallback(input: {
     "dome", "bullet", "turret", "fuente", "disco", "duro", "kit",
     "nvr", "dvr", "xvr", "switch", "poe", "alarma", "sensor",
     "barrera", "motor", "porton", "canales", "canal", "channel",
-    "videoportero", "portero", "timbre", "citofono", "puertos",
+    "videoportero", "portero", "timbre", "citofono", "interfono",
+    "telefonillo", "puertos",
     "intercom", "doorbell",
   ]);
 

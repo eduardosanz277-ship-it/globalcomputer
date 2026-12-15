@@ -1,6 +1,9 @@
 import { getNavigationData } from "@/modules/navigation/navigation.service";
 import { storefrontPrimaryImageUrl } from "@/modules/catalog/storefront-products.service";
-import { getStorefrontProductsInOrder } from "@/modules/catalog/storefront-catalog.service";
+import {
+  getStorefrontProductsInOrder,
+  searchSynonymsFor,
+} from "@/modules/catalog/storefront-catalog.service";
 import {
   storefrontLocalizedText,
   storefrontProductDisplayName,
@@ -167,12 +170,18 @@ export async function getCatalogSearchSuggestions(
       terms.push(token);
       const corrected = correctSuggestToken(token, brandVocab);
       if (corrected && corrected !== token) terms.push(corrected);
-      if (terms.length >= 4) break;
+      // Puente de sinónimos de la búsqueda completa (ronda 5): sin
+      // él, «citofono»/«interfono» quedaban en cero aquí aunque la
+      // página de resultados sí los rescata a intercom/doorbell.
+      for (const syn of searchSynonymsFor(token)) {
+        if (!terms.includes(syn)) terms.push(syn);
+      }
+      if (terms.length >= 6) break;
     }
     if (terms.length > 0) {
       const seen = new Set<string>();
       const merged: typeof products = [];
-      for (const term of terms.slice(0, 4)) {
+      for (const term of terms.slice(0, 6)) {
         const found = await listSuggestedProducts(term, locale);
         for (const product of found) {
           if (seen.has(product.id)) continue;
@@ -199,6 +208,11 @@ export async function getCatalogSearchSuggestions(
     scoringTerms.push(token);
     const corrected = correctSuggestToken(token, brandVocab);
     if (corrected && corrected !== token) scoringTerms.push(corrected);
+    // Los sinónimos también puntúan: la categoría «Intercom» debe
+    // salir cuando el cliente escribe «citofono» (ronda 5).
+    for (const syn of searchSynonymsFor(token)) {
+      if (!scoringTerms.includes(syn)) scoringTerms.push(syn);
+    }
   }
   const scoreWithTerms = (values: Array<string | null | undefined>) =>
     Math.max(

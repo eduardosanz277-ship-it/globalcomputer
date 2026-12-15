@@ -5454,7 +5454,44 @@ async function buildChatCatalogContextInner(
   // producto para comprar, el flujo normal manda.
   {
     const st = scoringText(message);
+    // ESTADO DE UN PEDIDO YA HECHO (auditoría UX ronda 5,
+    // 2026-12-15): «donde esta mi pedido» no calzaba con ningún
+    // tema y caía a la búsqueda, que respondía con 6 tarjetas de
+    // productos CAME sin relación. Preguntar por un pedido hecho
+    // es gestión, no compra: la salida real de la tienda es su
+    // página de consulta de pedidos (número de orden + correo de
+    // la compra). También cubre el tiempo de entrega preguntado
+    // sobre un pedido («cuanto tarda en llegar mi pedido a
+    // Texas» tardaba 32,9 s por el camino largo).
+    const orderStatusTopic =
+      /\b(donde (esta|va|quedo)|estado de|estatus de|cuando (llega|me llega|entregan)|rastre\w*|seguimiento de|numero de (rastreo|seguimiento|tracking))\b[^.?!]{0,30}\b(pedido|orden|paquete|compra|envio)\b/.test(st) ||
+      /\b(pedido|orden|paquete)\b[^.?!]{0,30}\b(donde|estado|estatus|rastre\w*|cuando|llego|llega|entregad\w*|enviado|en camino)\b/.test(st) ||
+      /\bwhere is my (order|package|shipment)\b|\border status\b|\btrack\w* (my |the )?(order|package|shipment)\b|\btracking number\b/.test(st) ||
+      /\bcuanto (tarda|demora|tardan)\b[^.?!]{0,30}\b(llegar|entreg\w*|envio)\b|\btiempo de entrega\b|\bdelivery time\b/.test(st);
+    // Cancelar un pedido ya hecho es la misma gestión (ronda 5):
+    // «quiero cancelar mi pedido» tardaba 20,2 s y «como cancelo
+    // una orden» 37,8 s con un «no tengo información». La salida
+    // documentada: la recogida en tienda pendiente se cancela
+    // desde el perfil (ronda 4); el resto lo resuelve un asesor.
+    const orderCancelTopic =
+      /\b(cancel\w*|anul\w*)\b[^.?!]{0,30}\b(pedido|orden|compra)\b/.test(st) ||
+      /\b(pedido|orden)\b[^.?!]{0,20}\bcancel\w*\b/.test(st) ||
+      /\bcancel (my |the )?(order|purchase)\b/.test(st);
+    // MÉTODO DE PAGO concreto (auditoría UX ronda 5): «puedo
+    // pagar con tarjeta de credito» respondía el texto correcto
+    // pero pegaba 5 tarjetas de ACCESO por la palabra «tarjeta»,
+    // y «aceptan zelle» tardaba 26,7 s en el camino largo. Cómo
+    // se paga es política: la forma «aceptan X» solo entra si el
+    // mensaje trae además verbo de pago, para no secuestrar la
+    // pregunta por un lector que «acepta tarjetas» de proximidad.
+    const paymentMethodTopic =
+      /\btarjetas? de (credito|debito)\b|\bcredit cards?\b|\bdebit cards?\b|\bzelle\b|\bpagar\b[^.?!]{0,25}\bcon (tarjeta|zelle|efectivo)\b|\bpay (with|by)\b[^.?!]{0,20}\b(card|cash|zelle)\b|\bdo you accept\b|\bcan i pay\b|\bopciones de pago\b|\bpayment options\b/.test(st) ||
+      (/\b(aceptan|acepta|reciben|recibe)\b[^.?!]{0,25}\b(tarjetas?|efectivo|cash|paypal|transferencias?)\b/.test(st) &&
+        /\bpag\w*\b/.test(st));
     const policyTopic =
+      orderStatusTopic ||
+      orderCancelTopic ||
+      paymentMethodTopic ||
       /\bgarantia\b|\bwarranty\b/.test(st) ||
       /\bmonitoreo\b|\bmonitoring\b/.test(st) ||
       /\bestimados?\b|\bestimates?\b/.test(st) ||
@@ -5538,6 +5575,23 @@ async function buildChatCatalogContextInner(
               ? " It is not clear whether it is a home or a business: mention both monitoring rates with their labels, residential $36.80 and commercial $46.80 per month plus tax."
               : " No queda claro si es casa o negocio: menciona las dos tarifas de monitoreo con su etiqueta, residencial $36.80 y comercial $46.80 al mes más impuestos.";
         }
+      }
+      // ESTADO DE PEDIDO (ronda 5): la nota genérica no basta,
+      // porque sin el dato concreto el modelo decía «no tengo
+      // información»: la salida real es la página de consulta de
+      // pedidos de la propia tienda, con número de orden y el
+      // correo de la compra, y el teléfono/WhatsApp como respaldo.
+      if (orderStatusTopic) {
+        note +=
+          locale === "en"
+            ? " The customer is asking about an ORDER THEY ALREADY PLACED: you cannot see live order status. Tell them they can check it on the store's order lookup page with their order number and the email used for the purchase, and that an advisor can also check it on WhatsApp or by phone at 786-395-1076. Never invent a status, a delivery date for their order, or a tracking number."
+            : " El cliente pregunta por un PEDIDO QUE YA HIZO: tú no ves el estado en vivo de ningún pedido. Dile que puede consultarlo en la página de consulta de pedidos de la tienda con su número de orden y el correo de la compra, y que un asesor también puede revisarlo por WhatsApp o por teléfono al 786-395-1076. Nunca inventes un estado, una fecha de entrega de su pedido ni un número de rastreo.";
+      }
+      if (orderCancelTopic) {
+        note +=
+          locale === "en"
+            ? " The customer wants to CANCEL an order they already placed. If it is a store-pickup order that is still pending, they can cancel it themselves from their profile, in the order detail. For any other order, an advisor handles the cancellation: offer WhatsApp or phone 786-395-1076 and tell them to act quickly, before the order ships. Never say you have no information about cancelling and never promise a refund outcome in chat."
+            : " El cliente quiere CANCELAR un pedido que ya hizo. Si es una orden de recogida en tienda que sigue pendiente, puede cancelarla él mismo desde su perfil, en el detalle del pedido. Para cualquier otra orden, la cancelación la gestiona un asesor: ofrece WhatsApp o el teléfono 786-395-1076 y dile que lo haga pronto, antes de que la orden se despache. Nunca digas que no tienes información sobre cómo cancelar ni prometas el resultado de un reembolso en el chat.";
       }
       return { cards: [], contextText: note, productSearch: false };
     }

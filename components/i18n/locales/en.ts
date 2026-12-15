@@ -422,6 +422,7 @@ export const en = {
       filtersWithCount: "Filters ({count})",
       clearFilters: "Clear filters",
       countSeparator: "of",
+      countTotalSuffix: "in total",
       productOne: "product",
       productMany: "products",
       sortBy: "Sort by:",
