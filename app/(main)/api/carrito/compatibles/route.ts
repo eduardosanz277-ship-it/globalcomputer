@@ -23,13 +23,19 @@ const MAX_SUGGESTIONS = 6;
  *    tipo) de los productos del carrito.
  * Sin duplicados y excluyendo lo que ya está en el carrito.
  */
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const raw = searchParams.get("ids") ?? "";
+  // Mismo blindaje que /api/carrito/productos: ids que no son UUID se
+  // descartan en vez de romper la consulta con un 500 (auditoría UX
+  // 2026-12-14).
   const ids = raw
     .split(",")
     .map((s) => s.trim())
-    .filter(Boolean);
+    .filter((s) => UUID_RE.test(s));
   if (ids.length === 0) {
     return NextResponse.json({ products: [] });
   }

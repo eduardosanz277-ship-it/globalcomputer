@@ -9,13 +9,20 @@ import { getStorefrontProductsByIds } from "@/modules/catalog/storefront-product
  * GET /api/carrito/productos?ids=uuid1,uuid2
  * Devuelve los productos activos para hidratar el carrito (localStorage).
  */
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const raw = searchParams.get("ids") ?? "";
+  // El carrito vive en localStorage: un id corrupto o de un formato
+  // viejo rompía la hidratación entera del carrito con un 500 (uuid
+  // inválido en Postgres; auditoría UX 2026-12-14). Se descartan los
+  // ids que no son UUID y se hidratan los válidos.
   const ids = raw
     .split(",")
     .map((s) => s.trim())
-    .filter(Boolean);
+    .filter((s) => UUID_RE.test(s));
   if (ids.length === 0) {
     return NextResponse.json({ products: [] });
   }

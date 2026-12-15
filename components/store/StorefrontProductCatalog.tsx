@@ -1570,16 +1570,48 @@ function StorefrontProductCatalogInner({
       </SlideOver>
 
       {filteredCount === 0 && totalProducts > 0 ? (
-        <p className="rounded-2xl border border-dashed border-border/60 bg-muted/70 px-6 py-12 text-center text-sm text-muted-foreground">
-          {t("storefront.catalog.emptyFiltered")}{" "}
-          <button
-            type="button"
-            onClick={clearFilters}
-            className="font-semibold text-black underline underline-offset-2 hover:text-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-2"
-          >
-            {t("storefront.catalog.emptyFilteredClear")}
-          </button>
-        </p>
+        current.q.trim() ? (
+          // Sin resultados para una BÚSQUEDA de texto (auditoría UX
+          // 2026-12-14): el mensaje genérico de «filtros» confundía
+          // (el cliente no filtró nada, buscó) y la única salida era
+          // borrar. Ahora el bloque nombra la búsqueda, sugiere
+          // probar con otro término y ofrece las dos salidas reales:
+          // ver todo el catálogo o buscar por foto.
+          <div className="rounded-2xl border border-dashed border-border/60 bg-muted/70 px-6 py-12 text-center">
+            <p className="text-base font-semibold text-foreground">
+              {t("header.search.emptyTitle")}: «{current.q.trim()}»
+            </p>
+            <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+              {t("header.search.emptyDescription")}
+            </p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="font-semibold text-black underline underline-offset-2 hover:text-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-2"
+              >
+                {t("storefront.catalog.emptyFilteredClear")}
+              </button>
+              <Link
+                href="/image-search"
+                className="font-semibold text-black underline underline-offset-2 hover:text-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-2"
+              >
+                {t("storefront.imageSearch.pageTitle")}
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <p className="rounded-2xl border border-dashed border-border/60 bg-muted/70 px-6 py-12 text-center text-sm text-muted-foreground">
+            {t("storefront.catalog.emptyFiltered")}{" "}
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="font-semibold text-black underline underline-offset-2 hover:text-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-2"
+            >
+              {t("storefront.catalog.emptyFilteredClear")}
+            </button>
+          </p>
+        )
       ) : (
         <>
           <div

@@ -256,6 +256,23 @@ const SEARCH_SYNONYMS: Record<string, string[]> = {
   disco: ["disk"],
   discos: ["disco", "disk"],
   disk: ["disco"],
+  // Videoporteros (auditoría UX 2026-12-14): el catálogo nombra la
+  // clase en inglés («video doorbell», «door station», «intercom»)
+  // y el cliente en español busca «videoportero», «portero»,
+  // «timbre» o «citofono»: sin estos puentes esas búsquedas daban
+  // 0-6 resultados habiendo más de 200 videoporteros publicados.
+  videoportero: ["doorbell", "intercom", "video door"],
+  videoporteros: ["videoportero", "doorbell", "intercom"],
+  portero: ["doorbell", "intercom"],
+  porteros: ["portero", "doorbell", "intercom"],
+  timbre: ["doorbell"],
+  timbres: ["timbre", "doorbell"],
+  citofono: ["intercom", "doorbell"],
+  // «Puertos» de un switch: el catálogo usa «port»/«ports» en inglés.
+  puertos: ["ports", "port"],
+  puerto: ["port", "ports"],
+  ports: ["puertos", "puerto"],
+  port: ["puerto", "puertos"],
 };
 
 function normalizeSearchToken(value: string): string {
@@ -435,10 +452,21 @@ async function tokenSearchFallback(input: {
     "dome", "bullet", "turret", "fuente", "disco", "duro", "kit",
     "nvr", "dvr", "xvr", "switch", "poe", "alarma", "sensor",
     "barrera", "motor", "porton", "canales", "canal", "channel",
+    "videoportero", "portero", "timbre", "citofono", "puertos",
+    "intercom", "doorbell",
   ]);
 
+  // Rendimiento (auditoría UX 2026-12-14): un dígito suelto («8» en
+  // «switch poe 8 puertos») como subcadena calza con miles de
+  // productos y su cosecha de ids es la parte cara del rescate (la
+  // página tardaba 4-8 s y una primera pasada devolvió 0 al fallar
+  // por dentro). Con más tokens presentes, el dígito NO se cosecha:
+  // sigue puntuando en el ranking por nombre (tokenHitScore usa la
+  // lista completa de tokens), que es donde aporta.
+  const collectTokens =
+    tokens.length > 1 ? tokens.filter((t) => !/^\d$/.test(t)) : tokens;
   const sets: Set<string>[] = [];
-  for (const token of tokens) {
+  for (const token of collectTokens) {
     let set = await collectIdsForToken(input.scopeParams, token);
     if (set.size === 0) {
       const corrected = correctTokenFromVocab(token, [...vocab]);
@@ -666,11 +694,22 @@ export async function loadStorefrontCatalogPage(
         }
       : facets;
 
-  // Rescate por tokens: SOLO cuando la búsqueda normal (subcadena
-  // completa en el RPC) devolvió cero con una consulta escrita. Si
-  // el rescate tampoco encuentra nada, manda el cero de siempre.
+  // Rescate por tokens: cuando la búsqueda normal (subcadena
+  // completa en el RPC) devolvió cero con una consulta escrita, y
+  // también cuando devolvió tan poco que engaña (auditoría UX
+  // 2026-12-14): «camara ip» daba 11 resultados y «videoportero» 4
+  // porque la frase exacta casi no aparece en los nombres, pero el
+  // catálogo tiene cientos de productos para esos tokens, y el
+  // rescate nunca corría por no ser cero exacto. El rescate solo
+  // sustituye si encuentra MÁS que la búsqueda normal. Las
+  // consultas con pinta de modelo exacto (dígitos con guion o
+  // barra: «DS-7616NI-Q2/16P») quedan fuera del rescate por poco:
+  // ahí los pocos resultados SON el modelo pedido y su familia.
   let effectivePage = page;
-  if (page.filteredCount === 0 && query.q) {
+  const modelLikeQuery = /\d/.test(query.q) && /[-/]/.test(query.q);
+  const lowCountRescue =
+    page.filteredCount > 0 && page.filteredCount < 20 && !modelLikeQuery;
+  if (query.q && (page.filteredCount === 0 || lowCountRescue)) {
     try {
       const rescued = await tokenSearchFallback({
         scopeParams,
@@ -691,7 +730,9 @@ export async function loadStorefrontCatalogPage(
           [b.name, b.name_en ?? ""].filter(Boolean),
         ),
       });
-      if (rescued && rescued.filteredCount > 0) effectivePage = rescued;
+      if (rescued && rescued.filteredCount > page.filteredCount) {
+        effectivePage = rescued;
+      }
     } catch (error) {
       console.error("[catalog] fallo el rescate de búsqueda:", error);
     }

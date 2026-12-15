@@ -4713,6 +4713,37 @@ async function buildChatCatalogContextInner(
       }
     }
   }
+  // DESCUENTO POR CANTIDAD / MAYOREO (auditoría UX 2026-12-14):
+  // «me hacen descuento si compro 20 camaras» salía con un volcado
+  // de kits sin responder la pregunta. La respuesta de la tienda
+  // es administrativa: precios de compañía para cuentas de empresa
+  // aprobadas, nunca una negociación en el chat. La señal exige la
+  // palabra de descuento MÁS contexto de volumen (una cantidad o
+  // término de mayoreo), para no secuestrar la compra normal de un
+  // producto «con descuento». Sin tarjetas: la pregunta no pide un
+  // producto, pide una condición comercial.
+  {
+    const st = scoringText(message);
+    const discountSignal =
+      /\bdescuentos?\b|\brebaja\w*\b|\bmejor precio\b|\bwholesale\b|\bbulk discount\b|\bvolume discount\b/.test(
+        st,
+      );
+    const volumeSignal =
+      /\b\d+\b/.test(st) ||
+      /\bmayoreo\b|\bal por mayor\b|\bpor cantidad\b|\bpor volumen\b|\bwholesale\b|\bbulk\b|\bvolume\b/.test(
+        st,
+      );
+    if (discountSignal && volumeSignal) {
+      return {
+        cards: [],
+        contextText:
+          locale === "en"
+            ? "NOTE: the customer is asking about a VOLUME DISCOUNT or wholesale pricing. The store does not negotiate prices in chat: businesses and installers register a COMPANY ACCOUNT and, once approved, see their company prices when signed in and can download a formal PDF quote from the cart. Explain that kindly, invite them to register their company, and offer WhatsApp with an advisor if they want help registering or an installation quote. NEVER reveal or estimate company prices and never promise a discount percentage."
+            : "NOTA: el cliente pregunta por DESCUENTO POR CANTIDAD o precio de mayoreo. La tienda no negocia precios en el chat: las empresas e instaladores se registran como CUENTA DE COMPAÑÍA y, una vez aprobada su cuenta, ven sus precios de compañía al iniciar sesión y pueden descargar su cotización formal en PDF desde el carrito. Explícale eso con amabilidad, invítale a registrar su empresa y ofrécele WhatsApp con un asesor si quiere ayuda con el registro o una cotización. NUNCA reveles ni estimes precios de compañía ni prometas un porcentaje de descuento.",
+        productSearch: false,
+      };
+    }
+  }
   // PREGUNTA DE POLÍTICA O SERVICIO, NO DE PRODUCTO (auditoría
   // 2026-12-13): «que garantia tiene la instalacion de camaras
   // cableadas» se enrutaba a búsqueda y salía con 6 tarjetas de
@@ -4733,7 +4764,18 @@ async function buildChatCatalogContextInner(
       /\bmonitoreo\b|\bmonitoring\b/.test(st) ||
       /\bestimados?\b|\bestimates?\b/.test(st) ||
       /\benvios?\b|\bshipping\b|\bdespacho\b/.test(st) ||
-      /\bdevolucion\w*\b|\bdevuelv\w*\b|\breembols\w*\b|\breturns?\b|\brefund\b/.test(st) ||
+      /\bdevolucion\w*\b|\bdevuelv\w*\b|\breembols\w*\b|\bregres\w*\b|\breturns?\b|\brefund\b/.test(st) ||
+      // Producto que LLEGA DAÑADO o no funciona al llegar
+      // (auditoría UX 2026-12-14): «si la camara me llega danada
+      // que hago» no calzaba con ningún tema y se enrutaba a
+      // búsqueda, saliendo con 6 tarjetas de cámaras en vez de la
+      // política de devoluciones/garantía que responde la pregunta.
+      /\bdanad\w*\b|\bdefectuos\w*\b|\bdamaged\b|\bdefective\b|\bllego (rota|roto|danada|danado|mal)\b|\bno (funciona|sirve|prende|enciende)\b|\bdoesn'?t work\b|\bstopped working\b|\barrived (damaged|broken)\b/.test(st) ||
+      // Facturación (auditoría UX 2026-12-14): «necesito una
+      // factura con el nombre de mi empresa» tampoco calzaba y el
+      // modelo terminó ofreciendo placas de nombre de CAME por la
+      // palabra «nombre». Es un tema administrativo, no un producto.
+      /\bfactura\w*\b|\binvoice\b|\bcomprobante\b/.test(st) ||
       /\bhorarios?\b|\bhours\b|\babren\b|\bcierran\b|\ba que hora\b/.test(st) ||
       /\bdireccion\b|\bdonde (estan|queda|se encuentran)\b|\bubicados\b|\baddress\b/.test(st) ||
       /\breten\w*\b|\bhold\b/.test(st) ||
