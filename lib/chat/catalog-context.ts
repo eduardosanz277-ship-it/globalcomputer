@@ -571,8 +571,14 @@ const INTERCOM_PRODUCT_RE =
  * comercial o la designación funcional («Contacto Magnético…»).
  */
 const ALARM_DEVICE_INTENT_RES: Record<AlarmDevice, RegExp> = {
+  // La última alternativa de door_contact es la DESCRIPCIÓN sin
+  // nombre técnico («el que detecta/avisa cuando abren la
+  // puerta»): el intérprete la fallaba de forma consistente en
+  // esa forma corta y el chat negaba un producto que sí vende
+  // (entrenamiento 2026-12-15); la familia descriptiva (verbo de
+  // detección + apertura de puerta/ventana) es determinista.
   door_contact:
-    /door ?protect|contacto magnetico|contacto de (puerta|ventana|alarma)|contacto para (puerta|ventana)|sensor de apertura|sensores de apertura|sensor magnetico|sensor de (puerta|ventana)|door ?contact|magnetic contact/,
+    /door ?protect|contacto magnetico|contacto de (puerta|ventana|alarma)|contacto para (puerta|ventana)|sensor de apertura|sensores de apertura|sensor magnetico|sensor de (puerta|ventana)|door ?contact|magnetic contact|(detecta|avisa|alerta|detector|sensor|contacto)\w*[^.]{0,30}?(abren|abre|abres|abran)\s+(la\s+|el\s+)?(puerta|ventana|porton)/,
   motion:
     /motion ?protect|sensor de movimiento|detector de movimiento|sensores de movimiento|motion (sensor|detector)|sensor pir|detector pir/,
   smoke:
