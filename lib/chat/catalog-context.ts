@@ -1529,6 +1529,23 @@ async function mergeIntentIntoAttrs(
   if (!current.technology && q.technology) {
     out.technology = q.technology;
   }
+  // «Sin internet» literal del mensaje actual manda sobre la
+  // tecnología interpretada: el intérprete tiende a leer «sin
+  // internet» como «análoga» (lo análogo no usa internet), pero el
+  // producto que de verdad se ve sin internet es la cámara celular
+  // 4G/LTE, que es IP: dejar la tecnología análoga interpretada
+  // expulsaba del pool a TODAS las cámaras celulares (fallo en
+  // vivo de la ronda 2: «venden camaras que funcionen sin
+  // internet?» devolvía turrets análogas baratas como verificadas).
+  // La tecnología DETERMINISTA del mensaje («la quiero análoga»)
+  // no se toca: esto solo anula la interpretada.
+  if (
+    current.offlineCapable &&
+    current.technology === null &&
+    out.technology === "analog"
+  ) {
+    out.technology = null;
+  }
 
   // NÚMEROS ANCLADOS. En un refinamiento, el número del fragmento
   // actual sustituye al heredado («mejor la de 5» tras pedir la
@@ -2740,11 +2757,20 @@ function scoreRow(
 
   // Tecnología pedida (IP frente a análoga): la contraria probada queda
   // fuera, como la marca o el tipo; la no documentada solo pierde el punto.
+  // EXCEPCIÓN «sin internet» (ronda 2): si el cliente pidió que funcione
+  // sin internet y el registro documenta conexión celular (4G/LTE), esa
+  // evidencia manda sobre la tecnología: la cámara celular ES la
+  // respuesta al «sin internet», y una tecnología interpretada o
+  // heredada («análoga» porque «lo análogo no usa internet») no puede
+  // expulsarla del pool antes de puntuar.
+  const offlineCellularEvidence =
+    attrs.offlineCapable && /\b4g\b|\blte\b|celular|cellular/.test(fullText);
   const technology = classifyTechnology(row, nameText, fullText);
   if (
     attrs.technology &&
     technology !== null &&
-    technology !== attrs.technology
+    technology !== attrs.technology &&
+    !offlineCellularEvidence
   ) {
     return null;
   }
@@ -2967,7 +2993,8 @@ function scoreRow(
   }
   let technologyOk = false;
   if (attrs.technology) {
-    technologyOk = technology === attrs.technology;
+    technologyOk =
+      technology === attrs.technology || offlineCellularEvidence;
     track(
       technologyOk,
       L.technology,
