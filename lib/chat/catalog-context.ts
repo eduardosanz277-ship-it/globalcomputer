@@ -2356,6 +2356,10 @@ async function fetchEvidenceIds(
       { variant: group, isName: false },
     ];
   });
+  // El grupo por tipo de catálogo solo depende de los atributos:
+  // arranca en paralelo con los grupos de evidencia en vez de
+  // esperarlos (latencia 2026-12-15).
+  const typeGroupPromise = fetchTypeGroupIds(attrs);
   const groupLists: string[][] = await Promise.all(
     variantsInOrder.map((v) => fetchGroup(v.variant, v.isName)),
   );
@@ -2368,7 +2372,7 @@ async function fetchEvidenceIds(
   groupLists.forEach((list, i) =>
     (variantsInOrder[i].isName ? nameLists : fullLists).push(list),
   );
-  const typeGroupIds = await fetchTypeGroupIds(attrs);
+  const typeGroupIds = await typeGroupPromise;
   if (typeGroupIds.length > 0) fullLists.push(typeGroupIds);
   for (const list of nameLists) {
     for (const id of list) {
@@ -5575,38 +5579,33 @@ async function buildChatCatalogContextInner(
     const messageWords = scoringText(message)
       .split(/\s+/)
       .filter((w) => w.length >= 3);
-    // Las dos vías de recuperación son independientes y cada una
-    // paga su propia ronda de consultas de evidencia y de pool:
-    // en serie sumaban sus latencias enteras (entrenamiento/
-    // latencia 2026-12-15: era la mayor parte evitable de los
-    // 15-25 s del turno de producto). En paralelo, el turno paga
-    // la más lenta de las dos, no la suma. Y la EVIDENCIA (los
-    // escaneos ilike por grupo, la parte pesada de la base) se
-    // calcula UNA sola vez y se comparte: antes cada vía la
-    // pagaba entera por su cuenta, duplicando la carga sobre la
-    // misma tabla en el mismo turno.
+    // La EVIDENCIA (los escaneos ilike por grupo, la parte pesada
+    // de la base) se calcula UNA sola vez y se comparte entre las
+    // vías: antes cada vía la pagaba entera por su cuenta,
+    // duplicando la carga sobre la misma tabla en el mismo turno
+    // (latencia, entrenamiento 2026-12-15).
     const sharedEvidenceIds = await fetchEvidenceIds(attrs).catch(
       (error) => {
         console.error("[chat] fallo la evidencia compartida:", error);
         return undefined;
       },
     );
-    const [byAttributes, byConcepts] = await Promise.all([
-      attributeSearch(attrs, locale, messageWords, sharedEvidenceIds).catch(
-        (error) => {
-          console.error("[chat] fallo la búsqueda por atributos:", error);
-          return null;
-        },
-      ),
-      intent && intent.concepts.length > 0
-        ? conceptSearch(attrs, intent, locale, sharedEvidenceIds).catch(
-            (error) => {
-              console.error("[chat] fallo la búsqueda por conceptos:", error);
-              return null;
-            },
-          )
-        : Promise.resolve(null),
-    ]);
+    // La vía por ATRIBUTOS corre primero y SOLA: si su mejor
+    // candidato verifica lo pedido (precedencias 1 y 1b de abajo)
+    // o manda la guarda de clase-sustantivo, la vía por conceptos
+    // ya no puede cambiar el resultado y NO se paga (era otra
+    // ronda entera de escaneos y otro pool completo compitiendo
+    // por la misma base). Solo cuando los atributos no verifican
+    // se paga la vía por conceptos, como antes.
+    const byAttributes = await attributeSearch(
+      attrs,
+      locale,
+      messageWords,
+      sharedEvidenceIds,
+    ).catch((error) => {
+      console.error("[chat] fallo la búsqueda por atributos:", error);
+      return null;
+    });
     const attrStrong =
       byAttributes !== null &&
       byAttributes.cards.length > 0 &&
@@ -5708,6 +5707,22 @@ async function buildChatCatalogContextInner(
         }
       }
       return { cards: [], contextText: "", productSearch: true };
+    }
+    // Recién aquí, cuando los atributos no verificaron ni mandó
+    // la guarda de clase, se paga la vía por CONCEPTOS (con la
+    // evidencia ya calculada compartida).
+    let byConcepts: ChatCatalogContext | null = null;
+    if (intent && intent.concepts.length > 0) {
+      try {
+        byConcepts = await conceptSearch(
+          attrs,
+          intent,
+          locale,
+          sharedEvidenceIds,
+        );
+      } catch (error) {
+        console.error("[chat] fallo la búsqueda por conceptos:", error);
+      }
     }
     if (attrStrong && byAttributes) {
       const crossOk =
