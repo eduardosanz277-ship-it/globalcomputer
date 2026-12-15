@@ -550,7 +550,7 @@ function emptyPartial(): PartialAttributes {
  * familia entera quedaba invisible para el chat.
  */
 const GATE_KIND_RE =
-  /\bmotor(?:es)?\b|motorreductor|operador|automatismo|porton|corredera|corrediz|batiente|abatible|deslizante|\bgate\b|\bopener\b|barrera|barrier/;
+  /\bmotor(?:es)?\b|motorreductor|operador|automatismo|porton|correder|corrediz|batiente|abatible|deslizante|\bgate\b|\bopener\b|barrera|barrier/;
 
 /**
  * Familia de videoporteros: el cliente dice «video portero», «frente de
@@ -744,7 +744,12 @@ function parseAlarmDevice(t: string): AlarmDevice | null {
   return null;
 }
 const GATE_TYPE_RES: Record<GateType, RegExp> = {
-  sliding: /corredera|corrediz|deslizante|sliding/,
+  // «correder» a secas: el cliente escribe «corredero» (masculino)
+  // y el catálogo «correderas» (femenino); la raíz compartida es
+  // la única forma que cubre las dos (con la forma femenina
+  // solamente, el pedido «motor para porton corredero» no fijaba
+  // tipo alguno y el batiente lideraba: pasada 2, 2026-12-15).
+  sliding: /correder|corrediz|deslizante|sliding/,
   swing: /batiente|abatible|swing/,
 };
 
@@ -2373,7 +2378,7 @@ async function fetchEvidenceIds(
       orIlike(["operador", "automatismo", "motorreductor", "motor"]),
     );
     if (attrs.gateType === "sliding") {
-      groups.push(orIlike(["corredera", "corrediz", "deslizante"]));
+      groups.push(orIlike(["correder", "corrediz", "deslizante"]));
     }
     if (attrs.gateType === "swing") {
       groups.push(orIlike(["batiente", "abatible"]));
@@ -5037,6 +5042,11 @@ async function composeKitByComponents(
     nameText: scoringText(`${r.name} ${r.name_en ?? ""}`),
     price: r.price_client,
   }));
+  // Ningún hueco del kit puede caer en un ACCESORIO del
+  // dispositivo (la placa frontal de la sirena no es la sirena):
+  // la exclusión de piezas va por defecto en toda elección.
+  const COMPONENT_EXCLUDE =
+    /placa frontal|brandplate|soporte|holder|carcasa|tapa|bracket|montaje|frontal/;
   const pickCheapest = (
     re: RegExp,
     prefer?: (nameText: string) => number,
@@ -5044,6 +5054,7 @@ async function composeKitByComponents(
   ): string | null => {
     const cands = rows
       .filter((r) => re.test(r.nameText))
+      .filter((r) => !COMPONENT_EXCLUDE.test(r.nameText))
       .filter((r) => !exclude || !exclude.test(r.nameText))
       .sort(
         (a, b) =>
