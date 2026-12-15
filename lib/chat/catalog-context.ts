@@ -3445,6 +3445,25 @@ function scoreRow(
   };
 }
 
+// Palabras que nombran la FAMILIA pedida, no un producto
+// concreto: en el rescate por nombre de attributeSearch no
+// pueden empujar a un producto solo porque su nombre lleva la
+// palabra de la familia (el repetidor «...para Sistema de
+// Alarma AX PRO» lideraba el pedido genérico de alarma por
+// encima del Hub, porque «alarma» aparece en pocos nombres y
+// el IDF lo premiaba como si nombrara un producto: pasada 2).
+const KIND_GENERIC_WORDS: Record<string, string[]> = {
+  camera: ["camara", "camaras", "camera", "cameras"],
+  alarm: ["alarma", "alarmas", "alarm", "alarms"],
+  kit: ["kit", "kits"],
+  nvr: ["nvr", "grabador", "grabadora", "grabadores", "recorder"],
+  dvr: ["dvr", "xvr", "grabador", "grabadora", "grabadores", "recorder"],
+  recorder: ["nvr", "dvr", "xvr", "grabador", "grabadora", "recorder"],
+  intercom: ["videoportero", "videoporteros", "intercom", "intercomunicador"],
+  gate: ["porton", "portones", "gate", "opener", "barrera", "barrier"],
+  access: ["lector", "reader"],
+};
+
 async function attributeSearch(
   attrs: DetectedAttributes,
   locale: Locale,
@@ -3499,7 +3518,16 @@ async function attributeSearch(
   // (la marca, «alarma») pesan ~0 por IDF y no mueven el orden. Sin
   // esta señal, una familia genérica se ordenaba solo por precio y el
   // producto nombrado quedaba enterrado.
-  const rescueWords = softCount === 0 ? [...new Set(messageWords)] : [];
+  const rescueWords =
+    softCount === 0
+      ? [...new Set(messageWords)].filter(
+          (w) =>
+            !(
+              attrs.kind &&
+              (KIND_GENERIC_WORDS[attrs.kind] ?? []).includes(w)
+            ),
+        )
+      : [];
   const nameTextByRow = new Map<string, string>();
   const wordIdf = new Map<string, number>();
   if (rescueWords.length > 0) {
@@ -5936,8 +5964,8 @@ async function buildChatCatalogContextInner(
           try {
             const ctx = await buildContextFromCards(lastShown, locale, [
               locale === "en"
-                ? "FOLLOW-UP QUESTION ABOUT THE PRODUCTS ALREADY SHOWN (the ones below, which the customer is looking at right now): answer ONLY about these products, using the data in their records below. Do NOT present other products, and do NOT invent requirements or features the record does not document (for example, do not claim they need a separate recorder if the record does not say so). IMPORTANT: answer WITH the concrete data the record DOES document instead of hedging: if the record lists storage/recording (microSD, eMMC, recording, ANR), the camera DOES record — say where it records; if the record documents a battery or solar panel, say it works without grid power thanks to that. Only when the record truly says nothing about what is asked, say so briefly and offer WhatsApp with an advisor. If the question is about price, give the public prices of these products."
-                : "PREGUNTA DE SEGUIMIENTO SOBRE LOS PRODUCTOS YA MOSTRADOS (los de abajo, que el cliente está viendo ahora mismo): responde SOLO sobre estos productos, con los datos de sus fichas de abajo. NO presentes otros productos ni inventes requisitos o características que la ficha no documente (por ejemplo, no afirmes que necesitan un grabador aparte si la ficha no lo dice). IMPORTANTE: responde con el dato concreto que la ficha SÍ documenta en vez de cubrirte: si la ficha lista almacenamiento/grabación (microSD, eMMC, grabación, ANR), la cámara SÍ graba: di dónde graba; si la ficha documenta batería o panel solar, di que funciona sin red eléctrica gracias a eso. Solo cuando la ficha de verdad no diga nada de lo preguntado, dilo en breve y ofrece WhatsApp con un asesor. Si la pregunta es de precio, da los precios públicos de estos productos.",
+                ? "FOLLOW-UP QUESTION ABOUT THE PRODUCTS ALREADY SHOWN (the ones below, which the customer is looking at right now): answer ONLY about these products, using the data in their records below. Do NOT present other products, and do NOT invent requirements or features the record does not document (for example, do not claim they need a separate recorder if the record does not say so). IMPORTANT: answer WITH the concrete data the record DOES document instead of hedging: if the record lists storage/recording (microSD, eMMC, recording, ANR), the camera DOES record — say where it records; if the record documents a battery or solar panel, say it works without grid power thanks to that. Only when the record truly says nothing about what is asked, say so briefly and offer WhatsApp with an advisor. If the question is about price, give the public prices of these products. If the question is whether a component IS INCLUDED and that component appears in the records below as a compatible accessory with its own price, the answer is that it is NOT included: it is sold separately — say so and give its price."
+                : "PREGUNTA DE SEGUIMIENTO SOBRE LOS PRODUCTOS YA MOSTRADOS (los de abajo, que el cliente está viendo ahora mismo): responde SOLO sobre estos productos, con los datos de sus fichas de abajo. NO presentes otros productos ni inventes requisitos o características que la ficha no documente (por ejemplo, no afirmes que necesitan un grabador aparte si la ficha no lo dice). IMPORTANTE: responde con el dato concreto que la ficha SÍ documenta en vez de cubrirte: si la ficha lista almacenamiento/grabación (microSD, eMMC, grabación, ANR), la cámara SÍ graba: di dónde graba; si la ficha documenta batería o panel solar, di que funciona sin red eléctrica gracias a eso. Solo cuando la ficha de verdad no diga nada de lo preguntado, dilo en breve y ofrece WhatsApp con un asesor. Si la pregunta es de precio, da los precios públicos de estos productos. Si la pregunta es si un componente VIENE INCLUIDO y ese componente aparece en las fichas de abajo como accesorio compatible con su propio precio, la respuesta es que NO viene incluido: se vende por separado, dilo y da su precio.",
             ]);
             return { ...ctx, productSearch: true };
           } catch (error) {
