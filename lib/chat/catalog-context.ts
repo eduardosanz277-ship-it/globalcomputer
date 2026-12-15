@@ -5477,6 +5477,29 @@ async function buildChatCatalogContextInner(
       /\b(cancel\w*|anul\w*)\b[^.?!]{0,30}\b(pedido|orden|compra)\b/.test(st) ||
       /\b(pedido|orden)\b[^.?!]{0,20}\bcancel\w*\b/.test(st) ||
       /\bcancel (my |the )?(order|purchase)\b/.test(st);
+    // CAMBIAR/MODIFICAR un pedido ya hecho es la misma gestión
+    // (auditoría UX ronda 6, 2026-12-15): «puedo cambiar mi
+    // pedido despues de pagarlo» no calzaba con ningún tema,
+    // tardó 47,1 s por el camino largo y salió con «No puedo
+    // ayudarte con eso» y 3 tarjetas ajenas. Cambiar un pedido
+    // pagado no es una compra nueva: lo gestiona un asesor antes
+    // del despacho, igual que la cancelación.
+    const orderChangeTopic =
+      /\b(cambi\w*|modific\w*|correg\w*|actualiz\w*)\b[^.?!]{0,30}\b(pedido|orden|compra)\b/.test(st) ||
+      /\b(pedido|orden)\b[^.?!]{0,30}\b(cambi\w*|modific\w*)\b/.test(st) ||
+      /\bchange (my |the )?(order|purchase)\b/.test(st) ||
+      /\bmodify (my |the )?(order|purchase)\b/.test(st);
+    // TIENDA FÍSICA / VISITA (auditoría UX ronda 6): «tienen
+    // tienda fisica donde puedo ir a ver las camaras» respondía
+    // la dirección correcta pero con 6 tarjetas de producto
+    // pegadas (6,4 s), porque «tienda fisica» no era tema de
+    // política y «ver las camaras» disparaba la búsqueda. Ir a
+    // VER equipos a la tienda es una visita, no una búsqueda:
+    // se responde con dirección y horario, sin tarjetas. La
+    // señal es específica («tienda fisica», «showroom», visita)
+    // para no secuestrar compras normales de productos.
+    const storeVisitTopic =
+      /\btienda fisica\b|\bphysical store\b|\bshowroom\b|\bvisit (the|your) store\b|\bpuedo (ir|pasar|visitar)\b[^.?!]{0,30}\b(tienda|local)\b/.test(st);
     // MÉTODO DE PAGO concreto (auditoría UX ronda 5): «puedo
     // pagar con tarjeta de credito» respondía el texto correcto
     // pero pegaba 5 tarjetas de ACCESO por la palabra «tarjeta»,
@@ -5491,6 +5514,8 @@ async function buildChatCatalogContextInner(
     const policyTopic =
       orderStatusTopic ||
       orderCancelTopic ||
+      orderChangeTopic ||
+      storeVisitTopic ||
       paymentMethodTopic ||
       /\bgarantia\b|\bwarranty\b/.test(st) ||
       /\bmonitoreo\b|\bmonitoring\b/.test(st) ||
@@ -5539,7 +5564,7 @@ async function buildChatCatalogContextInner(
       /\b(quiero|necesito|busco|comprar|compro|recomiendas?|recomiendame|muestrame|ensename|venden|tienen|hay)\b[^.?!]{0,60}\b(camaras?|kits?|grabador\w*|nvr|dvr|xvr|alarmas?|sensores?|fuentes?|discos?|switch\w*|barreras?|motores?|portero\w*|domos?|bullet|turret|ptz|panel\w*)\b/.test(
         st,
       ) || /\b\d+\s?(mp|megapixeles)\b/.test(st);
-    if (policyTopic && !buySignal) {
+    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic) {
       let note =
         locale === "en"
           ? "NOTE: the customer is asking about a STORE POLICY or SERVICE (warranty, monitoring, estimates, shipping, returns, hours, address, payments), NOT about a product. Answer ONLY with the STORE POLICIES from this prompt, briefly and directly. Do not mention products or product prices in this reply."
@@ -5592,6 +5617,18 @@ async function buildChatCatalogContextInner(
           locale === "en"
             ? " The customer wants to CANCEL an order they already placed. If it is a store-pickup order that is still pending, they can cancel it themselves from their profile, in the order detail. For any other order, an advisor handles the cancellation: offer WhatsApp or phone 786-395-1076 and tell them to act quickly, before the order ships. Never say you have no information about cancelling and never promise a refund outcome in chat."
             : " El cliente quiere CANCELAR un pedido que ya hizo. Si es una orden de recogida en tienda que sigue pendiente, puede cancelarla él mismo desde su perfil, en el detalle del pedido. Para cualquier otra orden, la cancelación la gestiona un asesor: ofrece WhatsApp o el teléfono 786-395-1076 y dile que lo haga pronto, antes de que la orden se despache. Nunca digas que no tienes información sobre cómo cancelar ni prometas el resultado de un reembolso en el chat.";
+      }
+      if (orderChangeTopic) {
+        note +=
+          locale === "en"
+            ? " The customer wants to CHANGE or MODIFY an order they already placed and paid for. An advisor handles order changes: offer WhatsApp or phone 786-395-1076 and tell them to act quickly, before the order ships. Never say you cannot help with that and never promise that a change is guaranteed."
+            : " El cliente quiere CAMBIAR o MODIFICAR un pedido que ya hizo y pagó. Los cambios de un pedido los gestiona un asesor: ofrece WhatsApp o el teléfono 786-395-1076 y dile que lo haga pronto, antes de que la orden se despache. Nunca digas que no puedes ayudar con eso ni prometas que el cambio está garantizado.";
+      }
+      if (storeVisitTopic) {
+        note +=
+          locale === "en"
+            ? " The customer is asking about VISITING the physical store. Answer with the store address (11629 SW 216th St, Miami, FL 33170) and hours (Monday to Friday, 8 AM to 5 PM) from the store policies. Do not show or mention products in this reply."
+            : " El cliente pregunta por VISITAR la tienda física. Responde con la dirección de la tienda (11629 SW 216th St, Miami, FL 33170) y el horario (lunes a viernes, de 8 AM a 5 PM) de las políticas de la tienda. No muestres ni menciones productos en esta respuesta.";
       }
       return { cards: [], contextText: note, productSearch: false };
     }
