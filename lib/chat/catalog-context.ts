@@ -929,7 +929,13 @@ function parseAttributesFromText(text: string): PartialAttributes {
   attrs.offlineCapable =
     /\b(sin|without|no)\s+(internet|wifi|wi-fi|red|conexion)\b/.test(t) ||
     /\bno\s+necesita\s+internet\b/.test(t) ||
-    /doesn'?t\s+need\s+internet/.test(t);
+    /doesn'?t\s+need\s+internet/.test(t) ||
+    // El token suelto «4g»/«lte» en el pedido («camara 4g») ES el
+    // pedido de conexión celular: sin esto, «camara 4g» caía a la
+    // sopa de conceptos y devolvía cámaras IP genéricas (en vivo,
+    // ronda 2). Las fronteras de palabra dejan fuera los SKU
+    // («1047g2» no trae un token «4g»).
+    /\b(4g|lte)\b/.test(t);
   // Escenario exigente: un ÁREA de trabajo nombrada (parqueo,
   // bodega, patio, finca, terreno…) junto a escala o noche. Solo
   // reordena la recomendación de cámaras; no filtra nada.
