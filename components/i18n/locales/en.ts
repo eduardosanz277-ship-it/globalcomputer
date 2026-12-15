@@ -682,6 +682,13 @@ export const en = {
       pickupOrderHint:
         "Miami companies only: send your order without paying, we confirm what is available and you pay afterwards with the method you prefer when you pick it up at the store.",
       toastPickupOrderError: "Could not send the pickup order.",
+      pickupConfirmTitle: "Review your pickup order",
+      pickupConfirmDescription:
+        "You are about to send {count} for pickup at the Miami store, total {total}. The order stays pending confirmation and nothing is charged: you pay when you pick it up. You can cancel it from your profile while it is pending.",
+      pickupConfirmSend: "Yes, send the order",
+      pickupConfirmBack: "Back to cart",
+      emptyShippingHintBusiness:
+        "Company accounts pay their own shipping; in Miami you can also pick up in store",
       downloadQuote: "Download quote",
       downloadQuotePending: "Generating PDF…",
       toastQuotePdfError: "The PDF quote could not be generated.",
@@ -968,6 +975,15 @@ export const en = {
       linkPending:
         "Your order is confirmed. We will email you the Shopify payment link shortly, and it will also appear here.",
       paidNote: "Payment confirmed via Shopify.",
+    },
+    pickupCancel: {
+      button: "Cancel this order",
+      confirmPrompt:
+        "Are you sure you want to cancel this pickup order? It will be cancelled and you will need to create a new one if you change your mind.",
+      confirmYes: "Yes, cancel the order",
+      confirmNo: "No, keep it",
+      cancelling: "Cancelling…",
+      toastError: "The order could not be cancelled. Please try again.",
     },
     ordersEmpty:
       "You don't have any orders yet. When you place one it will appear here.",

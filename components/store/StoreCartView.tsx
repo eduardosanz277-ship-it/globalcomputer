@@ -111,9 +111,7 @@ export function StoreCartView({
         {tier === "client" ? (
           <p className="mt-6 inline-flex items-center gap-2 text-sm text-muted-foreground">
             <Truck className="h-4 w-4 shrink-0 text-primary" aria-hidden />
-            {tier === "business"
-              ? t("storefront.cart.emptyShippingHintBusiness")
-              : t("storefront.cart.emptyShippingHint")}
+            {t("storefront.cart.emptyShippingHint")}
           </p>
         ) : null}
         <Link

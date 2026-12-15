@@ -357,10 +357,19 @@ function SearchAutocompleteDropdownInner({
       return;
     }
     if (event.key === "Enter") {
+      event.preventDefault();
       if (activeIndex >= 0 && flatItems[activeIndex]) {
-        event.preventDefault();
         goToItem(flatItems[activeIndex]);
+        return;
       }
+      /**
+       * Sin elemento activo, Enter envía la búsqueda SIEMPRE desde aquí
+       * (revisión UX 2026-12-15): apoyarse en el submit implícito del
+       * formulario fallaba en la práctica para clientes reales (la
+       * prueba como compañía registró que Enter no enviaba y había que
+       * tocar la lupa, que además era un icono decorativo).
+       */
+      goToSearch();
       return;
     }
     if (event.key === "Escape") {
@@ -471,16 +480,18 @@ function SearchAutocompleteDropdownInner({
         <label htmlFor={inputId} className="sr-only">
           {t("header.searchLabel")}
         </label>
-        <Search
-          className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground sm:right-3.5"
-          strokeWidth={2}
-          aria-hidden
-        />
+        <button
+          type="submit"
+          aria-label={t("header.searchLabel")}
+          className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 sm:right-2.5"
+        >
+          <Search className="h-4 w-4" strokeWidth={2} aria-hidden />
+        </button>
         <Link
           href="/image-search"
           aria-label={t("storefront.imageSearch.buttonAria")}
           title={t("storefront.imageSearch.buttonAria")}
-          className="absolute right-9 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground transition hover:text-primary sm:right-10"
+          className="absolute right-11 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground transition hover:text-primary sm:right-12"
         >
           <Camera className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden />
         </Link>

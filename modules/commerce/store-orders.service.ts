@@ -32,7 +32,10 @@ import type { ShippingQuoteLineInput } from "@/modules/shipping/shipping.types";
 import { maybeSendStoreOrderConfirmationEmail } from "@/modules/commerce/store-order-confirmation-email.service";
 import { maybeSendManualQuoteRequestEmail } from "@/modules/commerce/store-manual-quote-email.service";
 import { maybeSendPickupOrderEmails } from "@/modules/commerce/store-pickup-order-email.service";
-import { PICKUP_ORDER_HISTORY_NOTE } from "@/lib/store-order-pickup";
+import {
+  isPickupOrderHistory,
+  PICKUP_ORDER_HISTORY_NOTE,
+} from "@/lib/store-order-pickup";
 import { processOrderInventory } from "@/modules/commerce/inventory.service";
 import { recordStoreOrderStatusChange } from "@/modules/commerce/store-order-status-history";
 import { shippingAddressFromStripeSession } from "@/lib/order-shipping-lines";
@@ -1149,6 +1152,70 @@ export async function createPickupOrder(
   });
 
   return mapSiteOrderRow(order);
+}
+
+/**
+ * Cancelación por el propio cliente de una orden de recogida PENDIENTE
+ * (revisión UX 2026-12-15: la vista del cliente no ofrecía cancelar la
+ * orden que el botón de recogida creaba). Solo el dueño de la orden,
+ * solo si su historial la marca como recogida y solo mientras siga en
+ * «pending» (sin confirmar y sin pagar): la actualización lleva la
+ * misma condición de estado para cerrar la carrera con una
+ * confirmación simultánea de la tienda.
+ */
+export async function cancelOwnPickupOrder(orderId: string): Promise<void> {
+  const user = await getCurrentUserService();
+  if (!user) {
+    throw new SiteOrderError("Debes iniciar sesión.", 401);
+  }
+  const supabase = createSupabaseAdminClient();
+  const { data: order, error } = await supabase
+    .from("store_orders")
+    .select("id, status, user_id")
+    .eq("id", orderId)
+    .maybeSingle();
+  if (error || !order) {
+    throw new SiteOrderError("La orden no existe.", 404);
+  }
+  if (order.user_id !== user.id) {
+    throw new SiteOrderError("La orden no existe.", 404);
+  }
+  if (order.status !== "pending") {
+    throw new SiteOrderError(
+      "Solo se puede cancelar una orden pendiente de confirmación.",
+      409,
+    );
+  }
+  const { data: history } = await supabase
+    .from("store_order_status_history")
+    .select("note")
+    .eq("store_order_id", orderId);
+  if (!isPickupOrderHistory(history)) {
+    throw new SiteOrderError(
+      "Solo se pueden cancelar órdenes de recogida en tienda.",
+      409,
+    );
+  }
+  const { data: updated, error: updateError } = await supabase
+    .from("store_orders")
+    .update({ status: "cancelled" })
+    .eq("id", orderId)
+    .eq("status", "pending")
+    .select("id")
+    .maybeSingle();
+  if (updateError || !updated) {
+    throw new SiteOrderError(
+      "La orden ya no está pendiente de confirmación.",
+      409,
+    );
+  }
+  await recordStoreOrderStatusChange({
+    orderId,
+    status: "cancelled",
+    previousStatus: "pending",
+    note: "cancelled_by_customer",
+    supabase,
+  });
 }
 
 function centsToMoney(cents?: number | null): number {

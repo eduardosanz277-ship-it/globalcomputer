@@ -118,6 +118,17 @@ export function StoreCartOrderSummary({
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const checkoutLockRef = useRef(false);
   const { pickupLoading, submitPickupOrder } = usePickupOrderSubmit(items);
+  /**
+   * Revisión previa de la recogida (revisión UX 2026-12-15, hallazgo
+   * crítico de la prueba como compañía): el botón «Recoger en tienda»
+   * enviaba la orden con un solo clic, sin revisión. Ahora el primer
+   * clic abre un panel de confirmación con unidades y total, y solo el
+   * segundo («Sí, enviar la orden») crea la orden.
+   */
+  const [pickupConfirmOpen, setPickupConfirmOpen] = useState(false);
+  useEffect(() => {
+    if (items.length === 0) setPickupConfirmOpen(false);
+  }, [items.length]);
   const { quotePdfLoading, downloadQuote } = useCartQuoteDownload(items);
   const [liveOffer, setLiveOffer] = useState<PublicSiteOffer | null>(null);
   const [shippingQuote, setShippingQuote] = useState<ShippingQuote | null>(
@@ -384,33 +395,81 @@ export function StoreCartOrderSummary({
           variant === "page" && "md:flex-1 lg:flex-none",
         )}
       >
-        <Button
-          type="button"
-          variant="outline"
-          size={variant === "page" ? "lg" : "default"}
-          className={cn(
-            "w-full gap-2 rounded-xl",
-            variant === "drawer" && "sm:flex-1",
-            variant === "page" && "md:flex-1 lg:h-10 lg:flex-none lg:w-full",
-          )}
-          disabled={pickupDisabled}
-          onClick={() => void submitPickupOrder()}
-        >
-          {pickupLoading ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-              {t("storefront.cart.pickupOrderPending")}
-            </>
-          ) : (
-            <>
+        {pickupConfirmOpen ? (
+          <div
+            role="group"
+            aria-label={t("storefront.cart.pickupConfirmTitle")}
+            className="space-y-2.5 rounded-xl border border-primary/30 bg-primary/[0.05] px-3.5 py-3"
+          >
+            <p className="text-sm font-semibold text-foreground">
+              {t("storefront.cart.pickupConfirmTitle")}
+            </p>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {t("storefront.cart.pickupConfirmDescription")
+                .replace(
+                  "{count}",
+                  `${totalUnits} ${
+                    totalUnits === 1
+                      ? t("storefront.cart.itemOne")
+                      : t("storefront.cart.itemMany")
+                  }`,
+                )
+                .replace("{total}", formatUsd(totalAfterDiscountUsd))}
+            </p>
+            <div className="flex flex-col gap-2">
+              <Button
+                type="button"
+                size={variant === "page" ? "lg" : "default"}
+                className="w-full gap-2 rounded-xl"
+                disabled={pickupDisabled}
+                onClick={() => void submitPickupOrder()}
+              >
+                {pickupLoading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                    {t("storefront.cart.pickupOrderPending")}
+                  </>
+                ) : (
+                  <>
+                    <Store className="h-4 w-4" aria-hidden />
+                    {t("storefront.cart.pickupConfirmSend")}
+                  </>
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size={variant === "page" ? "lg" : "default"}
+                className="w-full rounded-xl"
+                disabled={pickupLoading}
+                onClick={() => setPickupConfirmOpen(false)}
+              >
+                {t("storefront.cart.pickupConfirmBack")}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size={variant === "page" ? "lg" : "default"}
+              className={cn(
+                "w-full gap-2 rounded-xl",
+                variant === "drawer" && "sm:flex-1",
+                variant === "page" && "md:flex-1 lg:h-10 lg:flex-none lg:w-full",
+              )}
+              disabled={pickupDisabled}
+              onClick={() => setPickupConfirmOpen(true)}
+            >
               <Store className="h-4 w-4" aria-hidden />
               {t("storefront.cart.pickupOrder")}
-            </>
-          )}
-        </Button>
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          {t("storefront.cart.pickupOrderHint")}
-        </p>
+            </Button>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {t("storefront.cart.pickupOrderHint")}
+            </p>
+          </>
+        )}
       </div>
     ) : null;
 

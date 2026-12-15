@@ -42,6 +42,7 @@ import {
 } from "./order-utils";
 import { OrderDetailsRecipientSection } from "@/components/orders/OrderDetailsRecipientSection";
 import { ReorderButton } from "./ReorderButton";
+import { CancelPickupOrderButton } from "./CancelPickupOrderButton";
 import { OrderLineProductLabel } from "@/components/orders/OrderLineProductLabel";
 import { OrderStatusHistoryTimeline } from "@/components/orders/OrderStatusHistoryTimeline";
 import { historyWithPendingStatus } from "@/components/orders/historyWithPendingStatus";
@@ -584,6 +585,19 @@ export function OrdersSection({ orders }: Props) {
 
                 <div className="flex flex-wrap items-center gap-2">
                   <ReorderButton orderId={detailOrder.id} />
+                  {detailOrder.isPickup &&
+                  detailOrder.status === "pending" ? (
+                    <CancelPickupOrderButton
+                      orderId={detailOrder.id}
+                      onCancelled={() =>
+                        setDetailOrder((current) =>
+                          current
+                            ? { ...current, status: "cancelled" }
+                            : current,
+                        )
+                      }
+                    />
+                  ) : null}
                 </div>
 
                 {detailOrder.isPickup &&

@@ -39,7 +39,17 @@ export function StoreCartDrawer({
   const { t } = useI18n();
   const items = useGcCart();
   const ids = items.map((i) => i.productId);
-  const isCartEmpty = items.length === 0;
+  /**
+   * Antes de hidratar desde localStorage la lista llega vacía y el
+   * cajón pintaba «Tu carrito está vacío» un instante aunque hubiera
+   * productos (revisión UX 2026-12-15): ese primer estado no cuenta
+   * como vacío.
+   */
+  const [cartHydrated, setCartHydrated] = useState(false);
+  useEffect(() => {
+    setCartHydrated(true);
+  }, []);
+  const isCartEmpty = cartHydrated && items.length === 0;
   const drawerActive = open && !isCartEmpty;
 
   const { productsById, loading, loadError, retry } = useCartProductsMap(ids, {

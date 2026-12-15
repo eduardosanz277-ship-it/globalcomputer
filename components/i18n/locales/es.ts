@@ -689,6 +689,13 @@ export const es = {
       pickupOrderHint:
         "Solo compañías de Miami: envía tu orden sin pagar, confirmamos lo que hay disponible y pagas después con el método que prefieras al recoger en la tienda.",
       toastPickupOrderError: "No se pudo enviar la orden de recogida.",
+      pickupConfirmTitle: "Revisa tu orden de recogida",
+      pickupConfirmDescription:
+        "Vas a enviar {count} para recoger en la tienda de Miami por un total de {total}. La orden queda pendiente de confirmación y no se hace ningún cargo: pagas cuando recojas. Puedes cancelarla desde tu perfil mientras esté pendiente.",
+      pickupConfirmSend: "Sí, enviar la orden",
+      pickupConfirmBack: "Volver al carrito",
+      emptyShippingHintBusiness:
+        "Las cuentas de compañía pagan su envío; en Miami también puedes recoger en tienda",
       downloadQuote: "Descargar cotización",
       downloadQuotePending: "Generando PDF…",
       toastQuotePdfError: "No se pudo generar la cotización en PDF.",
@@ -979,6 +986,15 @@ export const es = {
       linkPending:
         "Tu orden está confirmada. En breve te enviaremos el enlace de pago de Shopify por correo y también aparecerá aquí.",
       paidNote: "Pago confirmado por Shopify.",
+    },
+    pickupCancel: {
+      button: "Cancelar esta orden",
+      confirmPrompt:
+        "¿Seguro que quieres cancelar esta orden de recogida? Quedará cancelada y tendrás que crear una nueva si cambias de opinión.",
+      confirmYes: "Sí, cancelar la orden",
+      confirmNo: "No, mantenerla",
+      cancelling: "Cancelando…",
+      toastError: "No se pudo cancelar la orden. Inténtalo de nuevo.",
     },
     ordersEmpty:
       "Aún no tienes pedidos. Cuando hagas uno aparecerá aquí.",
