@@ -5563,6 +5563,20 @@ async function buildChatCatalogContextInner(
       // pago ya documenta la respuesta (en línea tarjeta o Shop
       // Pay; otro método lo revisa un asesor).
       /\bapple pay\b|\bgoogle pay\b|\bsamsung pay\b/.test(st) ||
+      // «aceptan paypal» a secas y «puedo pagar por
+      // transferencia bancaria» (auditoría UX ronda 17,
+      // 2026-12-16): tardaron 10,3 s y 27,3 s por el camino
+      // largo con el texto correcto. PayPal es un nombre de
+      // método de pago sin uso de producto posible: entra solo,
+      // como Apple Pay. La transferencia entra pareada con
+      // verbo de pago/aceptación o con «bancaria», sin usos de
+      // producto conocidos. La respuesta documentada es la
+      // misma: en línea tarjeta o Shop Pay; otro método lo
+      // revisa un asesor.
+      /\bpaypal\b/.test(st) ||
+      /\b(pagar|pago|aceptan|acepta|reciben|recibe)\b[^.?!]{0,25}\btransferencia\w*\b/.test(st) ||
+      /\btransferencia\w*\b[^.?!]{0,20}\b(bancaria|para pagar|de pago)\b/.test(st) ||
+      /\b(bank|wire) transfer\b|\bpay by transfer\b/.test(st) ||
       (/\b(aceptan|acepta|reciben|recibe)\b[^.?!]{0,25}\b(tarjetas?|paypal|transferencias?)\b/.test(st) &&
         /\bpag\w*\b/.test(st));
     // HABLAR CON UN HUMANO (auditoría UX ronda 7): «quiero
@@ -5624,6 +5638,18 @@ async function buildChatCatalogContextInner(
       !devicePasswordContext &&
       (/\b(olvide|olvido|olvid\w*|recuper\w*|perdi)\b[^.?!]{0,30}\b(contrasena|password|cuenta|acceso)\b/.test(st) ||
         /\bno puedo (entrar|acceder|ingresar|iniciar sesion)\b|\bno me deja (entrar|iniciar sesion|acceder)\b|\bcomo (entro|ingreso|accedo) a mi cuenta\b/.test(st) ||
+        // EL CÓDIGO DE ACCESO NO LLEGA (auditoría UX ronda 17,
+        // 2026-12-16): «no me llega el codigo para entrar a mi
+        // cuenta» tardó 32,6 s y pegó 6 tarjetas de producto,
+        // porque la puerta solo cubría la contraseña olvidada y
+        // el «no puedo entrar», no el código que no llega. Es la
+        // misma gestión de acceso: la nota de esta puerta ya
+        // dice que revise spam y pida un código nuevo. Las
+        // formas exigen «codigo» + llegada/cuenta para no tocar
+        // «codigo de descuento» ni códigos de producto.
+        /\bno me (llega|llego) el codigo\b|\bno recibi (el |mi )?codigo\b|\bno me llego ningun codigo\b/.test(st) ||
+        /\bel codigo\b[^.?!]{0,30}\bno (me )?(llega|llego|aparece)\b/.test(st) ||
+        /\bi didn'?t (get|receive) (the |a |my )?(verification )?code\b|\b(code|verification code) (is )?not (arriving|coming)\b|\bnever got the code\b/.test(st) ||
         /\bforgot (my )?password\b|\bcan'?t (log in|sign in|access)\b|\bhow do i (log in|sign in|access my account)\b|\baccess my account\b/.test(st));
     // CUENTA DE COMPAÑÍA (auditoría UX ronda 8): «como creo una
     // cuenta de compania para comprar con precios de compania»
@@ -5902,7 +5928,37 @@ async function buildChatCatalogContextInner(
       /\brecibo\b[^.?!]{0,25}\b(de compra|de mi compra|de la compra)\b/.test(st) ||
       /\b(copy|duplicate)\b[^.?!]{0,20}\b(receipt|invoice)\b/.test(st) ||
       /\bmy receipt\b|\bmi recibo\b/.test(st);
+    // CORREO DE CONFIRMACIÓN QUE NO LLEGÓ (auditoría UX
+    // ronda 17, 2026-12-16): «no me llego el correo de
+    // confirmacion de mi compra» tardó 34,2 s con 2 tarjetas
+    // ajenas y una respuesta de estado de pedido que no
+    // respondía lo del correo; en inglés tardó 50,2 s con 2
+    // tarjetas. Es gestión de una compra ya hecha: revisar
+    // spam/promociones, consultar el pedido con número de
+    // orden y correo de la compra, y el asesor puede localizar
+    // la orden con el correo de la compra si el cliente no
+    // tiene el número a mano. Sin inventar estados.
+    const confirmationEmailTopic =
+      /\b(correo|email|e-mail|mail)\b[^.?!]{0,30}\bconfirmaci\w*\b/.test(st) ||
+      /\bconfirmaci\w*\b[^.?!]{0,30}\b(correo|email|e-mail|mail)\b/.test(st) ||
+      /\bconfirmation (email|mail|e-mail)\b/.test(st) ||
+      /\bno (recibi|me llego|llego)\b[^.?!]{0,25}\b(correo|email|mail)\b[^.?!]{0,35}\b(compra|pedido|orden|confirmaci\w*)\b/.test(st) ||
+      /\bi didn'?t (get|receive)\b[^.?!]{0,25}\bconfirmation\b/.test(st);
+    // ¿TIENEN WHATSAPP? (auditoría UX ronda 17, 2026-12-16):
+    // «tienen whatsapp para escribirles» tardó 22,1 s por el
+    // camino largo con el texto correcto. Preguntar por el
+    // canal de WhatsApp es gestión de contacto, no compra: la
+    // tienda atiende por WhatsApp con asesores humanos (es la
+    // vía de handoff de este mismo chat) y por teléfono al
+    // 786-395-1076, lunes a viernes de 8 AM a 5 PM.
+    const whatsappTopic =
+      /\b(tienen|hay|tiene|usan|atienden por|escribo por|escribirles por)\b[^.?!]{0,20}\bwhatsapp\b/.test(st) ||
+      /\bnumero de whatsapp\b|\bwhatsapp number\b/.test(st) ||
+      /\bdo you have whatsapp\b|\bcan i (text|message|write)\b[^.?!]{0,20}\bwhatsapp\b/.test(st) ||
+      /\bpuedo escribir\b[^.?!]{0,20}\bwhatsapp\b/.test(st);
     const policyTopic =
+      confirmationEmailTopic ||
+      whatsappTopic ||
       taxTopic ||
       doubleChargeTopic ||
       declinedCardTopic ||
@@ -5974,7 +6030,7 @@ async function buildChatCatalogContextInner(
       /\b(quiero|necesito|busco|comprar|compro|recomiendas?|recomiendame|muestrame|ensename|venden|tienen|hay)\b[^.?!]{0,60}\b(camaras?|kits?|grabador\w*|nvr|dvr|xvr|alarmas?|sensores?|fuentes?|discos?|switch\w*|barreras?|motores?|portero\w*|domos?|bullet|turret|ptz|panel\w*)\b/.test(
         st,
       ) || /\b\d+\s?(mp|megapixeles)\b/.test(st);
-    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || callbackTopic || supportTopic || accountAccessTopic || companyAccountTopic || quoteValidityTopic || partialPaymentTopic || installScheduleTopic || installerPricingTopic || serviceAreaTopic || installServiceTopic || guestCheckoutTopic || productExchangeTopic || installTimingTopic || taxTopic || doubleChargeTopic || declinedCardTopic || maintenanceTopic || quoteByEmailTopic || accountEmailTopic || minimumPurchaseTopic || receiptTopic) {
+    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || callbackTopic || supportTopic || accountAccessTopic || companyAccountTopic || quoteValidityTopic || partialPaymentTopic || installScheduleTopic || installerPricingTopic || serviceAreaTopic || installServiceTopic || guestCheckoutTopic || productExchangeTopic || installTimingTopic || taxTopic || doubleChargeTopic || declinedCardTopic || maintenanceTopic || quoteByEmailTopic || accountEmailTopic || minimumPurchaseTopic || receiptTopic || confirmationEmailTopic || whatsappTopic) {
       let note =
         locale === "en"
           ? "NOTE: the customer is asking about a STORE POLICY or SERVICE (warranty, monitoring, estimates, shipping, returns, hours, address, payments), NOT about a product. Answer ONLY with the STORE POLICIES from this prompt, briefly and directly. Do not mention products or product prices in this reply."
@@ -6159,6 +6215,18 @@ async function buildChatCatalogContextInner(
           locale === "en"
             ? " The customer asks for a COPY of their purchase receipt or invoice. KEY FACTS: every purchase generates its invoice with the buyer details given at checkout. Tell them they can pull up their order on the store's order lookup page with their order number and the purchase email, and that an advisor can help them with the copy on WhatsApp or by phone at 786-395-1076. Never invent an invoice number or amount, and do not show or mention products in this reply."
             : " El cliente pide una COPIA del recibo o la factura de su compra. DATOS CLAVE: cada compra genera su factura con los datos del comprador que se indican al pagar. Dile que puede consultar su pedido en la página de consulta de pedidos de la tienda con su número de orden y el correo de la compra, y que un asesor puede ayudarlo con la copia por WhatsApp o por teléfono al 786-395-1076. Nunca inventes un número de factura ni un monto, y no muestres ni menciones productos en esta respuesta.";
+      }
+      if (confirmationEmailTopic) {
+        note +=
+          locale === "en"
+            ? " The customer did NOT receive the confirmation email for a purchase they already made. Tell them to check the spam and promotions folders of the email used for the purchase; they can look up the order on the store's order lookup page with their order number and that same email, and if they do not have the order number handy, an advisor on WhatsApp or by phone at 786-395-1076 can locate the order with the purchase email and help them with the confirmation. Never invent an order status, a confirmation or a tracking number, and do not show or mention products in this reply."
+            : " El cliente NO recibió el correo de confirmación de una compra que ya hizo. Dile que revise las carpetas de spam y promociones del correo que usó para la compra; puede consultar su pedido en la página de consulta de pedidos de la tienda con su número de orden y ese mismo correo, y si no tiene el número de orden a mano, un asesor por WhatsApp o por teléfono al 786-395-1076 puede localizar la orden con el correo de la compra y ayudarlo con la confirmación. Nunca inventes un estado de pedido, una confirmación ni un número de rastreo, y no muestres ni menciones productos en esta respuesta.";
+      }
+      if (whatsappTopic) {
+        note +=
+          locale === "en"
+            ? " The customer asks whether the store has WHATSAPP. Say YES: a human advisor helps them on WhatsApp (the WhatsApp option of this same chat or the store's contact channels), and they can also call 786-395-1076, Monday to Friday, 8 AM to 5 PM. Do not show or mention products in this reply."
+            : " El cliente pregunta si la tienda tiene WHATSAPP. Dile que SÍ: un asesor humano lo atiende por WhatsApp (la opción de WhatsApp de este mismo chat o los canales de contacto de la tienda), y también puede llamar al 786-395-1076, de lunes a viernes, de 8 AM a 5 PM. No muestres ni menciones productos en esta respuesta.";
       }
       if (installServiceTopic) {
         note +=
