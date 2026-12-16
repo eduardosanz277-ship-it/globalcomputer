@@ -3258,6 +3258,33 @@ function scoreRow(
       if (v >= 1 && v <= 128) orderedChannelNumbers.push(v);
     }
     channelsOk = orderedChannelNumbers.includes(attrs.channels);
+    // Kit CONFIGURABLE por rango («4 a 16 cámaras»): la
+    // cantidad pedida DENTRO del rango sí la cumple el kit (se
+    // configura a ese número de cámaras en su propia ficha),
+    // aunque no sea un kit fijo de ese número. Valida el
+    // atributo duro, pero NO se marca exacto primario: un kit
+    // fijo de ese número exacto sigue mandando en el orden.
+    // Sin esto, pedir 6 cámaras dejaba al kit configurable que
+    // sí cubre 6 por debajo de un kit fijo de 4 (batería
+    // 2026-12-16, frase de Jose).
+    if (!channelsOk) {
+      for (const range of nameText.matchAll(
+        /(\d{1,3})\s+a\s+(\d{1,3})\s*-?\s*(?:camaras|canales|channels?|ch)\b/g,
+      )) {
+        const lo = parseInt(range[1], 10);
+        const hi = parseInt(range[2], 10);
+        if (
+          lo >= 1 &&
+          hi <= 128 &&
+          lo < hi &&
+          attrs.channels >= lo &&
+          attrs.channels <= hi
+        ) {
+          channelsOk = true;
+          break;
+        }
+      }
+    }
     primaryChannelExact = orderedChannelNumbers[0] === attrs.channels;
     track(channelsOk, L.channels, channelsOk, true);
   }
@@ -5669,7 +5696,7 @@ async function buildChatCatalogContextInner(
     // señal es específica («tienda fisica», «showroom», visita)
     // para no secuestrar compras normales de productos.
     const storeVisitTopic =
-      /\btienda fisica\b|\bphysical store\b|\bshowroom\b|\bvisit (the|your) store\b|\bpuedo (ir|pasar|visitar)\b[^.?!]{0,30}\b(tienda|local)\b/.test(st);
+      /\btienda fisica\b|\bphysical store\b|\bshowroom\b|\bvisit (the|your) store\b|\bpuedo (ir|pasar|visitar)\b[^.?!]{0,30}\b(tienda|local)\b|\btienda en\b|\blocal en\b|\bstore in\b|\bshop in\b/.test(st);
     // MÉTODO DE PAGO concreto (auditoría UX ronda 5): «puedo
     // pagar con tarjeta de credito» respondía el texto correcto
     // pero pegaba 5 tarjetas de ACCESO por la palabra «tarjeta»,
@@ -6005,6 +6032,46 @@ async function buildChatCatalogContextInner(
       /\b(tarjeta|card)\b[^.?!]{0,30}\b(rechaz\w*|declin\w*|no paso|no pasa|deneg\w*)\b/.test(st) ||
       /\b(rechaz\w*|declin\w*)\b[^.?!]{0,30}\b(tarjeta|card|pago|payment|compra)\b/.test(st) ||
       /\bcard (was |got )?declined\b|\bpayment (was |got )?declined\b|\bdeclined card\b/.test(st);
+    // ERROR EN EL CHECKOUT / NO PUEDO COMPLETAR LA COMPRA
+    // (auditoría UX ronda 18, 2026-12-16): «el checkout me da
+    // error y no me deja pagar» tardó 35,8 s y «no me deja
+    // completar la compra en la pagina que hago» 35,5 s, ambos
+    // con un «no tengo información» en el paso final del
+    // recorrido de compra, el peor momento para perder al
+    // cliente. Es la clase hermana de la tarjeta rechazada:
+    // problema de pago, no búsqueda de producto. La salida
+    // documentada: revisar datos, probar otra tarjeta o Shop
+    // Pay, reintentar, y un asesor ayuda a completar la compra
+    // por WhatsApp o al 786-395-1076.
+    const checkoutProblemTopic =
+      /\b(checkout|pago|compra|pedido|orden)\b[^.?!]{0,30}\b(error|falla|fallo|problema|no me deja|no funciona|no sirve)\b/.test(st) ||
+      /\b(error|falla|fallo)\b[^.?!]{0,25}\b(al pagar|en el pago|en el checkout|en la compra|pagar|checkout)\b/.test(st) ||
+      /\bno me deja\b[^.?!]{0,25}\b(pagar|comprar|completar|terminar|finalizar)\b/.test(st) ||
+      /\bno (puedo|logro)\b[^.?!]{0,25}\b(completar|terminar|finalizar|hacer)\b[^.?!]{0,20}\b(compra|pago|pedido|orden)\b/.test(st) ||
+      /\bcheckout\b[^.?!]{0,20}\b(error|not working|won'?t work|fails?|problem|issue)\b/.test(st) ||
+      /\bcan'?t (complete|finish|check ?out)\b|\bunable to (pay|check ?out|complete (my )?(purchase|order))\b|\bcheckout (is )?not working\b/.test(st);
+    // PAGO CON DOS TARJETAS (auditoría UX ronda 18,
+    // 2026-12-16): la forma larga «puedo pagar con dos
+    // tarjetas diferentes una misma compra» tardó 26,0 s y
+    // volcó 6 tarjetas de producto, aunque el dato es el de la
+    // mecánica de pago documentada (en línea se paga con UNA
+    // tarjeta o con Shop Pay; dividir entre dos tarjetas lo
+    // revisa un asesor). La pareja dos/tarjetas + pago protege
+    // «lectores de tarjetas» (sin número ni verbo de pago no
+    // entra).
+    const splitPaymentTopic =
+      /\b(pagar|pago|pay|payment)\b[^.?!]{0,35}\b(dos|2|two)\b[^.?!]{0,15}\b(tarjetas?|cards?)\b/.test(st) ||
+      /\b(dos|2|two)\b[^.?!]{0,15}\b(tarjetas?|cards?)\b[^.?!]{0,30}\b(pagar|pago|compra|pay|payment|checkout)\b/.test(st) ||
+      /\bsplit (the )?(payment|pay)\b|\bpago dividido\b|\bdividir el pago\b/.test(st);
+    // IDIOMA DE ATENCIÓN (auditoría UX ronda 18, 2026-12-16):
+    // «hablan espanol en la tienda» tardó 10,0 s, dijo «no
+    // tengo información» y pegó 2 tarjetas ajenas. La tienda
+    // atiende en español e inglés: su propio sitio y este chat
+    // funcionan en ambos idiomas, es un hecho del servicio, no
+    // una búsqueda de producto.
+    const languageTopic =
+      /\b(hablan|hablas|atienden|atiende|atencion)\b[^.?!]{0,20}\b(espanol|ingles|spanish|english)\b/.test(st) ||
+      /\bhablan espanol\b|\bdo you speak\b[^.?!]{0,15}\b(spanish|english)\b|\bspeak spanish\b/.test(st);
     // MANTENIMIENTO (auditoría UX ronda 16, 2026-12-16):
     // «hacen mantenimiento de camaras ya instaladas» volcó 6
     // tarjetas de cámaras baratas (11,0 s) sin responder, cuando
@@ -6139,6 +6206,9 @@ async function buildChatCatalogContextInner(
       confirmationEmailTopic ||
       whatsappTopic ||
       giftCardTopic ||
+      checkoutProblemTopic ||
+      splitPaymentTopic ||
+      languageTopic ||
       parkingTopic ||
       usedEquipmentTopic ||
       layawayTopic ||
@@ -6213,7 +6283,7 @@ async function buildChatCatalogContextInner(
       /\b(quiero|necesito|busco|comprar|compro|recomiendas?|recomiendame|muestrame|ensename|venden|tienen|hay)\b[^.?!]{0,60}\b(camaras?|kits?|grabador\w*|nvr|dvr|xvr|alarmas?|sensores?|fuentes?|discos?|switch\w*|barreras?|motores?|portero\w*|domos?|bullet|turret|ptz|panel\w*)\b/.test(
         st,
       ) || /\b\d+\s?(mp|megapixeles)\b/.test(st);
-    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || callbackTopic || supportTopic || accountAccessTopic || companyAccountTopic || quoteValidityTopic || partialPaymentTopic || installScheduleTopic || installerPricingTopic || serviceAreaTopic || installServiceTopic || guestCheckoutTopic || productExchangeTopic || installTimingTopic || taxTopic || doubleChargeTopic || declinedCardTopic || maintenanceTopic || quoteByEmailTopic || accountEmailTopic || minimumPurchaseTopic || receiptTopic || confirmationEmailTopic || whatsappTopic || giftCardTopic || usedEquipmentTopic || layawayTopic) {
+    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || callbackTopic || supportTopic || accountAccessTopic || companyAccountTopic || quoteValidityTopic || partialPaymentTopic || installScheduleTopic || installerPricingTopic || serviceAreaTopic || installServiceTopic || guestCheckoutTopic || productExchangeTopic || installTimingTopic || taxTopic || doubleChargeTopic || declinedCardTopic || maintenanceTopic || quoteByEmailTopic || accountEmailTopic || minimumPurchaseTopic || receiptTopic || confirmationEmailTopic || whatsappTopic || giftCardTopic || usedEquipmentTopic || layawayTopic || checkoutProblemTopic || splitPaymentTopic) {
       let note =
         locale === "en"
           ? "NOTE: the customer is asking about a STORE POLICY or SERVICE (warranty, monitoring, estimates, shipping, returns, hours, address, payments), NOT about a product. Answer ONLY with the STORE POLICIES from this prompt, briefly and directly. Do not mention products or product prices in this reply."
@@ -6368,6 +6438,24 @@ async function buildChatCatalogContextInner(
           locale === "en"
             ? " The customer's CARD WAS DECLINED at checkout. Tell them they can check the card details, make sure their bank allows the purchase, or try another card or Shop Pay; an advisor can also help them complete the purchase on WhatsApp or by phone at 786-395-1076. Never say you have no information about this, and do not show or mention products in this reply (in particular, do not show access-control cards: the customer means a payment card)."
             : " Al cliente le RECHAZARON LA TARJETA al pagar. Dile que puede revisar los datos de la tarjeta, confirmar con su banco que permite la compra, o intentar con otra tarjeta o con Shop Pay; un asesor también puede ayudarlo a completar la compra por WhatsApp o por teléfono al 786-395-1076. Nunca digas que no tienes información sobre esto, y no muestres ni menciones productos en esta respuesta (en particular, no muestres tarjetas de control de acceso: el cliente habla de su tarjeta de pago).";
+      }
+      if (checkoutProblemTopic) {
+        note +=
+          locale === "en"
+            ? " The customer has a CHECKOUT PROBLEM: an error, or the site will not let them pay or complete the purchase. Help them finish: suggest checking the card details, trying again, or paying with another card or Shop Pay; remind them that at checkout the card only receives a temporary hold, not a charge. If it still fails, an advisor can help them complete the purchase on WhatsApp or by phone at 786-395-1076. Never say you have no information about this, and do not show or mention products in this reply."
+            : " El cliente tiene un PROBLEMA EN EL CHECKOUT: un error, o la página no le deja pagar ni completar la compra. Ayúdalo a terminar: sugiérele revisar los datos de la tarjeta, intentarlo de nuevo, o pagar con otra tarjeta o con Shop Pay; recuérdale que al pagar la tarjeta recibe solo una retención temporal, no un cobro. Si sigue fallando, un asesor puede ayudarlo a completar la compra por WhatsApp o por teléfono al 786-395-1076. Nunca digas que no tienes información sobre esto, y no muestres ni menciones productos en esta respuesta.";
+      }
+      if (splitPaymentTopic) {
+        note +=
+          locale === "en"
+            ? " The customer asks about paying with TWO CARDS. KEY FACT: online checkout takes ONE card or Shop Pay; paying split across two cards is not a documented online option, and an advisor on WhatsApp or by phone at 786-395-1076 can review their case. Do not show or mention products in this reply (in particular, do not show access-control cards: the customer means payment cards)."
+            : " El cliente pregunta por pagar con DOS TARJETAS. DATO CLAVE: en línea se paga con UNA tarjeta o con Shop Pay; dividir el pago entre dos tarjetas no es una opción documentada en línea, y un asesor por WhatsApp o por teléfono al 786-395-1076 puede revisar su caso. No muestres ni menciones productos en esta respuesta (en particular, no muestres tarjetas de control de acceso: el cliente habla de tarjetas de pago).";
+      }
+      if (languageTopic) {
+        note +=
+          locale === "en"
+            ? " The customer asks what LANGUAGE the store serves in. KEY FACT: YES, the store serves customers in Spanish and English (its site and this chat work in both languages), in the store, on WhatsApp and by phone at 786-395-1076, Monday to Friday, 8 AM to 5 PM. Do not show or mention products in this reply."
+            : " El cliente pregunta en qué IDIOMA atiende la tienda. DATO CLAVE: SÍ, la tienda atiende en español y en inglés (su sitio y este chat funcionan en ambos idiomas), en la tienda, por WhatsApp y por teléfono al 786-395-1076, de lunes a viernes, de 8 AM a 5 PM. No muestres ni menciones productos en esta respuesta.";
       }
       if (maintenanceTopic) {
         note +=
