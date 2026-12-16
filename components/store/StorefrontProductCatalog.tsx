@@ -188,6 +188,62 @@ function scrollToListingProductAnchor(slug: string): void {
   window.scrollTo({ top: Math.max(0, top), behavior: "auto" });
 }
 
+/**
+ * Ancla del cambio de tamaño de página (defecto cazado por Jose en
+ * vivo, 2026-12-15): al pasar de 20 a 100 por página a mitad de
+ * recorrido, el listado volvía a la primera página y re-mostraba desde
+ * el principio lo ya visto. La posición del cliente es el ÚLTIMO
+ * producto visible de la página actual: el cambio de tamaño navega a
+ * la página del nuevo tamaño que contiene ese producto y, al
+ * renderizar, la vista se posiciona sobre su tarjeta para continuar
+ * desde ahí, sin saltarse ninguno y sin repetir la página desde su
+ * inicio. El ancla viaja en sessionStorage porque en el árbol público
+ * el cambio de tamaño es una navegación de documento completa (la
+ * memoria del componente no sobrevive) y en el dinámico es una
+ * navegación SPA: el mismo mecanismo cubre ambas.
+ */
+const SIZE_ANCHOR_STORAGE_KEY = "gc-catalog-size-anchor";
+const SIZE_ANCHOR_MAX_AGE_MS = 60_000;
+
+type SizeAnchorEntry = { slug: string; href: string; at: number };
+
+function saveSizeAnchor(entry: SizeAnchorEntry): void {
+  try {
+    window.sessionStorage.setItem(
+      SIZE_ANCHOR_STORAGE_KEY,
+      JSON.stringify(entry),
+    );
+  } catch {
+    // Almacenamiento no disponible: el cambio de tamaño navega igual.
+  }
+}
+
+function readSizeAnchor(): SizeAnchorEntry | null {
+  try {
+    const raw = window.sessionStorage.getItem(SIZE_ANCHOR_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SizeAnchorEntry>;
+    if (
+      typeof parsed.slug !== "string" ||
+      typeof parsed.href !== "string" ||
+      typeof parsed.at !== "number"
+    ) {
+      return null;
+    }
+    return { slug: parsed.slug, href: parsed.href, at: parsed.at };
+  } catch {
+    return null;
+  }
+}
+
+function clearSizeAnchor(): void {
+  try {
+    window.sessionStorage.removeItem(SIZE_ANCHOR_STORAGE_KEY);
+  } catch {
+    // Sin almacenamiento no hay nada que limpiar.
+  }
+}
+
 function FilterPanelSection({
   className,
   title,
@@ -414,6 +470,43 @@ function StorefrontProductCatalogInner({
     // El orden elegido se recuerda entre sesiones (lib/catalog-prefs).
     if (patch.sort !== undefined) saveCatalogPrefs({ sort: patch.sort });
     navigate({ ...current, ...patch, page: 0 });
+  };
+
+  /**
+   * Cambio de tamaño de página CONSERVANDO la posición (defecto de
+   * Jose, 2026-12-15): el ancla es el último producto visible de la
+   * página actual. La página destino es la del nuevo tamaño que
+   * contiene ese producto (`floor(índice del ancla / tamaño nuevo)`),
+   * así ningún producto se salta; el ancla guardada posiciona la vista
+   * sobre esa tarjeta al renderizar la página nueva, así que tampoco
+   * se re-muestra la página desde su inicio. Sin productos en la
+   * página (listado vacío) se conserva el comportamiento anterior.
+   * La aplicación automática de la preferencia recordada al llegar a
+   * un listado NO pasa por aquí: quien acaba de llegar no tiene
+   * recorrido que conservar.
+   */
+  const changePageSize = (newSize: number) => {
+    if (newSize === query.pageSize || products.length === 0) {
+      navigate({ ...current, pageSize: newSize, page: 0 });
+      return;
+    }
+    const anchorProduct = products[products.length - 1];
+    const anchorIndex = query.page * query.pageSize + products.length - 1;
+    const next: StorefrontCatalogQuery = {
+      ...current,
+      pageSize: newSize,
+      page: Math.floor(anchorIndex / newSize),
+    };
+    const qs = writeStorefrontCatalogQuery(
+      next,
+      new URLSearchParams(searchParams),
+    ).toString();
+    saveSizeAnchor({
+      slug: anchorProduct.slug,
+      href: qs ? `${pathname}?${qs}` : pathname,
+      at: Date.now(),
+    });
+    navigate(next);
   };
 
   /**
@@ -1001,6 +1094,48 @@ function StorefrontProductCatalogInner({
 
   useEffect(() => {
     attemptListingRestoreRef.current();
+  });
+
+  /**
+   * Consumo del ancla de cambio de tamaño: corre en cada commit hasta
+   * que la URL actual es la del cambio y la página nueva ya trae la
+   * tarjeta ancla (en el árbol dinámico los productos llegan con el
+   * refetch del servidor; en el público, el documento nuevo ya los
+   * trae). Al consumirla, la vista se posiciona sobre la tarjeta del
+   * último producto visto, con reaplicaciones cortas que ganan al
+   * crecimiento de la altura mientras cargan las imágenes; si el
+   * usuario toma el control tras el cambio, las reaplicaciones se
+   * detienen (la intención registrada DESPUÉS de crear el ancla es la
+   * que manda: la del propio clic en el selector es anterior y no
+   * cuenta).
+   */
+  const attemptSizeAnchorRef = useRef<() => boolean>(() => false);
+
+  attemptSizeAnchorRef.current = () => {
+    const entry = readSizeAnchor();
+    if (!entry) return false;
+    if (Date.now() - entry.at > SIZE_ANCHOR_MAX_AGE_MS) {
+      clearSizeAnchor();
+      return false;
+    }
+    if (entry.href !== listingHrefRef.current) return false;
+    if (!products.some((product) => product.slug === entry.slug)) {
+      return false;
+    }
+    clearSizeAnchor();
+    const slug = entry.slug;
+    scrollToListingProductAnchor(slug);
+    for (const delay of [350, 1_000]) {
+      window.setTimeout(() => {
+        if (lastUserIntentAtRef.current > entry.at + 300) return;
+        scrollToListingProductAnchor(slug);
+      }, delay);
+    }
+    return true;
+  };
+
+  useEffect(() => {
+    attemptSizeAnchorRef.current();
   });
 
   useEffect(() => {
@@ -1739,7 +1874,7 @@ function StorefrontProductCatalogInner({
                           // El tamaño elegido se recuerda entre sesiones
                           // (lib/catalog-prefs).
                           saveCatalogPrefs({ pageSize: opt.value });
-                          navigate({ ...current, pageSize: opt.value, page: 0 });
+                          changePageSize(opt.value);
                         }
                       }}
                       styles={appToolbarSelectStyles}
