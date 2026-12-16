@@ -5423,12 +5423,21 @@ async function buildChatCatalogContextInner(
       /\bdescuentos?\b|\brebaja\w*\b|\bmejor precio\b|\bwholesale\b|\bbulk discount\b|\bvolume discount\b/.test(
         st,
       );
+    // COTIZACIÓN FORMAL POR VOLUMEN sin la palabra «descuento»
+    // (auditoría UX ronda 9, 2026-12-16): «necesito 50 camaras
+    // para un hotel quien me hace una cotizacion formal» no
+    // entraba en esta puerta (no trae «descuento») y salió con
+    // un volcado de 6 productos sin responder cómo se cotiza
+    // formalmente. Pedir cotización formal CON una cantidad es
+    // la misma gestión comercial que el descuento por volumen.
+    const formalQuoteSignal =
+      /\bcotizacion formal\b|\bformal quote\b|\bformal quotation\b/.test(st);
     const volumeSignal =
       /\b\d+\b/.test(st) ||
       /\bmayoreo\b|\bal por mayor\b|\bpor cantidad\b|\bpor volumen\b|\bwholesale\b|\bbulk\b|\bvolume\b/.test(
         st,
       );
-    if (discountSignal && volumeSignal) {
+    if ((discountSignal && volumeSignal) || (formalQuoteSignal && volumeSignal)) {
       return {
         cards: [],
         contextText:
@@ -5581,6 +5590,19 @@ async function buildChatCatalogContextInner(
       /\b(cuenta|registr\w*|crear|abrir|abro|creo)\b[^.?!]{0,40}\b(compania|empresa|business|company)\b/.test(st) ||
       /\b(compania|empresa)\b[^.?!]{0,40}\b(cuenta|registr\w*)\b/.test(st) ||
       /\bcompany account\b|\bbusiness account\b/.test(st);
+    // VIGENCIA DE LA COTIZACIÓN (auditoría UX ronda 9,
+    // 2026-12-16): «la cotizacion que descargue del carrito
+    // cuanto tiempo vale» no era tema de ninguna puerta: tardó
+    // 43,0 s por el camino largo y el modelo INVENTÓ «30 días»,
+    // cuando la cotización real del carrito (PDF y código,
+    // CART_QUOTE_VALID_DAYS) vale 15 días. Un dato de vigencia
+    // inventado es un compromiso falso con el cliente: puerta
+    // determinista con el dato exacto.
+    const quoteValidityTopic =
+      /\bcotiz\w*\b[^.?!]{0,40}\b(vale|validez|vigenc\w*|dura|duracion|expir\w*|venc\w*|cuanto tiempo|hasta cuando)\b/.test(st) ||
+      /\b(cuanto tiempo|cuanto dura|hasta cuando)\b[^.?!]{0,30}\b(cotiz\w*|presupuesto)\b/.test(st) ||
+      /\bquote\b[^.?!]{0,40}\b(valid|expire\w*|expiry|how long)\b/.test(st) ||
+      /\bhow long\b[^.?!]{0,30}\bquote\b/.test(st);
     const policyTopic =
       orderStatusTopic ||
       orderCancelTopic ||
@@ -5590,6 +5612,7 @@ async function buildChatCatalogContextInner(
       supportTopic ||
       accountAccessTopic ||
       companyAccountTopic ||
+      quoteValidityTopic ||
       paymentMethodTopic ||
       /\bgarantia\b|\bwarranty\b/.test(st) ||
       /\bmonitoreo\b|\bmonitoring\b/.test(st) ||
@@ -5638,7 +5661,7 @@ async function buildChatCatalogContextInner(
       /\b(quiero|necesito|busco|comprar|compro|recomiendas?|recomiendame|muestrame|ensename|venden|tienen|hay)\b[^.?!]{0,60}\b(camaras?|kits?|grabador\w*|nvr|dvr|xvr|alarmas?|sensores?|fuentes?|discos?|switch\w*|barreras?|motores?|portero\w*|domos?|bullet|turret|ptz|panel\w*)\b/.test(
         st,
       ) || /\b\d+\s?(mp|megapixeles)\b/.test(st);
-    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || supportTopic || accountAccessTopic || companyAccountTopic) {
+    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || supportTopic || accountAccessTopic || companyAccountTopic || quoteValidityTopic) {
       let note =
         locale === "en"
           ? "NOTE: the customer is asking about a STORE POLICY or SERVICE (warranty, monitoring, estimates, shipping, returns, hours, address, payments), NOT about a product. Answer ONLY with the STORE POLICIES from this prompt, briefly and directly. Do not mention products or product prices in this reply."
@@ -5727,6 +5750,12 @@ async function buildChatCatalogContextInner(
           locale === "en"
             ? " The customer asks how to create a COMPANY account. Explain: they register on the website as a company; the registration stays PENDING and approval is manual, after verifying it is a real company in the technology/security field; once approved, they sign in and see their company prices and can download formal PDF quotes from the cart. Never promise automatic approval or a specific approval time, and do not show or mention products in this reply."
             : " El cliente pregunta cómo crear una CUENTA DE COMPAÑÍA. Explícale: se registra en la web como compañía; el registro queda PENDIENTE y la aprobación es manual, tras verificar que es una compañía real del giro de tecnología/seguridad; una vez aprobada, inicia sesión y ve sus precios de compañía y puede descargar cotizaciones formales en PDF desde el carrito. Nunca prometas aprobación automática ni un plazo concreto de aprobación, y no muestres ni menciones productos en esta respuesta.";
+      }
+      if (quoteValidityTopic) {
+        note +=
+          locale === "en"
+            ? " The customer asks HOW LONG a quote is valid. KEY FACT: the PDF quote downloaded from the cart is valid for 15 DAYS from the date it was generated (the PDF itself shows the exact 'valid until' date). Prices reflect the customer's profile at generation time and availability is confirmed when the order is processed. Never say 30 days or any other period, and do not show or mention products in this reply."
+            : " El cliente pregunta CUÁNTO TIEMPO vale una cotización. DATO CLAVE: la cotización en PDF que se descarga del carrito vale 15 DÍAS desde la fecha en que se generó (el propio PDF muestra la fecha exacta de «Vigente hasta»). Los precios reflejan el perfil del cliente al momento de generarla y la disponibilidad se confirma cuando se procesa la orden. Nunca digas 30 días ni ningún otro plazo, y no muestres ni menciones productos en esta respuesta.";
       }
       return { cards: [], contextText: note, productSearch: false };
     }
@@ -5835,7 +5864,16 @@ async function buildChatCatalogContextInner(
       ) ||
       /(precio|costo)\s+de\s+(instalacion|instalar)/.test(st) ||
       /how much.*\binstall/.test(st) ||
-      /\binstall(ation)?\s+(cost|price|quote)/.test(st);
+      /\binstall(ation)?\s+(cost|price|quote)/.test(st) ||
+      // VISITA DE SERVICIO (auditoría UX rondas 8-9, 2026-12-15/16):
+      // «cuanto cobran por una visita de servicio a mi casa» no
+      // calzaba con ningún patrón de precio de servicio: pagaba el
+      // camino largo (37,0 s en la ronda 8; 14,1 s y 1 tarjeta
+      // ajena en la ronda 9) para terminar en el estimado gratuito,
+      // que es la misma respuesta comercial de esta puerta.
+      /\bcuanto\s+(cobran|cuesta|vale|sale)\b[^.?!]{0,30}\bvisita\b/.test(st) ||
+      /\bvisita de servicio\b[^.?!]{0,30}\b(cuanto|cuesta|vale|cobran|precio|costo)\b/.test(st) ||
+      /\bhow much\b[^.?!]{0,30}\bservice visit\b/.test(st);
     const alsoBuys =
       /\b(quiero|necesito|busco|comprar|venden|tienen|recomiendas?|recomiendame)\b/.test(
         st,

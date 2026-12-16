@@ -779,6 +779,84 @@ export async function loadStorefrontCatalogPage(
   const modelLikeQuery = /\d/.test(query.q) && /[-/]/.test(query.q);
   const lowCountRescue =
     page.filteredCount > 0 && page.filteredCount < 20 && !modelLikeQuery;
+  // Búsqueda por MODELO EXACTO: el producto cuyo SKU es el modelo
+  // buscado va PRIMERO (auditoría UX ronda 9, 2026-12-16). El RPC
+  // ordena la búsqueda por nombre y los kits que CONTIENEN el
+  // modelo (su nombre empieza por el modelo de la cámara del kit)
+  // salían antes que el producto suelto: «DS-7616NI-Q2/16P»
+  // devolvía 5 kits antes que el NVR suelto, que es lo que el
+  // cliente que teclea un modelo busca. El suggest ya ordenaba
+  // así; la página de resultados no. Solo con el orden por
+  // defecto (un orden explícito del visitante manda): primero el
+  // SKU exacto, luego los SKU que empiezan por el modelo,
+  // conservando el orden relativo del resto. Si el conjunto cabe
+  // en una página de 100 se trae entero y se corta la página
+  // pedida aquí; si no cabe, se reordena la página servida.
+  if (
+    query.q &&
+    modelLikeQuery &&
+    effectiveSort === "relevance" &&
+    page.filteredCount > 1
+  ) {
+    const modelKey = (value: string) =>
+      value
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, "");
+    const qKey = modelKey(query.q);
+    if (qKey.length >= 4) {
+      const rankOf = (p: StorefrontProduct) => {
+        const skuKey = modelKey(p.sku ?? "");
+        if (skuKey === qKey) return 0;
+        if (skuKey.startsWith(qKey)) return 1;
+        return 2;
+      };
+      const reorder = (list: StorefrontProduct[]) =>
+        list
+          .map((p, i) => ({ p, i, r: rankOf(p) }))
+          .sort((a, b) => a.r - b.r || a.i - b.i)
+          .map((x) => x.p);
+      try {
+        if (page.filteredCount <= 100) {
+          const all = await getCatalogPage({
+            ...scopeParams,
+            p_tier: priceTier,
+            p_locale: localeMatters ? locale : "es",
+            p_query: query.q || null,
+            p_brand_ids: nonEmpty(query.brandIds),
+            p_category_ids: nonEmpty(query.categoryIds),
+            p_specific_ids: nonEmpty(query.specificIds),
+            p_price_min: parseStorefrontCatalogPrice(query.priceMin),
+            p_price_max: parseStorefrontCatalogPrice(query.priceMax),
+            p_stock: nonEmpty(query.stock),
+            p_discount_only: query.discountOnly,
+            p_sort: effectiveSort,
+            p_page: 0,
+            p_page_size: 100,
+          });
+          if (
+            all.filteredCount === page.filteredCount &&
+            all.products.some((p) => rankOf(p) < 2)
+          ) {
+            const ordered = reorder(all.products);
+            const size = Math.min(Math.max(query.pageSize, 1), 100);
+            const last = Math.max(Math.ceil(ordered.length / size) - 1, 0);
+            const idx = Math.min(Math.max(query.page, 0), last);
+            effectivePage = {
+              products: ordered.slice(idx * size, (idx + 1) * size),
+              filteredCount: page.filteredCount,
+              pageIndex: idx,
+            };
+          }
+        } else if (page.products.some((p) => rankOf(p) < 2)) {
+          effectivePage = { ...page, products: reorder(page.products) };
+        }
+      } catch (error) {
+        console.error("[catalog] fallo el reorden por modelo exacto:", error);
+      }
+    }
+  }
   if (query.q && (page.filteredCount === 0 || lowCountRescue)) {
     try {
       const rescued = await tokenSearchFallback({
