@@ -5547,6 +5547,13 @@ async function buildChatCatalogContextInner(
       /\bcheques?\b[^.?!]{0,20}\b(para pagar|de pago)\b/.test(st) ||
       /\bpay by check\b|\b(pay|paying|accept)\b[^.?!]{0,20}\bchecks?\b/.test(st) ||
       /\b(pago|pagar)\b[^.?!]{0,20}\ben efectivo\b|\bcash payment\b/.test(st) ||
+      // «aceptan apple pay» (auditoría UX ronda 15, 2026-12-16):
+      // tardó 23,0 s por el camino largo con el texto correcto.
+      // Apple Pay / Google Pay son nombres de método de pago sin
+      // ningún uso de producto posible: entran solos. La nota de
+      // pago ya documenta la respuesta (en línea tarjeta o Shop
+      // Pay; otro método lo revisa un asesor).
+      /\bapple pay\b|\bgoogle pay\b|\bsamsung pay\b/.test(st) ||
       (/\b(aceptan|acepta|reciben|recibe)\b[^.?!]{0,25}\b(tarjetas?|paypal|transferencias?)\b/.test(st) &&
         /\bpag\w*\b/.test(st));
     // HABLAR CON UN HUMANO (auditoría UX ronda 7): «quiero
@@ -5760,12 +5767,28 @@ async function buildChatCatalogContextInner(
     // asesor. La señal exige cambiar/intercambiar PAREADO con
     // producto/artículo/equipo (o «exchange» en inglés), para
     // no secuestrar «cambiar la contraseña» ni compras.
+    // PLAZO DE INSTALACIÓN TRAS LA COMPRA (auditoría UX ronda
+    // 15, 2026-12-16): «cuanto tardan en instalar despues de
+    // que compro el equipo» tardó 38,3 s con 4 tarjetas ajenas
+    // y una respuesta vaga que no ponía por delante lo
+    // documentado: el estimado gratuito en sitio se agenda
+    // normalmente al día siguiente y la instalación se coordina
+    // con un asesor. No trae el «cuánto cobran» de la puerta de
+    // precio ni el verbo de solicitud de installServiceTopic:
+    // pregunta CUÁNDO/CUÁNTO TARDA, que es política de servicio.
+    const installTimingTopic =
+      /\b(cuanto|cuanta|que|cuando)\b[^.?!]{0,30}\b(tardan|tarda|demora|demoran|tiempo|plazo)\b[^.?!]{0,35}\binstal\w*\b/.test(st) ||
+      /\b(cuanto|cuanta)\b[^.?!]{0,20}\b(tiempo|tarda|demora)\b[^.?!]{0,20}\b(la )?instalacion\b/.test(st) ||
+      /\bdespues de (comprar|que compro|la compra)\b[^.?!]{0,40}\binstal\w*\b/.test(st) ||
+      /\bhow (long|soon)\b[^.?!]{0,35}\binstall\w*\b/.test(st) ||
+      /\bwhen do you install\b/.test(st);
     const productExchangeTopic =
       /\b(cambi\w*|intercambi\w*)\b[^.?!]{0,35}\b(producto\w*|articulo\w*|equipo\w*|camara\w*|item)\b/.test(st) ||
       /\b(producto\w*|articulo\w*|equipo\w*)\b[^.?!]{0,35}\bpor (otro|otra|un|una)\b/.test(st) ||
       /\bexchange\b[^.?!]{0,35}\b(product|item|camera|device|for)\b/.test(st) ||
       /\b(swap|trade in)\b[^.?!]{0,25}\b(product|item|for)\b/.test(st);
     const policyTopic =
+      installTimingTopic ||
       productExchangeTopic ||
       guestCheckoutTopic ||
       orderStatusTopic ||
@@ -5828,7 +5851,7 @@ async function buildChatCatalogContextInner(
       /\b(quiero|necesito|busco|comprar|compro|recomiendas?|recomiendame|muestrame|ensename|venden|tienen|hay)\b[^.?!]{0,60}\b(camaras?|kits?|grabador\w*|nvr|dvr|xvr|alarmas?|sensores?|fuentes?|discos?|switch\w*|barreras?|motores?|portero\w*|domos?|bullet|turret|ptz|panel\w*)\b/.test(
         st,
       ) || /\b\d+\s?(mp|megapixeles)\b/.test(st);
-    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || callbackTopic || supportTopic || accountAccessTopic || companyAccountTopic || quoteValidityTopic || partialPaymentTopic || installScheduleTopic || installerPricingTopic || serviceAreaTopic || installServiceTopic || guestCheckoutTopic || productExchangeTopic) {
+    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || callbackTopic || supportTopic || accountAccessTopic || companyAccountTopic || quoteValidityTopic || partialPaymentTopic || installScheduleTopic || installerPricingTopic || serviceAreaTopic || installServiceTopic || guestCheckoutTopic || productExchangeTopic || installTimingTopic) {
       let note =
         locale === "en"
           ? "NOTE: the customer is asking about a STORE POLICY or SERVICE (warranty, monitoring, estimates, shipping, returns, hours, address, payments), NOT about a product. Answer ONLY with the STORE POLICIES from this prompt, briefly and directly. Do not mention products or product prices in this reply."
@@ -5959,6 +5982,12 @@ async function buildChatCatalogContextInner(
           locale === "en"
             ? " The customer asks about EXCHANGING a product they bought for a different one. KEY FACTS: there is no separate documented exchange process; returns are handled within 1 MONTH with the store (after that, the warranty goes directly through the manufacturer), and an advisor coordinates an exchange case on WhatsApp or by phone at 786-395-1076. Never state flatly that exchanges are impossible, never promise a specific exchange outcome, and do not show or mention products in this reply."
             : " El cliente pregunta por CAMBIAR un producto que compró por otro diferente. DATOS CLAVE: no hay un proceso de cambio separado documentado; las devoluciones se gestionan dentro de 1 MES con la tienda (pasado ese plazo, la garantía va directo con el fabricante), y un asesor coordina el caso de cambio por WhatsApp o por teléfono al 786-395-1076. Nunca afirmes en seco que los cambios son imposibles, nunca prometas un resultado concreto del cambio, y no muestres ni menciones productos en esta respuesta.";
+      }
+      if (installTimingTopic) {
+        note +=
+          locale === "en"
+            ? " The customer asks HOW LONG installation takes or when it happens after buying. KEY FACTS: the on-site estimate is FREE and is normally scheduled for the next day; the installation itself is coordinated with an advisor on WhatsApp or by phone at 786-395-1076 once the estimate or purchase is in place. Never promise a fixed installation date or completion time that is not documented, and do not show or mention products in this reply."
+            : " El cliente pregunta CUÁNTO TARDAN en instalar o cuándo se instala después de comprar. DATOS CLAVE: el estimado en sitio es GRATUITO y se agenda normalmente al día siguiente; la instalación misma se coordina con un asesor por WhatsApp o por teléfono al 786-395-1076 una vez hecho el estimado o la compra. Nunca prometas una fecha de instalación ni un plazo de terminación fijo que no esté documentado, y no muestres ni menciones productos en esta respuesta.";
       }
       if (installServiceTopic) {
         note +=
