@@ -5536,6 +5536,16 @@ async function buildChatCatalogContextInner(
       // pago, que es la que protege «este lector acepta
       // tarjetas de proximidad» (pregunta de producto).
       /\b(aceptan|acepta|reciben|recibe)\b[^.?!]{0,25}\b(efectivo|cash)\b/.test(st) ||
+      // «puedo pagar con cheque» / «aceptan cheques para pagar»
+      // (auditoría UX ronda 11, 2026-12-16): en español tardaban
+      // 20-25 s por el camino largo (texto correcto: el cheque es
+      // «otro método» del conocimiento documentado), mientras la
+      // forma en inglés («can i pay by check») respondía en
+      // 1,5 s. El cheque solo entra PAREADO con verbo de pago o
+      // de aceptación, para no tocar usos ajenos de «check».
+      /\b(pagar|pago|aceptan|acepta|reciben|recibe)\b[^.?!]{0,25}\bcheques?\b/.test(st) ||
+      /\bcheques?\b[^.?!]{0,20}\b(para pagar|de pago)\b/.test(st) ||
+      /\bpay by check\b|\b(pay|paying|accept)\b[^.?!]{0,20}\bchecks?\b/.test(st) ||
       /\b(pago|pagar)\b[^.?!]{0,20}\ben efectivo\b|\bcash payment\b/.test(st) ||
       (/\b(aceptan|acepta|reciben|recibe)\b[^.?!]{0,25}\b(tarjetas?|paypal|transferencias?)\b/.test(st) &&
         /\bpag\w*\b/.test(st));
@@ -5547,6 +5557,18 @@ async function buildChatCatalogContextInner(
     // tarjeta ajena. Pedir una persona es gestión, no compra:
     // la salida real es el asesor humano por WhatsApp o al
     // 786-395-1076, sin productos.
+    // QUE ME LLAMEN (auditoría UX ronda 11, 2026-12-16): «me
+    // pueden llamar por telefono para asesorarme» tardó 28,5 s
+    // con 6 tarjetas ajenas y «necesito que me llamen» 15,6 s
+    // por el camino largo: pedir una llamada es gestión de
+    // contacto, no compra. El asistente no hace llamadas
+    // salientes; la vía real es que el cliente llame al
+    // 786-395-1076 o escriba por WhatsApp, donde un asesor lo
+    // atiende. Sin productos y sin prometer una llamada de
+    // vuelta a una hora concreta.
+    const callbackTopic =
+      /\b(me (pueden|puedes|podrian) llamar|llamenme|quiero que me llamen|necesito que me llamen|que me llamen)\b/.test(st) ||
+      /\bcall me back\b|\bplease call me\b|\bcallback\b/.test(st);
     const humanTopic =
       /\b(hablar|pasar|comunicar\w*|contactar|conectar|atender)\b[^.?!]{0,30}\b(humano|persona real|asesor\w*|agente|representante)\b/.test(st) ||
       /\bquiero (un|una) (humano|asesor|agente|persona)\b|\bnecesito (un|una) (humano|asesor|agente)\b/.test(st) ||
@@ -5618,6 +5640,7 @@ async function buildChatCatalogContextInner(
       orderChangeTopic ||
       storeVisitTopic ||
       humanTopic ||
+      callbackTopic ||
       supportTopic ||
       accountAccessTopic ||
       companyAccountTopic ||
@@ -5626,7 +5649,7 @@ async function buildChatCatalogContextInner(
       /\bgarantia\b|\bwarranty\b/.test(st) ||
       /\bmonitoreo\b|\bmonitoring\b/.test(st) ||
       /\bestimados?\b|\bestimates?\b/.test(st) ||
-      /\benvios?\b|\bshipping\b|\bships?\b|\bshipped\b|\bdeliver\w*\b|\bentreg\w*\b|\bdespach\w*\b/.test(st) ||
+      /\benvios?\b|\benvi\w*\b|\bshipping\b|\bships?\b|\bshipped\b|\bdeliver\w*\b|\bentreg\w*\b|\bdespach\w*\b/.test(st) ||
       /\bdevolucion\w*\b|\bdevuelv\w*\b|\bdevolv\w*\b|\breembols\w*\b|\bregres\w*\b|\breturns?\b|\brefund\b/.test(st) ||
       // Producto que LLEGA DAÑADO o no funciona al llegar
       // (auditoría UX 2026-12-14): «si la camara me llega danada
@@ -5670,7 +5693,7 @@ async function buildChatCatalogContextInner(
       /\b(quiero|necesito|busco|comprar|compro|recomiendas?|recomiendame|muestrame|ensename|venden|tienen|hay)\b[^.?!]{0,60}\b(camaras?|kits?|grabador\w*|nvr|dvr|xvr|alarmas?|sensores?|fuentes?|discos?|switch\w*|barreras?|motores?|portero\w*|domos?|bullet|turret|ptz|panel\w*)\b/.test(
         st,
       ) || /\b\d+\s?(mp|megapixeles)\b/.test(st);
-    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || supportTopic || accountAccessTopic || companyAccountTopic || quoteValidityTopic) {
+    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || callbackTopic || supportTopic || accountAccessTopic || companyAccountTopic || quoteValidityTopic) {
       let note =
         locale === "en"
           ? "NOTE: the customer is asking about a STORE POLICY or SERVICE (warranty, monitoring, estimates, shipping, returns, hours, address, payments), NOT about a product. Answer ONLY with the STORE POLICIES from this prompt, briefly and directly. Do not mention products or product prices in this reply."
@@ -5741,6 +5764,12 @@ async function buildChatCatalogContextInner(
           locale === "en"
             ? " The customer is asking to TALK TO A HUMAN. Say YES: a human advisor can help them right away on WhatsApp or by phone at 786-395-1076, Monday to Friday, 8 AM to 5 PM. Never say you cannot connect them with a human without offering that path, and do not show or mention products in this reply."
             : " El cliente pide HABLAR CON UN HUMANO. Dile que SÍ: un asesor humano lo atiende enseguida por WhatsApp o por teléfono al 786-395-1076, de lunes a viernes, de 8 AM a 5 PM. Nunca digas que no puedes conectarlo con un humano sin ofrecerle esa vía, y no muestres ni menciones productos en esta respuesta.";
+      }
+      if (callbackTopic) {
+        note +=
+          locale === "en"
+            ? " The customer is asking to BE CALLED. You cannot place outbound calls: tell them they can call the store at 786-395-1076 (Monday to Friday, 8 AM to 5 PM) or write on WhatsApp, where a human advisor will help them right away. Never promise a callback at a specific time, and do not show or mention products in this reply."
+            : " El cliente pide QUE LO LLAMEN. Tú no puedes hacer llamadas salientes: dile que puede llamar él a la tienda al 786-395-1076 (lunes a viernes, de 8 AM a 5 PM) o escribir por WhatsApp, donde un asesor humano lo atiende enseguida. Nunca prometas una llamada de vuelta a una hora concreta, y no muestres ni menciones productos en esta respuesta.";
       }
       if (supportTopic) {
         note +=
