@@ -5509,13 +5509,54 @@ async function buildChatCatalogContextInner(
     // pregunta por un lector que «acepta tarjetas» de proximidad.
     const paymentMethodTopic =
       /\btarjetas? de (credito|debito)\b|\bcredit cards?\b|\bdebit cards?\b|\bzelle\b|\bpagar\b[^.?!]{0,25}\bcon (tarjeta|zelle|efectivo)\b|\bpay (with|by)\b[^.?!]{0,20}\b(card|cash|zelle)\b|\bdo you accept\b|\bcan i pay\b|\bopciones de pago\b|\bpayment options\b/.test(st) ||
-      (/\b(aceptan|acepta|reciben|recibe)\b[^.?!]{0,25}\b(tarjetas?|efectivo|cash|paypal|transferencias?)\b/.test(st) &&
+      // «aceptan efectivo» a secas (auditoría UX ronda 7,
+      // 2026-12-15): tardaba 32,8 s por el camino largo porque
+      // la forma «aceptan X» exigía además un verbo de pago, y
+      // «efectivo»/«cash» no lo traen. Para efectivo/cash la
+      // forma «aceptan X» basta sola; para tarjetas/PayPal/
+      // transferencias se mantiene la exigencia del verbo de
+      // pago, que es la que protege «este lector acepta
+      // tarjetas de proximidad» (pregunta de producto).
+      /\b(aceptan|acepta|reciben|recibe)\b[^.?!]{0,25}\b(efectivo|cash)\b/.test(st) ||
+      /\b(pago|pagar)\b[^.?!]{0,20}\ben efectivo\b|\bcash payment\b/.test(st) ||
+      (/\b(aceptan|acepta|reciben|recibe)\b[^.?!]{0,25}\b(tarjetas?|paypal|transferencias?)\b/.test(st) &&
         /\bpag\w*\b/.test(st));
+    // HABLAR CON UN HUMANO (auditoría UX ronda 7): «quiero
+    // hablar con un humano» no era tema de ninguna puerta y
+    // cayó a la búsqueda: 30,1 s y 3 tarjetas de DVR sin
+    // relación pegadas a la derivación a WhatsApp. En inglés
+    // «i need to talk to a real person» tardó 33,1 s con 1
+    // tarjeta ajena. Pedir una persona es gestión, no compra:
+    // la salida real es el asesor humano por WhatsApp o al
+    // 786-395-1076, sin productos.
+    const humanTopic =
+      /\b(hablar|pasar|comunicar\w*|contactar|conectar|atender)\b[^.?!]{0,30}\b(humano|persona real|asesor\w*|agente|representante)\b/.test(st) ||
+      /\bquiero (un|una) (humano|asesor|agente|persona)\b|\bnecesito (un|una) (humano|asesor|agente)\b/.test(st) ||
+      /\bagente humano\b|\bpersona real\b|\bhuman agent\b|\breal person\b/.test(st) ||
+      /\btalk to (a |an )?(human|real person|agent|representative|someone)\b|\bspeak (to|with) (a |an )?(human|agent|representative|someone)\b|\bi need a human\b/.test(st);
+    // SOPORTE / EQUIPO QUE DEJÓ DE FUNCIONAR (auditoría UX
+    // ronda 7): «mi camara dejo de funcionar que hago» salía
+    // con 6 tarjetas de cámaras nuevas (16,2 s) en vez de la
+    // vía de garantía, porque la puerta cubría «no funciona»
+    // pero no «dejo de funcionar»; y «tienen soporte tecnico
+    // para configurar mi camara» salía con 6 tarjetas (la
+    // señal genérica de compra lo bloqueaba todo). El cliente
+    // ya TIENE el equipo: la respuesta es la garantía
+    // documentada y el asesor que coordina la ayuda, no una
+    // venta de reemplazo que no pidió.
+    const supportTopic =
+      /\bsoporte tecnico\b|\btechnical support\b|\btech support\b/.test(st) ||
+      /\bmi (camara|camaras|alarma|sistema|grabador|nvr|dvr|xvr|equipo|producto|kit)\b[^.?!]{0,40}\b(dejo de funcionar|dejaron de funcionar|no funciona|no sirve|no prende|no enciende|se dano|esta danad\w*|falla|fallo)\b/.test(st) ||
+      /\b(dejo|dejaron|deja) de funcionar\b/.test(st) ||
+      /\bmy (camera|alarm|system|recorder|nvr|dvr|device|product)\b[^.?!]{0,40}\b(stopped working|not working|doesn'?t work|broke|broken|failed)\b/.test(st) ||
+      /\b(ayuda|help)\b[^.?!]{0,30}\b(configurar|configuracion|instalar|conectar|setup|set up|configure|configuring)\b[^.?!]{0,20}\b(mi|mis|my)\b/.test(st);
     const policyTopic =
       orderStatusTopic ||
       orderCancelTopic ||
       orderChangeTopic ||
       storeVisitTopic ||
+      humanTopic ||
+      supportTopic ||
       paymentMethodTopic ||
       /\bgarantia\b|\bwarranty\b/.test(st) ||
       /\bmonitoreo\b|\bmonitoring\b/.test(st) ||
@@ -5564,7 +5605,7 @@ async function buildChatCatalogContextInner(
       /\b(quiero|necesito|busco|comprar|compro|recomiendas?|recomiendame|muestrame|ensename|venden|tienen|hay)\b[^.?!]{0,60}\b(camaras?|kits?|grabador\w*|nvr|dvr|xvr|alarmas?|sensores?|fuentes?|discos?|switch\w*|barreras?|motores?|portero\w*|domos?|bullet|turret|ptz|panel\w*)\b/.test(
         st,
       ) || /\b\d+\s?(mp|megapixeles)\b/.test(st);
-    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic) {
+    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || supportTopic) {
       let note =
         locale === "en"
           ? "NOTE: the customer is asking about a STORE POLICY or SERVICE (warranty, monitoring, estimates, shipping, returns, hours, address, payments), NOT about a product. Answer ONLY with the STORE POLICIES from this prompt, briefly and directly. Do not mention products or product prices in this reply."
@@ -5629,6 +5670,18 @@ async function buildChatCatalogContextInner(
           locale === "en"
             ? " The customer is asking about VISITING the physical store. Answer with the store address (11629 SW 216th St, Miami, FL 33170) and hours (Monday to Friday, 8 AM to 5 PM) from the store policies. Do not show or mention products in this reply."
             : " El cliente pregunta por VISITAR la tienda física. Responde con la dirección de la tienda (11629 SW 216th St, Miami, FL 33170) y el horario (lunes a viernes, de 8 AM a 5 PM) de las políticas de la tienda. No muestres ni menciones productos en esta respuesta.";
+      }
+      if (humanTopic) {
+        note +=
+          locale === "en"
+            ? " The customer is asking to TALK TO A HUMAN. Say YES: a human advisor can help them right away on WhatsApp or by phone at 786-395-1076, Monday to Friday, 8 AM to 5 PM. Never say you cannot connect them with a human without offering that path, and do not show or mention products in this reply."
+            : " El cliente pide HABLAR CON UN HUMANO. Dile que SÍ: un asesor humano lo atiende enseguida por WhatsApp o por teléfono al 786-395-1076, de lunes a viernes, de 8 AM a 5 PM. Nunca digas que no puedes conectarlo con un humano sin ofrecerle esa vía, y no muestres ni menciones productos en esta respuesta.";
+      }
+      if (supportTopic) {
+        note +=
+          locale === "en"
+            ? " The customer ALREADY HAS the equipment: it stopped working, or they ask for technical support or configuration help. Answer with the documented warranty path (within 1 month it is resolved with the store; after that, directly with the manufacturer; installation labor carries a 2-year warranty on professional wired systems) and offer WhatsApp or phone 786-395-1076 so an advisor can coordinate the help or a service visit. Do not show replacement products or product prices unless the customer explicitly asks to buy."
+            : " El cliente YA TIENE el equipo: dejó de funcionar, o pide soporte técnico o ayuda para configurarlo. Responde con la vía de garantía documentada (dentro de 1 mes se resuelve con la tienda; pasado ese plazo, directo con el fabricante; la mano de obra de instalación tiene garantía de 2 años en sistemas profesionales cableados) y ofrece WhatsApp o el teléfono 786-395-1076 para que un asesor coordine la ayuda o una visita de servicio. No muestres productos de reemplazo ni precios de productos salvo que el cliente pida comprar explícitamente.";
       }
       return { cards: [], contextText: note, productSearch: false };
     }
