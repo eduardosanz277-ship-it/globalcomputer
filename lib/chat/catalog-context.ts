@@ -5634,6 +5634,35 @@ async function buildChatCatalogContextInner(
       /\b(cuanto tiempo|cuanto dura|hasta cuando)\b[^.?!]{0,30}\b(cotiz\w*|presupuesto)\b/.test(st) ||
       /\bquote\b[^.?!]{0,40}\b(valid|expire\w*|expiry|how long)\b/.test(st) ||
       /\bhow long\b[^.?!]{0,30}\bquote\b/.test(st);
+    // PAGO PARCIAL (auditoría UX ronda 12, 2026-12-16): «puedo
+    // pagar la mitad ahora y la mitad cuando recoja» tardó 26,0 s
+    // con 6 tarjetas y «puedo pagar una parte ahora y el resto
+    // despues» 23,6 s con 6 tarjetas, por el camino largo; la
+    // forma en inglés («can i pay half now and half later»)
+    // respondía en 1,5 s. Pagar en partes es política de pago:
+    // la vía documentada es Shop Pay Installments (4 pagos sin
+    // intereses en compras de $50 o más); un arreglo distinto
+    // (mitad ahora y mitad al recoger) no consta documentado y
+    // lo revisa un asesor, sin prometerlo.
+    const partialPaymentTopic =
+      /\bpagar\b[^.?!]{0,35}\b(la mitad|una parte|parcial\w*)\b/.test(st) ||
+      /\b(la mitad|una parte)\b[^.?!]{0,35}\b(ahora|primero|al recoger|cuando recoja|despues)\b/.test(st) ||
+      /\bpago parcial\b|\bpartial payment\b|\bpay (half|part)\b[^.?!]{0,30}\b(now|later)\b/.test(st);
+    // INSTALACIÓN EN SÁBADO / FIN DE SEMANA (auditoría UX ronda
+    // 12, 2026-12-16): «instalan los sabados o solo entre
+    // semana» tardó 42,8 s con 4 tarjetas y «trabajan los fines
+    // de semana para instalar» 32,3 s con 2 tarjetas; en inglés
+    // «do you install on saturdays» respondió «no tengo
+    // información», que es FALSO: la tienda y sus instalaciones
+    // son de lunes a viernes, 8 AM a 5 PM, dato documentado en
+    // las políticas (horario y estimado en sitio). Preguntar el
+    // día de instalación es política de servicio, no compra.
+    const installScheduleTopic =
+      /\b(instalan|instala|instalacion\w*|hacen instalaciones|trabajan|trabaja|atienden)\b[^.?!]{0,45}\b(sabados?|domingos?|fines de semana|fin de semana)\b/.test(st) ||
+      /\b(sabados?|domingos?|fines de semana|fin de semana)\b[^.?!]{0,45}\b(instalan|instala|instalacion\w*|trabajan|atienden)\b/.test(st) ||
+      /\b(install|installation|installations|work|open)\b[^.?!]{0,45}\b(saturdays?|sundays?|weekends?)\b/.test(st) ||
+      /\b(saturdays?|sundays?|weekends?)\b[^.?!]{0,45}\b(install|installation|work)\b/.test(st) ||
+      /\bdo you install on\b/.test(st);
     const policyTopic =
       orderStatusTopic ||
       orderCancelTopic ||
@@ -5645,6 +5674,8 @@ async function buildChatCatalogContextInner(
       accountAccessTopic ||
       companyAccountTopic ||
       quoteValidityTopic ||
+      partialPaymentTopic ||
+      installScheduleTopic ||
       paymentMethodTopic ||
       /\bgarantia\b|\bwarranty\b/.test(st) ||
       /\bmonitoreo\b|\bmonitoring\b/.test(st) ||
@@ -5693,7 +5724,7 @@ async function buildChatCatalogContextInner(
       /\b(quiero|necesito|busco|comprar|compro|recomiendas?|recomiendame|muestrame|ensename|venden|tienen|hay)\b[^.?!]{0,60}\b(camaras?|kits?|grabador\w*|nvr|dvr|xvr|alarmas?|sensores?|fuentes?|discos?|switch\w*|barreras?|motores?|portero\w*|domos?|bullet|turret|ptz|panel\w*)\b/.test(
         st,
       ) || /\b\d+\s?(mp|megapixeles)\b/.test(st);
-    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || callbackTopic || supportTopic || accountAccessTopic || companyAccountTopic || quoteValidityTopic) {
+    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || callbackTopic || supportTopic || accountAccessTopic || companyAccountTopic || quoteValidityTopic || partialPaymentTopic || installScheduleTopic) {
       let note =
         locale === "en"
           ? "NOTE: the customer is asking about a STORE POLICY or SERVICE (warranty, monitoring, estimates, shipping, returns, hours, address, payments), NOT about a product. Answer ONLY with the STORE POLICIES from this prompt, briefly and directly. Do not mention products or product prices in this reply."
@@ -5794,6 +5825,18 @@ async function buildChatCatalogContextInner(
           locale === "en"
             ? " The customer asks HOW LONG a quote is valid. KEY FACT: the PDF quote downloaded from the cart is valid for 15 DAYS from the date it was generated (the PDF itself shows the exact 'valid until' date). Prices reflect the customer's profile at generation time and availability is confirmed when the order is processed. Never say 30 days or any other period, and do not show or mention products in this reply."
             : " El cliente pregunta CUÁNTO TIEMPO vale una cotización. DATO CLAVE: la cotización en PDF que se descarga del carrito vale 15 DÍAS desde la fecha en que se generó (el propio PDF muestra la fecha exacta de «Vigente hasta»). Los precios reflejan el perfil del cliente al momento de generarla y la disponibilidad se confirma cuando se procesa la orden. Nunca digas 30 días ni ningún otro plazo, y no muestres ni menciones productos en esta respuesta.";
+      }
+      if (partialPaymentTopic) {
+        note +=
+          locale === "en"
+            ? " The customer asks about paying PART now and part later. KEY FACT: online payment is by card or Shop Pay Installments, which splits the purchase into 4 interest-free payments on purchases of $50 or more. A different split (for example half now and half at pickup) is NOT a documented online option: an advisor can review it on WhatsApp or by phone at 786-395-1076. Never promise that split, and do not show or mention products in this reply."
+            : " El cliente pregunta por pagar una PARTE ahora y el resto después. DATO CLAVE: en línea se paga con tarjeta o con Shop Pay Installments, que divide la compra en 4 pagos sin intereses en compras de $50 o más. Un arreglo distinto (por ejemplo mitad ahora y mitad al recoger) NO es una opción documentada en línea: lo puede revisar un asesor por WhatsApp o por teléfono al 786-395-1076. Nunca prometas ese arreglo, y no muestres ni menciones productos en esta respuesta.";
+      }
+      if (installScheduleTopic) {
+        note +=
+          locale === "en"
+            ? " The customer asks whether INSTALLATIONS happen on Saturdays, Sundays or weekends. KEY FACT: the store and its installations run Monday to Friday, 8 AM to 5 PM; there are NO weekend installations. Offer WhatsApp or phone 786-395-1076 to schedule the free on-site estimate, normally for the next business day. Never say you have no information about this, and do not show or mention products in this reply."
+            : " El cliente pregunta si las INSTALACIONES se hacen los sábados, domingos o fines de semana. DATO CLAVE: la tienda y sus instalaciones son de lunes a viernes, de 8 AM a 5 PM; NO hay instalaciones en fin de semana. Ofrece WhatsApp o el teléfono 786-395-1076 para agendar el estimado gratuito en sitio, normalmente para el día siguiente laborable. Nunca digas que no tienes información sobre esto, y no muestres ni menciones productos en esta respuesta.";
       }
       return { cards: [], contextText: note, productSearch: false };
     }
