@@ -86,6 +86,125 @@ function detectHandoff(message: string): boolean {
   return HANDOFF_KEYWORDS.some((keyword) => text.includes(keyword));
 }
 
+/**
+ * SANEADOR DE ETIQUETAS DE PRECIO (defecto cazado por Jose en
+ * vivo, 2026-12-16): frente al cliente el precio es solo
+ * «precio»/«price», jamás «precio público», «precio de compañía»,
+ * «public price» ni «business price» — son términos internos del
+ * sistema de dos precios. La raíz ya se corrigió en el prompt y
+ * en el contexto; esto es la red de seguridad sobre el texto
+ * final, por si el modelo reproduce la etiqueta desde cualquier
+ * resto de contexto. Conserva la mayúscula inicial si la frase
+ * la llevaba.
+ */
+function sanitizePriceLabels(reply: string): string {
+  const fix = (replacement: string) => (match: string) =>
+    /^[A-ZÁÉÍÓÚÑ]/.test(match)
+      ? replacement.charAt(0).toUpperCase() + replacement.slice(1)
+      : replacement;
+  return reply
+    .replace(
+      /\bprecio\s+(?:público|publico|de\s+compañía|de\s+compania|compañía|compania)\b/gi,
+      fix("precio"),
+    )
+    .replace(/\b(?:public|business|company)\s+price\b/gi, fix("price"));
+}
+
+/**
+ * PUERTA SOCIAL (defecto cazado por Jose en vivo, 2026-12-16):
+ * un mensaje que es SOLO saludo o fórmula social («buenas
+ * tardes», «hola», «gracias», «ok», «adiós») recibía el contexto
+ * de catálogo entero y podía salir con un kit pegado sin que el
+ * cliente pidiera nada. La puerta es estricta: mensaje corto en
+ * el que TODAS las palabras son vocabulario social y no hay ni
+ * una palabra de producto, servicio o gestión. Esos turnos se
+ * responden sin catálogo, sin modelo y con CERO tarjetas.
+ */
+const SOCIAL_TOKENS = new Set([
+  "hola", "buenas", "buenos", "buen", "dias", "dia", "tardes",
+  "noches", "saludos", "que", "tal", "como", "estas", "esta",
+  "bien", "hello", "hi", "hey", "good", "morning", "afternoon",
+  "evening", "gracias", "muchas", "mil", "te", "lo", "agradezco",
+  "thank", "thanks", "you", "a", "lot", "adios", "hasta",
+  "luego", "pronto", "nos", "vemos", "chao", "bye", "goodbye",
+  "ok", "okay", "vale", "perfecto", "entendido", "dale", "de",
+  "acuerdo", "nada", "hay", "problema", "por", "favor",
+]);
+
+type SocialKind = "greeting" | "thanks" | "farewell" | "ack";
+
+function detectSocialMessage(message: string): SocialKind | null {
+  const tokens = normalizeText(message)
+    .replace(/[^a-z\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  if (tokens.length === 0 || tokens.length > 6) return null;
+  if (!tokens.every((tok) => SOCIAL_TOKENS.has(tok))) return null;
+  if (tokens.some((tok) => tok === "gracias" || tok === "thanks" || tok === "thank")) {
+    return "thanks";
+  }
+  if (
+    tokens.some((tok) =>
+      ["adios", "bye", "goodbye", "chao", "hasta"].includes(tok),
+    )
+  ) {
+    return "farewell";
+  }
+  if (
+    tokens.some((tok) =>
+      ["hola", "buenas", "buenos", "hello", "hi", "hey", "good", "saludos"].includes(tok),
+    )
+  ) {
+    return "greeting";
+  }
+  return "ack";
+}
+
+function socialReply(
+  kind: SocialKind,
+  message: string,
+  locale: Locale,
+): string {
+  const tokens = normalizeText(message)
+    .replace(/[^a-z\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  const en = locale === "en";
+  if (kind === "thanks") {
+    return en
+      ? "You're welcome! If you need anything else, I'm here."
+      : "¡De nada! Si necesitas algo más, aquí estoy.";
+  }
+  if (kind === "farewell") {
+    return en
+      ? "Goodbye! Thanks for reaching out."
+      : "¡Hasta luego! Gracias por escribirnos.";
+  }
+  if (kind === "ack") {
+    return en
+      ? "Got it. What else can I help you with?"
+      : "Perfecto. ¿En qué más puedo ayudarte?";
+  }
+  // Saludo: se devuelve el saludo en la misma franja que usó el
+  // cliente (tardes/noches/días) y se pregunta en qué ayudar.
+  if (tokens.includes("tardes") || tokens.includes("afternoon")) {
+    return en
+      ? "Good afternoon! How can I help you?"
+      : "¡Buenas tardes! ¿En qué puedo ayudarte?";
+  }
+  if (tokens.includes("noches") || tokens.includes("evening")) {
+    return en
+      ? "Good evening! How can I help you?"
+      : "¡Buenas noches! ¿En qué puedo ayudarte?";
+  }
+  if (tokens.includes("dias") || tokens.includes("morning")) {
+    return en
+      ? "Good morning! How can I help you?"
+      : "¡Buenos días! ¿En qué puedo ayudarte?";
+  }
+  return en ? "Hello! How can I help you?" : "¡Hola! ¿En qué puedo ayudarte?";
+}
+
 const NO_RESULTS_RE =
   /no tengo informacion|no hay informacion|no se encontr|no encontre ningun|no contamos con|no tenemos (ese|esa|esos|esas|ningun)|no hay (ningun|ninguna) (producto|camara|modelo)|no tengo[^.]{0,90}catalogo|no tenemos[^.]{0,90}catalogo|no hay[^.]{0,90}en el catalogo|no veo[^.]{0,60}(en el catalogo|ese producto|esa camara|ese modelo)|don['’]?t have information|no information about|don['’]?t have[^.]{0,80}catalog|we don['’]?t (have|carry)[^.]{0,80}catalog|couldn['’]?t find|could not find|no results found|not (available|found) in (the|our) catalog/;
 const CONTRAST_RE = /\bpero\b|sin embargo|alternativ|\bbut\b|however|aunque/;
@@ -288,6 +407,43 @@ export async function handleChatMessage(
       : null;
 
   const handoff = detectHandoff(message);
+
+  // PUERTA SOCIAL (2026-12-16): un saludo o fórmula social a
+  // secas se responde en el acto, sin construir el contexto de
+  // catálogo y sin llamar al modelo: cero tarjetas y sin la
+  // latencia del turno de producto. Con datos de contacto en el
+  // mensaje no entra (ese turno es un lead y sigue su vía).
+  const socialKind =
+    !contact.email && !contact.phone
+      ? detectSocialMessage(message)
+      : null;
+  if (socialKind) {
+    const socialText = socialReply(socialKind, message, locale);
+    void persistMessage({
+      sessionId: input.sessionId,
+      locale,
+      role: "user",
+      content: message,
+    });
+    void persistMessage({
+      sessionId: input.sessionId,
+      locale,
+      role: "assistant",
+      content: socialText,
+    });
+    return {
+      reply: socialText,
+      products: [],
+      whatsappUrl: buildChatWhatsappUrl(
+        locale === "en"
+          ? `Hi, I was using the store chat and I need help with: ${message}`
+          : `Hola, estaba en el chat de la tienda y necesito ayuda con: ${message}`,
+      ),
+      handoff: false,
+      llmConfigured: isChatLlmConfigured(),
+    };
+  }
+
   const catalogPromise = buildChatCatalogContext(
     message,
     locale,
@@ -401,7 +557,7 @@ export async function handleChatMessage(
           AVAILABILITY_DENIAL_RE.test(normalizeText(reply).slice(0, 160)))
       : false;
   if (reply && verifiedResult && (deniedResults || verifiedTextConflict)) {
-    const priceLabel = locale === "en" ? "public price" : "precio público";
+    const priceLabel = locale === "en" ? "price" : "precio";
     const lines = effectiveCards
       .slice(0, 4)
       .map(
@@ -446,8 +602,8 @@ export async function handleChatMessage(
     if (!identifiesRef) {
       reply =
         locale === "en"
-          ? `The one you are pointing to is ${ref.name} (SKU ${ref.sku}, ${ref.brand}) — public price $${pricePlain}.`
-          : `La que señalas es ${ref.name} (SKU ${ref.sku}, ${ref.brand}) — precio público $${pricePlain}.`;
+          ? `The one you are pointing to is ${ref.name} (SKU ${ref.sku}, ${ref.brand}) — price $${pricePlain}.`
+          : `La que señalas es ${ref.name} (SKU ${ref.sku}, ${ref.brand}) — precio $${pricePlain}.`;
     }
   }
 
@@ -470,8 +626,8 @@ export async function handleChatMessage(
     if (!identifiesExact) {
       reply = [
         locale === "en"
-          ? `Yes, we have the ${exact.name} (SKU ${exact.sku}, ${exact.brand}) — public price $${pricePlain}.`
-          : `Sí, tenemos el ${exact.name} (SKU ${exact.sku}, ${exact.brand}) — precio público $${pricePlain}.`,
+          ? `Yes, we have the ${exact.name} (SKU ${exact.sku}, ${exact.brand}) — price $${pricePlain}.`
+          : `Sí, tenemos el ${exact.name} (SKU ${exact.sku}, ${exact.brand}) — precio $${pricePlain}.`,
         reply,
       ].join("\n\n");
     }
@@ -544,6 +700,11 @@ export async function handleChatMessage(
       ];
     }
   }
+
+  // Red de seguridad final: ninguna etiqueta de tipo de precio
+  // («público», «de compañía», «public/business price») sale al
+  // cliente, venga de la capa que venga.
+  reply = sanitizePriceLabels(reply);
 
   void persistMessage({
     sessionId: input.sessionId,

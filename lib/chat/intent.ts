@@ -135,7 +135,7 @@ const INTENT_SYSTEM_PROMPT = [
   "- \"recorder_dvr\": el grabador de cámaras ANÁLOGAS (coaxiales, Turbo HD, TVI, BNC).",
   "- \"recorder_nvr\": el grabador de cámaras IP (de red, PoE).",
   "- \"recorder\": el grabador sin que se sepa la tecnología.",
-  "- \"kit\": kit o sistema completo de cámaras con su grabador.",
+  "- \"kit\": kit o sistema completo de cámaras con su grabador. TAMBIÉN cuando el cliente pide una CANTIDAD de cámaras para su casa o negocio («quiero 6 cámaras con cable de red para mi casa») aunque no diga la palabra kit: pide el sistema de esa cantidad, con query.channels = esa cantidad.",
   "- \"alarm\": dispositivos de alarma (sensores, contactos, hub/panel, sirenas, teclados, repetidores).",
   "- \"gate\": motores/operadores y automatización de portones y barreras.",
   "- \"intercom\": videoporteros, timbres con cámara, intercomunicadores, estaciones de puerta.",
@@ -160,8 +160,8 @@ const INTENT_SYSTEM_PROMPT = [
   "query.offlineCellular: true si el cliente pide cámaras que funcionen SIN internet, en CUALQUIERA de sus formulaciones: «sin internet», «que no utilicen/usen/necesiten internet», «para un lugar donde no hay internet», «no tengo internet», «sin acceso a internet», «sin conexión», «cámaras con chip» o «con tarjeta SIM» (el chip ES la tarjeta SIM), «cámara celular», «cameras without internet», «no internet». DOCTRINA DE LA TIENDA: la cámara que no usa internet NO es la análoga por ese hecho — la respuesta real de esta tienda es la cámara CELULAR 4G/LTE, que es tecnología IP y se ve desde el teléfono por la red celular. NUNCA pongas technology \"analog\" porque el cliente dijo «sin internet»: \"analog\" exige que nombre la tecnología análoga (análoga, Turbo HD, TVI, coaxial, BNC). Con offlineCellular true, los conceptos incluyen siempre \"camara 4g\", \"4g camera\", \"camara celular\" y \"lte camera\" (y \"camara solar 4g\" si además no hay luz o pide solar).",
   "PETICIONES POR CASO DE USO (el cliente describe el problema, no el producto; interprétalo): «quiero ver mi patio/entrada/negocio de noche» = camera (la visión nocturna va en los conceptos: \"camara vision nocturna\", \"night vision camera\"); «algo discreto, que no se vea» = camera con format \"turret\" o \"dome\"; «quiero vigilar a los empleados / el local por dentro» = camera; «que grabe aunque se vaya la luz» = powerBackup true (y solar true si además no hay servicio eléctrico o es una finca/campo); «para una finca/campo sin luz ni internet» = camera con solar true y offlineCellular true; «algo pa que no se apague el sistema» = power con powerBackup true.",
   "REGLA DE «ALGO PARA UN LUGAR»: cuando el cliente pide «algo para» un lugar o una parte del lugar (la entrada del negocio, el frente de la casa, la puerta, el patio, el parqueo) sin nombrar ningún dispositivo, quiere VIGILAR ese lugar: family \"camera\" y conceptos de cámara de seguridad (\"camara de seguridad\", \"security camera\", \"camara exterior\"). Solo es \"access\" o \"intercom\" si nombra el control de acceso o la comunicación (cerradura, lector, huella, tarjeta, timbre, videoportero, abrir la puerta a distancia). NUNCA emitas conceptos como «panel de entrada» o «entrada» a secas por esta clase de pedido: eso encuentra repuestos de paneles, no lo que el cliente quiere.",
-  "query.resolutionMp: los megapíxeles pedidos como número (5 por «5 mp», «5 megapixeles», «la de 5»; 8 por «4K»).",
-  "query.channels: cuántas cámaras/canales debe soportar el grabador o el kit, EXACTAMENTE el número que dice el cliente («un servidor para 4 cámaras» = 4; «grabador de 16 canales» = 16; «kit de 8» = 8).",
+  "query.resolutionMp: los megapíxeles pedidos como número, SOLO cuando el número va ATADO a la resolución (5 por «5 mp», «5 megapixeles»; 8 por «4K»; «la de 5» SOLO cuando se refiere a una cámara ya en contexto). Un número que CUENTA cámaras NO es resolución aunque el cliente no diga «mp» en ninguna parte: «quiero 6 camaras», «que sean 6», «necesito 8 para mi negocio» cuentan cámaras y van en channels, con resolutionMp null.",
+  "query.channels: cuántas cámaras/canales debe soportar el grabador o el kit, EXACTAMENTE el número que dice el cliente («un servidor para 4 cámaras» = 4; «grabador de 16 canales» = 16; «kit de 8» = 8). TAMBIÉN cuando el cliente pide una CANTIDAD de cámaras para su casa o negocio sin nombrar kit ni grabador («quiero camaras de seguridad para mi casa quiero que sean 6 con cable de red» = channels 6): ese número cuenta cámaras, NO es megapíxeles, y en ese caso family es \"kit\" con channels = esa cantidad, porque lo que pide es el sistema completo de ese tamaño.",
   "query.capacityKg: el peso del portón en kg cuando lo dice («motor para 400 kg» = 400).",
   "query.format: \"bullet\" (bala), \"turret\" (torreta), \"dome\" (domo), \"ptz\" (la que se mueve/gira/hace zoom, speed dome).",
   "query.colorNight: true si pide ver de noche A COLOR (ColorVu, full color). query.audio: true si pide micrófono/audio. query.poe: true si pide PoE. query.solar: true si pide panel solar / que funcione con el sol. query.powerBackup: true si pide UPS o respaldo de energía. query.bulkCable: true si pide cable por rollo/bobina/a granel. query.autoTracking: true si pide seguimiento automático de personas/vehículos.",
@@ -387,13 +387,15 @@ export async function interpretChatIntent(input: {
         // sola (latencia, entrenamiento 2026-12-15).
         timeoutMs: 8_000,
       }).catch(() => null);
-    // Carrera con salida temprana (latencia 2026-12-15): las dos
-    // pasadas salen en paralelo como siempre, pero si la PRIMERA
-    // que vuelve ya trae una interpretación completa (familia
-    // estructurada o 4+ conceptos), la segunda solo se espera
-    // 800 ms más para enriquecer la unión: la cola larga de la
-    // pasada lenta dejaba de mandar en el turno. Si la primera
-    // vuelve flaca, se espera a la segunda entera, como antes.
+    // Carrera con salida temprana (latencia 2026-12-15,
+    // endurecida 2026-12-16): las dos pasadas salen en paralelo,
+    // pero si la PRIMERA que vuelve ya trae una interpretación
+    // completa (familia estructurada o 4+ conceptos), el turno se
+    // queda con ESA SOLA pasada y no espera nada a la segunda:
+    // la espera de enriquecimiento (800 ms de gracia) más la
+    // redacción dejaban el turno de producto en 8-12 s. La unión
+    // de dos pasadas solo se paga cuando la primera vuelve flaca:
+    // ahí se espera a la segunda entera, como antes.
     const passA = call();
     const passB = call();
     const firstDone = await Promise.race([
@@ -409,12 +411,7 @@ export async function interpretChatIntent(input: {
         firstParsed.concepts.length >= 4);
     let secondRaw: string | null;
     if (firstComplete) {
-      secondRaw = await Promise.race([
-        firstDone.other,
-        new Promise<null>((resolve) =>
-          setTimeout(() => resolve(null), 800),
-        ),
-      ]);
+      secondRaw = null;
     } else {
       secondRaw = await firstDone.other;
     }

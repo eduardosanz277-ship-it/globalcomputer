@@ -15,7 +15,7 @@ import {
 /**
  * Contexto de catálogo para el chatbot. REGLA DE SEGURIDAD: los DTO de
  * este módulo NUNCA incluyen price_business, stock ni ningún dato interno;
- * solo el precio público (price_client) puede salir hacia el modelo o
+ * solo el precio (price_client) puede salir hacia el modelo o
  * hacia el widget.
  *
  * La recuperación es consciente de ATRIBUTOS: detecta marca, resolución,
@@ -122,7 +122,7 @@ export type ChatCatalogContext = {
    * prompt del sistema para que las referencias («la segunda»,
    * «ese») y las correcciones se resuelvan contra lo hablado, no
    * contra el turno suelto. Solo lleva datos públicos (nombre,
-   * SKU, precio público) resueltos contra el catálogo vivo.
+   * SKU, precio) resueltos contra el catálogo vivo.
    */
   conversationState?: string;
 };
@@ -292,7 +292,7 @@ async function productDetailText(
 
     const lines = [
       `PRODUCTO: ${name} (SKU ${detail.sku}, marca ${brand})`,
-      `Precio público: $${detail.price_client.toFixed(2)}`,
+      `Precio: $${detail.price_client.toFixed(2)}`,
       "Tarjeta: el cliente ve este producto en una tarjeta con foto, precio y enlace bajo tu respuesta; no escribas su URL.",
     ];
     if (description) lines.push(`Descripción: ${description}`);
@@ -334,13 +334,13 @@ async function buildContextFromCards(
   const listing = cards
     .map(
       (c) =>
-        `- ${c.name} (SKU ${c.sku}, ${c.brand}) — precio público $${c.price.toFixed(2)} — ${c.url}`,
+        `- ${c.name} (SKU ${c.sku}, ${c.brand}) — precio $${c.price.toFixed(2)} — ${c.url}`,
     )
     .join("\n");
 
   const contextText = [
     ...headerLines,
-    "PRODUCTOS DEL CATÁLOGO RELACIONADOS CON LA CONSULTA (datos reales, precios públicos):",
+    "PRODUCTOS DEL CATÁLOGO RELACIONADOS CON LA CONSULTA (datos reales, precios):",
     listing,
     ...(detailTexts.length
       ? ["", "FICHAS DE LOS PRIMEROS RESULTADOS:", ...detailTexts]
@@ -486,6 +486,14 @@ type DetectedAttributes = {
   alarmDevice: AlarmDevice | null;
   channels: number | null;
   /**
+   * La cantidad de cámaras salió de un patrón SUELTO (un número
+   * junto a las cámaras sin unidad ni verbo de conteo claro): el
+   * turno se marca para que el modelo presente el kit de esa
+   * cantidad Y pregunte si además quiere una resolución, sin
+   * asumir megapíxeles (defecto cazado por Jose, 2026-12-16).
+   */
+  cameraCountAmbiguous: boolean;
+  /**
    * Puertos pedidos de un equipo de red («switch de 8 puertos»):
    * el análogo a `channels` para switches/routers. Sin atributo
    * propio, el conteo no se validaba contra el registro y un
@@ -534,6 +542,7 @@ function emptyPartial(): PartialAttributes {
     kind: null,
     alarmDevice: null,
     channels: null,
+    cameraCountAmbiguous: false,
     ports: null,
     poe: false,
     technology: null,
@@ -870,6 +879,83 @@ function bareNumberMp(message: string): number | null {
     const next = tokens[i + 1];
     if (next && BARE_NUMBER_NEXT_STOP.has(next)) continue;
     return value;
+  }
+  return null;
+}
+
+/**
+ * CANTIDAD de cámaras pedida en el mensaje (defecto cazado por
+ * Jose en vivo, 2026-12-16): «quiero camaras de seguridad para
+ * mi casa quiero que sean 6 con cable se red» pide SEIS cámaras
+ * y el chat recomendó cámaras sueltas de 6 MP, porque el conteo
+ * solo se leía con la familia kit/grabador ya fijada y el número
+ * suelto lo reclamaba la resolución. Este detector lee la
+ * cantidad como la dice el cliente:
+ * - FIRME: el número pegado a su unidad («6 camaras») o tras un
+ *   verbo de conteo («que sean 6», «quiero 6», «necesito 6»,
+ *   «serian 6») en un mensaje que habla de cámaras.
+ * - SUELTA (ambigua): un número sin unidad ni verbo en un
+ *   mensaje de cámaras y SIN resolución explícita en el mismo
+ *   mensaje («camaras para mi casa, de 6, con cable»): cuenta
+ *   como cantidad, pero el turno se marca ambiguo para que el
+ *   modelo presente el kit de esa cantidad y pregunte si además
+ *   quiere una resolución, sin asumir megapíxeles.
+ * Guarda dura: un número seguido de su unidad de resolución
+ * («6 mp», «6 megapixeles») NUNCA es cantidad, y un número que
+ * ya leyó la capacidad de un disco («disco de 6 tb» lo lee la
+ * clase de almacenamiento) tampoco. Recibe el texto ya
+ * normalizado por scoringText.
+ */
+function detectCameraCount(
+  t: string,
+): { count: number; ambiguous: boolean } | null {
+  if (!/\bcamaras?\b|\bcameras?\b/.test(t)) return null;
+  const tokens = t
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  const resolutionUnit = (tok: string | undefined): boolean =>
+    tok !== undefined &&
+    /^(mp|megapixel|megapixeles|megapixels)$/.test(tok);
+  // 1) Adyacente: «6 camaras», «6 cámaras».
+  const adjacent = t.match(/(\d{1,3})\s*-?\s*(?:camaras|cameras)\b/);
+  if (adjacent) {
+    const n = parseInt(adjacent[1], 10);
+    if (n >= 1 && n <= 128) return { count: n, ambiguous: false };
+  }
+  // 2) Con verbo de conteo: «que sean 6», «quiero 6»,
+  // «necesito 6», «serian 6», «ocupo 6», «busco 6».
+  for (let i = 0; i < tokens.length; i++) {
+    if (!/^\d{1,3}$/.test(tokens[i])) continue;
+    const prev = tokens[i - 1];
+    const prevTwo = `${tokens[i - 2] ?? ""} ${prev ?? ""}`.trim();
+    const isCountVerb =
+      prev !== undefined &&
+      /^(sean|quiero|necesito|ocupo|busco|serian|seria|ponme|quiero)$/.test(
+        prev,
+      ) &&
+      prevTwo !== "la de" &&
+      prev !== "de";
+    if (!isCountVerb) continue;
+    if (resolutionUnit(tokens[i + 1])) continue;
+    const n = parseInt(tokens[i], 10);
+    if (n >= 1 && n <= 128) return { count: n, ambiguous: false };
+  }
+  // 3) Suelto: un número sin unidad en un mensaje de cámaras y
+  // sin resolución explícita en el mismo mensaje. «La de 5» NO
+  // entra: es la referencia a una cámara ya en contexto (su
+  // resolución), no un conteo.
+  if (parseResolutionMp(t) !== null) return null;
+  for (let i = 0; i < tokens.length; i++) {
+    if (!/^\d{1,2}$/.test(tokens[i])) continue;
+    const n = parseInt(tokens[i], 10);
+    if (n < 1 || n > 32) continue;
+    const next = tokens[i + 1];
+    if (next && BARE_NUMBER_NEXT_STOP.has(next)) continue;
+    if (resolutionUnit(next)) continue;
+    const prevTwo = `${tokens[i - 2] ?? ""} ${tokens[i - 1] ?? ""}`.trim();
+    if (prevTwo === "la de" || prevTwo === "el de") continue;
+    return { count: n, ambiguous: true };
   }
   return null;
 }
@@ -1230,6 +1316,31 @@ function parseAttributesFromText(text: string): PartialAttributes {
     attrs.storageDevice = true;
   }
 
+  // CANTIDAD DE CÁMARAS COMO SISTEMA (defecto cazado por Jose
+  // en vivo, 2026-12-16): cuando el cliente pide N cámaras para
+  // su casa o negocio, pide el SISTEMA de N cámaras, no N
+  // cámaras sueltas ni una resolución de N megapíxeles. La
+  // cantidad manda: la familia cámara se promueve a kit con
+  // channels = N y la maquinaria de kits de abajo devuelve el
+  // kit exacto de esa cantidad como recomendación principal.
+  // Guardas: si el mensaje nombra el grabador («servidor»,
+  // «grabador», NVR/DVR), el conteo es de ESE producto y lo leen
+  // las vías de siempre, sin promoción; y las clases-sustantivo
+  // (disco, fuente, red, respaldo) ya anularon la familia arriba
+  // si eran el sujeto, así que aquí la familia cámara es el
+  // pedido mismo.
+  const cameraCount = detectCameraCount(t);
+  if (
+    cameraCount &&
+    cameraCount.count >= 2 &&
+    attrs.kind === "camera" &&
+    !/\bgrabador|servidor|\bserver\b|\bnvr\b|\bdvr\b|\bxvr\b|recorder/.test(t)
+  ) {
+    attrs.kind = "kit";
+    attrs.channels = cameraCount.count;
+    attrs.cameraCountAmbiguous = cameraCount.ambiguous;
+  }
+
   const channelsMatch = t.match(
     /(\d{1,3})\s*-?\s*(?:camaras|canales|channels?|ch)\b/,
   );
@@ -1476,6 +1587,9 @@ async function detectAttributes(
           : (current.kind ?? fromHistory.kind),
         alarmDevice: current.alarmDevice ?? fromHistory.alarmDevice,
         channels: current.channels ?? fromHistory.channels,
+        // La ambigüedad cantidad/resolución es del turno ACTUAL:
+        // no se hereda de turnos anteriores.
+        cameraCountAmbiguous: current.cameraCountAmbiguous,
         ports: current.ports ?? fromHistory.ports,
         poe: current.poe || fromHistory.poe,
         technology: current.technology ?? fromHistory.technology,
@@ -1514,7 +1628,15 @@ async function detectAttributes(
     (merged.kind === "camera" || merged.technology !== null)
   ) {
     const bare = bareNumberMp(message);
-    if (bare !== null) merged.resolutionMp = bare;
+    // Un número ya reclamado como CANTIDAD de cámaras por el
+    // detector determinista NUNCA se lee como resolución: era el
+    // segundo camino por el que el «que sean 6» de Jose terminaba
+    // como 6 MP con la familia ya promovida a kit (defecto
+    // 2026-12-16).
+    const claimed = detectCameraCount(scoringText(message));
+    if (bare !== null && !(claimed && claimed.count === bare)) {
+      merged.resolutionMp = bare;
+    }
   }
 
   let brandIds: string[] = [];
@@ -1763,8 +1885,21 @@ async function mergeIntentIntoAttrs(
   const inMessage = (v: number) => numberAppearsIn(v, [message]);
   const inConversation = (v: number) =>
     numberAppearsIn(v, [message, ...historyTexts]);
+  // Un número reclamado como CANTIDAD de cámaras por el detector
+  // determinista (y ya fijado como channels) no se adopta como
+  // resolución interpretada: el intérprete leía el «6» de «que
+  // sean 6» como 6 MP y el ancla lo fijaba sobre el kit correcto
+  // (defecto cazado por Jose, 2026-12-16). Si la resolución vino
+  // escrita con su unidad («6 mp»), la capa determinista ya la
+  // leyó en out.resolutionMp y esta adopción no hace falta.
+  const countClaim = detectCameraCount(scoringText(message));
   if (
     q.resolutionMp !== null &&
+    !(
+      countClaim &&
+      countClaim.count === q.resolutionMp &&
+      out.channels === q.resolutionMp
+    ) &&
     inConversation(q.resolutionMp) &&
     (out.resolutionMp === null ||
       (q.refinesPrevious && inMessage(q.resolutionMp)))
@@ -3728,6 +3863,13 @@ async function attributeSearch(
             : "OJO: el cliente nombró el producto en lenguaje coloquial (por ejemplo «servidor» por el grabador). Los productos de abajo SON el producto que pidió, con su nombre técnico de catálogo: preséntalos como la respuesta directa a su pedido, NO como «alternativas cercanas» ni digas que no tienes lo que pidió.",
         ]
       : []),
+    ...(attrs.cameraCountAmbiguous && attrs.channels !== null
+      ? [
+          locale === "en"
+            ? `NOTE: the customer mentioned the number ${attrs.channels} together with cameras without making fully clear whether it is the NUMBER of cameras or a resolution. The kits below are for that NUMBER of cameras: present the kit for that quantity FIRST, and briefly ASK whether they also want a specific resolution (megapixels). Do NOT present that number as megapixels.`
+            : `OJO: el cliente mencionó el número ${attrs.channels} junto a las cámaras sin dejar del todo claro si es la CANTIDAD de cámaras o una resolución. Los kits de abajo son para esa CANTIDAD de cámaras: presenta primero el kit de esa cantidad y pregúntale en breve si además quiere una resolución concreta (megapíxeles). NO presentes ese número como megapíxeles.`,
+        ]
+      : []),
     ...(attrs.excludedBrandLabels.length > 0
       ? [
           `MARCA EXCLUIDA POR EL CLIENTE: ${attrs.excludedBrandLabels.join(" / ")}. No presentes ni menciones productos de esa marca como opción.`,
@@ -3754,13 +3896,13 @@ async function attributeSearch(
       const notes: string[] = [];
       if (s.matched.length > 0) notes.push(`Cumple: ${s.matched.join(", ")}`);
       if (s.missing.length > 0) notes.push(`No consta: ${s.missing.join(", ")}`);
-      return `- ${s.card.name} (SKU ${s.card.sku}, ${s.card.brand}) — precio público $${s.card.price.toFixed(2)} — ${s.card.url}${notes.length ? ` [${notes.join(" · ")}]` : ""}`;
+      return `- ${s.card.name} (SKU ${s.card.sku}, ${s.card.brand}) — precio $${s.card.price.toFixed(2)} — ${s.card.url}${notes.length ? ` [${notes.join(" · ")}]` : ""}`;
     })
     .join("\n");
 
   const contextText = [
     ...headerLines,
-    "PRODUCTOS DEL CATÁLOGO QUE MEJOR CUMPLEN LO PEDIDO (datos reales, precios públicos):",
+    "PRODUCTOS DEL CATÁLOGO QUE MEJOR CUMPLEN LO PEDIDO (datos reales, precios):",
     listing,
     ...(detailTexts.length
       ? ["", "FICHAS DE LOS PRIMEROS RESULTADOS:", ...detailTexts]
@@ -4283,13 +4425,13 @@ async function conceptSearch(
         notes.push(`Cumple: ${s.base.matched.join(", ")}`);
       if (s.base.missing.length > 0)
         notes.push(`No consta: ${s.base.missing.join(", ")}`);
-      return `- ${s.base.card.name} (SKU ${s.base.card.sku}, ${s.base.card.brand}) — precio público $${s.base.card.price.toFixed(2)} — ${s.base.card.url}${notes.length ? ` [${notes.join(" · ")}]` : ""}`;
+      return `- ${s.base.card.name} (SKU ${s.base.card.sku}, ${s.base.card.brand}) — precio $${s.base.card.price.toFixed(2)} — ${s.base.card.url}${notes.length ? ` [${notes.join(" · ")}]` : ""}`;
     })
     .join("\n");
 
   const contextText = [
     ...headerLines,
-    "PRODUCTOS DEL CATÁLOGO QUE CORRESPONDEN A LO PEDIDO (datos reales, precios públicos):",
+    "PRODUCTOS DEL CATÁLOGO QUE CORRESPONDEN A LO PEDIDO (datos reales, precios):",
     listing,
     ...(detailTexts.length
       ? ["", "FICHAS DE LOS PRIMEROS RESULTADOS:", ...detailTexts]
@@ -4400,6 +4542,7 @@ function emptyDetectedAttributes(): DetectedAttributes {
     kind: null,
     alarmDevice: null,
     channels: null,
+    cameraCountAmbiguous: false,
     ports: null,
     poe: false,
     technology: null,
@@ -4802,7 +4945,7 @@ function buildConversationStateText(
     );
     last.forEach((c, i) => {
       lines.push(
-        `${i + 1}. ${c.name} (SKU ${c.sku}, ${c.brand}) — ${en ? "public price" : "precio público"} $${c.price.toFixed(2)}`,
+        `${i + 1}. ${c.name} (SKU ${c.sku}, ${c.brand}) — ${en ? "price" : "precio"} $${c.price.toFixed(2)}`,
       );
     });
     const earlier = shownTurns.slice(0, -1).flat();
@@ -5051,7 +5194,7 @@ async function findConfigurableWithDisk(
  * composición elige, SOLO de la marca pedida, el núcleo del
  * sistema (el Hub) y un representante real de cada dispositivo
  * básico (contacto de puerta, movimiento, teclado, sirena,
- * control remoto), cada uno con su precio público real, y la
+ * control remoto), cada uno con su precio real, y la
  * nota obliga a presentarlo como kit armado por componentes
  * con su total, nunca como un producto-kit que no existe.
  * Para kits de cámaras de una marca sin producto-kit: cámaras
@@ -5157,8 +5300,8 @@ async function composeKitByComponents(
   const total = cards.reduce((sum, c) => sum + c.price, 0);
   const note =
     locale === "en"
-      ? `KIT BUILT FROM COMPONENTS: the catalog has NO single "kit" product from ${brandLabel} for this: the brand sells the system BY COMPONENTS. The products below are REAL ${brandLabel} components picked to build the system the customer asked for${systemKind === "alarm" ? ", with the Hub/panel FIRST as the brain of the system" : ""}. Present them as a kit built from components: list each component with its public price and give the TOTAL of the set, $${total.toFixed(2)}. Say clearly that it is a kit assembled from separate components (not one boxed product) and that quantities and devices can be adjusted. Do NOT just say you don't have the kit without offering this composition.`
-      : `KIT ARMADO POR COMPONENTES: en el catálogo NO existe un producto «kit» de ${brandLabel} para esto: la marca vende el sistema POR COMPONENTES. Los productos de abajo son componentes REALES de ${brandLabel} elegidos para armar el sistema que el cliente pidió${systemKind === "alarm" ? ", con el Hub/panel PRIMERO como el cerebro del sistema" : ""}. Preséntalos como un kit armado por componentes: lista cada componente con su precio público y da el TOTAL del conjunto, $${total.toFixed(2)}. Di con claridad que es un kit armado con componentes por separado (no un solo producto en caja) y que se pueden ajustar las cantidades y los dispositivos. NO digas solo que no tienes el kit sin ofrecer esta composición.`;
+      ? `KIT BUILT FROM COMPONENTS: the catalog has NO single "kit" product from ${brandLabel} for this: the brand sells the system BY COMPONENTS. The products below are REAL ${brandLabel} components picked to build the system the customer asked for${systemKind === "alarm" ? ", with the Hub/panel FIRST as the brain of the system" : ""}. Present them as a kit built from components: list each component with its price and give the TOTAL of the set, $${total.toFixed(2)}. Say clearly that it is a kit assembled from separate components (not one boxed product) and that quantities and devices can be adjusted. Do NOT just say you don't have the kit without offering this composition.`
+      : `KIT ARMADO POR COMPONENTES: en el catálogo NO existe un producto «kit» de ${brandLabel} para esto: la marca vende el sistema POR COMPONENTES. Los productos de abajo son componentes REALES de ${brandLabel} elegidos para armar el sistema que el cliente pidió${systemKind === "alarm" ? ", con el Hub/panel PRIMERO como el cerebro del sistema" : ""}. Preséntalos como un kit armado por componentes: lista cada componente con su precio y da el TOTAL del conjunto, $${total.toFixed(2)}. Di con claridad que es un kit armado con componentes por separado (no un solo producto en caja) y que se pueden ajustar las cantidades y los dispositivos. NO digas solo que no tienes el kit sin ofrecer esta composición.`;
   const ctx = await buildContextFromCards(cards, locale, [note]);
   return { ...ctx, productSearch: true };
 }
@@ -5335,8 +5478,8 @@ async function buildChatCatalogContextInner(
             .slice(0, 3);
           const ctx = await buildContextFromCards([exact, ...related], locale, [
             en
-              ? `EXACT MODEL FOUND: the customer asked for the model ${exact.sku}, which IS in the catalog: ${exact.name}, public price $${exact.price.toFixed(2)}. Answer with THIS product and THIS price first. The other products below are only related alternatives, not the asked model.`
-              : `MODELO EXACTO ENCONTRADO: el cliente preguntó por el modelo ${exact.sku}, que SÍ está en el catálogo: ${exact.name}, precio público $${exact.price.toFixed(2)}. Responde con ESTE producto y ESTE precio primero. Los demás productos de abajo son solo alternativas relacionadas, no el modelo pedido.`,
+              ? `EXACT MODEL FOUND: the customer asked for the model ${exact.sku}, which IS in the catalog: ${exact.name}, price $${exact.price.toFixed(2)}. Answer with THIS product and THIS price first. The other products below are only related alternatives, not the asked model.`
+              : `MODELO EXACTO ENCONTRADO: el cliente preguntó por el modelo ${exact.sku}, que SÍ está en el catálogo: ${exact.name}, precio $${exact.price.toFixed(2)}. Responde con ESTE producto y ESTE precio primero. Los demás productos de abajo son solo alternativas relacionadas, no el modelo pedido.`,
           ]);
           return { ...ctx, exactCard: exact, productSearch: true };
         }
@@ -5956,9 +6099,49 @@ async function buildChatCatalogContextInner(
       /\bnumero de whatsapp\b|\bwhatsapp number\b/.test(st) ||
       /\bdo you have whatsapp\b|\bcan i (text|message|write)\b[^.?!]{0,20}\bwhatsapp\b/.test(st) ||
       /\bpuedo escribir\b[^.?!]{0,20}\bwhatsapp\b/.test(st);
+    // TARJETAS DE REGALO (definición de Jose, 2026-12-16): la
+    // tienda NO vende tarjetas de regalo por ahora. Sin puerta,
+    // «tienen targetas de regalo?» (con la falta de ortografía
+    // del dictado) caía a la búsqueda y pegaba tarjetas de
+    // ACCESO por la palabra «tarjeta». La alternación cubre la
+    // falta habitual «targeta».
+    const giftCardTopic =
+      /\b(tarjetas?|targetas?)\s+de\s+regalo\b|\btarjetas?\s+regalo\b|\bgift\s?cards?\b/.test(st);
+    // PARQUEO (definición de Jose, 2026-12-16): SÍ hay parqueo
+    // para clientes frente a la tienda. Solo entra por la vía
+    // policyTopic (con la guarda de señal de compra): «quiero
+    // camaras para un parqueo grande» es un pedido de cámaras
+    // para un estacionamiento, no esta pregunta, y trae señal
+    // de compra que lo deja fuera.
+    const parkingTopic =
+      /\bparqueo\b|\bestacionamiento\b|\bparking\b|\baparcar\b|\bestacionar\b|\bdonde (parqueo|estaciono|aparco)\b|\bwhere (can i|to) park\b|\bpark my car\b/.test(st);
+    // EQUIPOS USADOS (definición de Jose, 2026-12-16): la
+    // tienda NO vende equipos usados ni reacondicionados, todo
+    // es nuevo con garantía. «venden camaras usadas» trae señal
+    // de compra literal (venden + camaras), así que este tema
+    // va también en la lista explícita de la condición, como el
+    // de mantenimiento: la pregunta ES por la condición del
+    // equipo, no una compra de cámaras nuevas.
+    const usedEquipmentTopic =
+      /\b(equipos?|camaras?|productos?|grabador\w*|alarmas?|kits?|cameras?|equipment|products?)\b[^.?!]{0,25}\b(usad\w*|reacondicionad\w*|used|refurbished)\b/.test(st) ||
+      /\b(usad\w*|reacondicionad\w*)\b[^.?!]{0,20}\b(equipos?|camaras?|productos?|equipment|products?)\b/.test(st) ||
+      /\bsegunda mano\b|\bsecond hand\b|\brefurbished\b|\bused equipment\b/.test(st);
+    // APARTADO (definición de Jose, 2026-12-16): la tienda NO
+    // aparta productos; la alternativa documentada es Shop Pay
+    // Installments (4 pagos sin intereses desde $50). La
+    // alternación enumera las formas de «apartar» para no
+    // secuestrar «apartamento».
+    const layawayTopic =
+      /\b(apartar|apartado|apartada|apartados|apartadas|apartame|apartan|apartas|aparten|apartarlo|apartarla|apartarme)\b/.test(st) ||
+      /\blayaway\b|\blay away\b/.test(st) ||
+      /\bput\b[^.?!]{0,15}\bon hold\b|\bhold\b[^.?!]{0,20}\b(product|item|for me)\b/.test(st);
     const policyTopic =
       confirmationEmailTopic ||
       whatsappTopic ||
+      giftCardTopic ||
+      parkingTopic ||
+      usedEquipmentTopic ||
+      layawayTopic ||
       taxTopic ||
       doubleChargeTopic ||
       declinedCardTopic ||
@@ -6030,7 +6213,7 @@ async function buildChatCatalogContextInner(
       /\b(quiero|necesito|busco|comprar|compro|recomiendas?|recomiendame|muestrame|ensename|venden|tienen|hay)\b[^.?!]{0,60}\b(camaras?|kits?|grabador\w*|nvr|dvr|xvr|alarmas?|sensores?|fuentes?|discos?|switch\w*|barreras?|motores?|portero\w*|domos?|bullet|turret|ptz|panel\w*)\b/.test(
         st,
       ) || /\b\d+\s?(mp|megapixeles)\b/.test(st);
-    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || callbackTopic || supportTopic || accountAccessTopic || companyAccountTopic || quoteValidityTopic || partialPaymentTopic || installScheduleTopic || installerPricingTopic || serviceAreaTopic || installServiceTopic || guestCheckoutTopic || productExchangeTopic || installTimingTopic || taxTopic || doubleChargeTopic || declinedCardTopic || maintenanceTopic || quoteByEmailTopic || accountEmailTopic || minimumPurchaseTopic || receiptTopic || confirmationEmailTopic || whatsappTopic) {
+    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || callbackTopic || supportTopic || accountAccessTopic || companyAccountTopic || quoteValidityTopic || partialPaymentTopic || installScheduleTopic || installerPricingTopic || serviceAreaTopic || installServiceTopic || guestCheckoutTopic || productExchangeTopic || installTimingTopic || taxTopic || doubleChargeTopic || declinedCardTopic || maintenanceTopic || quoteByEmailTopic || accountEmailTopic || minimumPurchaseTopic || receiptTopic || confirmationEmailTopic || whatsappTopic || giftCardTopic || usedEquipmentTopic || layawayTopic) {
       let note =
         locale === "en"
           ? "NOTE: the customer is asking about a STORE POLICY or SERVICE (warranty, monitoring, estimates, shipping, returns, hours, address, payments), NOT about a product. Answer ONLY with the STORE POLICIES from this prompt, briefly and directly. Do not mention products or product prices in this reply."
@@ -6227,6 +6410,30 @@ async function buildChatCatalogContextInner(
           locale === "en"
             ? " The customer asks whether the store has WHATSAPP. Say YES: a human advisor helps them on WhatsApp (the WhatsApp option of this same chat or the store's contact channels), and they can also call 786-395-1076, Monday to Friday, 8 AM to 5 PM. Do not show or mention products in this reply."
             : " El cliente pregunta si la tienda tiene WHATSAPP. Dile que SÍ: un asesor humano lo atiende por WhatsApp (la opción de WhatsApp de este mismo chat o los canales de contacto de la tienda), y también puede llamar al 786-395-1076, de lunes a viernes, de 8 AM a 5 PM. No muestres ni menciones productos en esta respuesta.";
+      }
+      if (giftCardTopic) {
+        note +=
+          locale === "en"
+            ? " The customer asks about GIFT CARDS. KEY FACT (Jose's definition, 2026-12-16): the store does NOT sell gift cards for now. Say that plainly and briefly, and do not show or mention products in this reply (in particular, do not show access-control cards: the customer means a gift card)."
+            : " El cliente pregunta por TARJETAS DE REGALO. DATO CLAVE (definición de Jose, 2026-12-16): la tienda NO vende tarjetas de regalo por ahora. Dilo claro y breve, y no muestres ni menciones productos en esta respuesta (en particular, no muestres tarjetas de control de acceso: el cliente habla de una tarjeta de regalo).";
+      }
+      if (parkingTopic) {
+        note +=
+          locale === "en"
+            ? " The customer asks about PARKING. KEY FACT (Jose's definition, 2026-12-16): YES, there is customer parking in front of the store, at 11629 SW 216th St, Miami, FL 33170. Do not show or mention products in this reply."
+            : " El cliente pregunta por el PARQUEO. DATO CLAVE (definición de Jose, 2026-12-16): SÍ, hay parqueo para clientes frente a la tienda, en 11629 SW 216th St, Miami, FL 33170. No muestres ni menciones productos en esta respuesta.";
+      }
+      if (usedEquipmentTopic) {
+        note +=
+          locale === "en"
+            ? " The customer asks about USED or refurbished equipment. KEY FACT (Jose's definition, 2026-12-16): the store does NOT sell used or refurbished equipment: everything it sells is NEW, with warranty. Say that plainly, and do not show or mention products in this reply."
+            : " El cliente pregunta por equipos USADOS o reacondicionados. DATO CLAVE (definición de Jose, 2026-12-16): la tienda NO vende equipos usados ni reacondicionados: todo lo que vende es NUEVO, con garantía. Dilo claro, y no muestres ni menciones productos en esta respuesta.";
+      }
+      if (layawayTopic) {
+        note +=
+          locale === "en"
+            ? " The customer asks about LAYAWAY (setting a product aside / holding it). KEY FACT (Jose's definition, 2026-12-16): the store does NOT hold or set aside products. The alternative: online they can pay in 4 interest-free payments with Shop Pay Installments on purchases of $50 or more. Never promise to hold a product, and do not show or mention products in this reply."
+            : " El cliente pregunta por APARTAR un producto. DATO CLAVE (definición de Jose, 2026-12-16): la tienda NO aparta productos. La alternativa: en línea puede pagar en 4 pagos sin intereses con Shop Pay Installments en compras desde $50. Nunca prometas apartar un producto, y no muestres ni menciones productos en esta respuesta.";
       }
       if (installServiceTopic) {
         note +=
@@ -6685,8 +6892,8 @@ async function buildChatCatalogContextInner(
           try {
             const ctx = await buildContextFromCards(lastShown, locale, [
               locale === "en"
-                ? "FOLLOW-UP QUESTION ABOUT THE PRODUCTS ALREADY SHOWN (the ones below, which the customer is looking at right now): answer ONLY about these products, using the data in their records below. Do NOT present other products, and do NOT invent requirements or features the record does not document (for example, do not claim they need a separate recorder if the record does not say so). IMPORTANT: answer WITH the concrete data the record DOES document instead of hedging: if the record lists storage/recording (microSD, eMMC, recording, ANR), the camera DOES record — say where it records; if the record documents a battery or solar panel, say it works without grid power thanks to that. Only when the record truly says nothing about what is asked, say so briefly and offer WhatsApp with an advisor. If the question is about price, give the public prices of these products. If the question is whether a component IS INCLUDED and that component appears in the records below as a compatible accessory with its own price, the answer is that it is NOT included: it is sold separately — say so and give its price, naming ONLY an accessory that is exactly that component (a door contact is not a motion detector)."
-                : "PREGUNTA DE SEGUIMIENTO SOBRE LOS PRODUCTOS YA MOSTRADOS (los de abajo, que el cliente está viendo ahora mismo): responde SOLO sobre estos productos, con los datos de sus fichas de abajo. NO presentes otros productos ni inventes requisitos o características que la ficha no documente (por ejemplo, no afirmes que necesitan un grabador aparte si la ficha no lo dice). IMPORTANTE: responde con el dato concreto que la ficha SÍ documenta en vez de cubrirte: si la ficha lista almacenamiento/grabación (microSD, eMMC, grabación, ANR), la cámara SÍ graba: di dónde graba; si la ficha documenta batería o panel solar, di que funciona sin red eléctrica gracias a eso. Solo cuando la ficha de verdad no diga nada de lo preguntado, dilo en breve y ofrece WhatsApp con un asesor. Si la pregunta es de precio, da los precios públicos de estos productos. Si la pregunta es si un componente VIENE INCLUIDO y ese componente aparece en las fichas de abajo como accesorio compatible con su propio precio, la respuesta es que NO viene incluido: se vende por separado, dilo y da su precio, nombrando SOLO un accesorio que sea exactamente ese componente (un contacto de puerta no es un detector de movimiento).",
+                ? "FOLLOW-UP QUESTION ABOUT THE PRODUCTS ALREADY SHOWN (the ones below, which the customer is looking at right now): answer ONLY about these products, using the data in their records below. Do NOT present other products, and do NOT invent requirements or features the record does not document (for example, do not claim they need a separate recorder if the record does not say so). IMPORTANT: answer WITH the concrete data the record DOES document instead of hedging: if the record lists storage/recording (microSD, eMMC, recording, ANR), the camera DOES record — say where it records; if the record documents a battery or solar panel, say it works without grid power thanks to that. Only when the record truly says nothing about what is asked, say so briefly and offer WhatsApp with an advisor. If the question is about price, give the prices of these products. If the question is whether a component IS INCLUDED and that component appears in the records below as a compatible accessory with its own price, the answer is that it is NOT included: it is sold separately — say so and give its price, naming ONLY an accessory that is exactly that component (a door contact is not a motion detector)."
+                : "PREGUNTA DE SEGUIMIENTO SOBRE LOS PRODUCTOS YA MOSTRADOS (los de abajo, que el cliente está viendo ahora mismo): responde SOLO sobre estos productos, con los datos de sus fichas de abajo. NO presentes otros productos ni inventes requisitos o características que la ficha no documente (por ejemplo, no afirmes que necesitan un grabador aparte si la ficha no lo dice). IMPORTANTE: responde con el dato concreto que la ficha SÍ documenta en vez de cubrirte: si la ficha lista almacenamiento/grabación (microSD, eMMC, grabación, ANR), la cámara SÍ graba: di dónde graba; si la ficha documenta batería o panel solar, di que funciona sin red eléctrica gracias a eso. Solo cuando la ficha de verdad no diga nada de lo preguntado, dilo en breve y ofrece WhatsApp con un asesor. Si la pregunta es de precio, da los precios de estos productos. Si la pregunta es si un componente VIENE INCLUIDO y ese componente aparece en las fichas de abajo como accesorio compatible con su propio precio, la respuesta es que NO viene incluido: se vende por separado, dilo y da su precio, nombrando SOLO un accesorio que sea exactamente ese componente (un contacto de puerta no es un detector de movimiento).",
             ]);
             return { ...ctx, productSearch: true };
           } catch (error) {
