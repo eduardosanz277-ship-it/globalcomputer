@@ -712,16 +712,17 @@ export async function loadStorefrontCatalogPage(
   locale: Locale,
 ): Promise<StorefrontCatalogPageData> {
   const query = parseStorefrontCatalogQuery(searchParams);
-  // Orden de vitrina: sin un orden elegido por el visitante y sin búsqueda,
-  // el listado abre con el equipo de mayor valor y los accesorios baratos
-  // quedan al final. Antes el orden base era alfabético y un adaptador de
-  // $14 era la primera imagen del catálogo (pedido de Jose, 2026-12-03).
-  const sortParamRaw = searchParams.sort;
-  const sortExplicit = Array.isArray(sortParamRaw)
-    ? sortParamRaw.length > 0
-    : Boolean(sortParamRaw);
-  const effectiveSort: StorefrontCatalogSort =
-    !sortExplicit && query.q === "" ? "price_desc" : query.sort;
+  // Orden de vitrina (Jose, 2026-12-16): sin un orden elegido por el
+  // visitante y sin búsqueda manda el orden de la tienda del RPC
+  // («relevance» = Destacados: con stock primero, categoría A–Z, marca
+  // A–Z y precio de mayor a menor dentro de cada marca). El «price_desc»
+  // puro que se forzaba aquí desde el 2026-12-03 mezclaba marcas y
+  // categorías en un solo río de precios y Jose lo reportó como «todo
+  // mezclado». Requiere aplicada en Supabase la migración
+  // sql-orden-catalogo-20261216.sql; sin ella, «relevance» cae al orden
+  // base alfabético del RPC, así que este cambio se despliega DESPUÉS
+  // de correr esa migración.
+  const effectiveSort: StorefrontCatalogSort = query.sort;
   const scopeParams = scopeArgs(scope);
   const nonEmpty = (list: string[]) => (list.length > 0 ? list : null);
   // El idioma solo cambia el resultado al buscar u ordenar por nombre; fuera de eso
