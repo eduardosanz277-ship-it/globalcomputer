@@ -906,6 +906,23 @@ function bareNumberMp(message: string): number | null {
  * clase de almacenamiento) tampoco. Recibe el texto ya
  * normalizado por scoringText.
  */
+const CAMERA_COUNT_WORDS: Record<string, number> = {
+  una: 1,
+  uno: 1,
+  un: 1,
+  dos: 2,
+  tres: 3,
+  cuatro: 4,
+  cinco: 5,
+  seis: 6,
+  siete: 7,
+  ocho: 8,
+  nueve: 9,
+  diez: 10,
+  once: 11,
+  doce: 12,
+};
+
 function detectCameraCount(
   t: string,
 ): { count: number; ambiguous: boolean } | null {
@@ -923,10 +940,31 @@ function detectCameraCount(
     const n = parseInt(adjacent[1], 10);
     if (n >= 1 && n <= 128) return { count: n, ambiguous: false };
   }
+  // 1b) Adyacente en PALABRA: «seis camaras», «ocho cámaras»
+  // (la frase en vivo de Jose del 2026-12-16: «quiero un
+  // paquete de seis camaras» — el conteo dictado en palabra no
+  // lo leía ningún patrón de dígitos).
+  const adjacentWord = t.match(
+    /\b(una|uno|un|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\s+(?:camaras|cameras)\b/,
+  );
+  if (adjacentWord) {
+    const n = CAMERA_COUNT_WORDS[adjacentWord[1]];
+    if (n !== undefined && n >= 1 && n <= 128) {
+      return { count: n, ambiguous: false };
+    }
+  }
   // 2) Con verbo de conteo: «que sean 6», «quiero 6»,
-  // «necesito 6», «serian 6», «ocupo 6», «busco 6».
+  // «necesito 6», «serian 6», «ocupo 6», «busco 6» (también
+  // con el número en palabra: «quiero seis»).
   for (let i = 0; i < tokens.length; i++) {
-    if (!/^\d{1,3}$/.test(tokens[i])) continue;
+    const isDigit = /^\d{1,3}$/.test(tokens[i]);
+    const tokVal = isDigit
+      ? parseInt(tokens[i], 10)
+      : CAMERA_COUNT_WORDS[tokens[i]];
+    if (tokVal === undefined) continue;
+    // En palabra, «quiero un/una…» es el artículo, no un conteo:
+    // la rama de verbo solo acepta cantidades de 2 en adelante.
+    if (!isDigit && tokVal < 2) continue;
     const prev = tokens[i - 1];
     const prevTwo = `${tokens[i - 2] ?? ""} ${prev ?? ""}`.trim();
     const isCountVerb =
@@ -938,8 +976,7 @@ function detectCameraCount(
       prev !== "de";
     if (!isCountVerb) continue;
     if (resolutionUnit(tokens[i + 1])) continue;
-    const n = parseInt(tokens[i], 10);
-    if (n >= 1 && n <= 128) return { count: n, ambiguous: false };
+    if (tokVal >= 1 && tokVal <= 128) return { count: tokVal, ambiguous: false };
   }
   // 3) Suelto: un número sin unidad en un mensaje de cámaras y
   // sin resolución explícita en el mismo mensaje. «La de 5» NO
@@ -1763,6 +1800,11 @@ function numberAppearsIn(value: number, texts: string[]): boolean {
   const joined = scoringText(texts.join(" "));
   const tokens = joined.replace(/[^a-z0-9\s]/g, " ").split(/\s+/);
   if (tokens.includes(String(value))) return true;
+  // El número dictado en PALABRA («seis», «ocho») también ancla:
+  // sin esto, la cantidad que el intérprete leía de «quiero un
+  // paquete de seis camaras» no se adoptaba por no venir en
+  // dígitos (defecto en vivo de Jose, 2026-12-16).
+  if (tokens.some((tok) => CAMERA_COUNT_WORDS[tok] === value)) return true;
   // «4K» es como el cliente dice 8 MP sin escribir el número.
   if (value === 8 && /\b4k\b/.test(joined)) return true;
   return false;
@@ -2882,6 +2924,29 @@ type ScoredProduct = {
    */
   primaryChannelExact: boolean;
   /**
+   * Clase del producto frente a la CANTIDAD de cámaras pedida
+   * (regla dura de Jose, cazada dos veces en vivo el 2026-12-16):
+   * - "exact": su conteo principal declarado ES la cantidad pedida
+   *   (kit fijo de ese tamaño).
+   * - "covers": entrega la cantidad pedida sin ser su conteo
+   *   principal (kit configurable cuyo rango la incluye, o el
+   *   conteo aparece declarado entre sus números).
+   * - "other": declara OTRO tamaño que no cubre lo pedido (un kit
+   *   fijo de 4 frente a un pedido de 6).
+   * - "undeclared": su nombre no declara ningún conteo (el bundle
+   *   Epcom XR18/XE43D no declara cuántas cámaras trae y lideró un
+   *   pedido de 6 siendo de 4).
+   * - null: no se pidió cantidad.
+   */
+  channelClass: "exact" | "covers" | "other" | "undeclared" | null;
+  /**
+   * Tamaño declarado del producto frente a la cantidad pedida:
+   * para "exact"/"covers" es la cantidad pedida (la entrega); para
+   * "other" es su tamaño declarado (el principal, o el borde del
+   * rango más cercano a lo pedido); para "undeclared", null.
+   */
+  channelSize: number | null;
+  /**
    * Ajuste al escenario exigente descrito por el cliente (área
    * grande y/o de noche, auditoría UX ronda 2): premia la
    * tecnología IP, la resolución documentada alta y el alcance
@@ -3251,13 +3316,16 @@ function scoreRow(
   }
   let channelsOk = false;
   let primaryChannelExact = false;
+  let channelClass: ScoredProduct["channelClass"] = null;
+  let channelSize: number | null = null;
   if (attrs.channels !== null) {
+    const requestedChannels = attrs.channels;
     const orderedChannelNumbers: number[] = [];
     for (const match of nameText.matchAll(/(\d{1,3})\s*-?\s*(?:camaras|canales|channels?|ch)\b/g)) {
       const v = parseInt(match[1], 10);
       if (v >= 1 && v <= 128) orderedChannelNumbers.push(v);
     }
-    channelsOk = orderedChannelNumbers.includes(attrs.channels);
+    channelsOk = orderedChannelNumbers.includes(requestedChannels);
     // Kit CONFIGURABLE por rango («4 a 16 cámaras»): la
     // cantidad pedida DENTRO del rango sí la cumple el kit (se
     // configura a ese número de cámaras en su propia ficha),
@@ -3267,25 +3335,41 @@ function scoreRow(
     // Sin esto, pedir 6 cámaras dejaba al kit configurable que
     // sí cubre 6 por debajo de un kit fijo de 4 (batería
     // 2026-12-16, frase de Jose).
-    if (!channelsOk) {
-      for (const range of nameText.matchAll(
-        /(\d{1,3})\s+a\s+(\d{1,3})\s*-?\s*(?:camaras|canales|channels?|ch)\b/g,
-      )) {
-        const lo = parseInt(range[1], 10);
-        const hi = parseInt(range[2], 10);
-        if (
-          lo >= 1 &&
-          hi <= 128 &&
-          lo < hi &&
-          attrs.channels >= lo &&
-          attrs.channels <= hi
-        ) {
-          channelsOk = true;
-          break;
-        }
-      }
+    const declaredRanges: Array<[number, number]> = [];
+    for (const range of nameText.matchAll(
+      /(\d{1,3})\s+a\s+(\d{1,3})\s*-?\s*(?:camaras|canales|channels?|ch)\b/g,
+    )) {
+      const lo = parseInt(range[1], 10);
+      const hi = parseInt(range[2], 10);
+      if (lo >= 1 && hi <= 128 && lo < hi) declaredRanges.push([lo, hi]);
     }
-    primaryChannelExact = orderedChannelNumbers[0] === attrs.channels;
+    if (!channelsOk) {
+      channelsOk = declaredRanges.some(
+        ([lo, hi]) => requestedChannels >= lo && requestedChannels <= hi,
+      );
+    }
+    primaryChannelExact = orderedChannelNumbers[0] === requestedChannels;
+    // Clasificación para la REGLA DURA de cantidad (Jose, dos
+    // veces en vivo el 2026-12-16): con la cantidad pedida, un
+    // kit fijo de otro tamaño o uno que no declara su tamaño NO
+    // puede liderar ni acompañar si existe kit que sí la entrega.
+    if (primaryChannelExact) {
+      channelClass = "exact";
+      channelSize = requestedChannels;
+    } else if (channelsOk) {
+      channelClass = "covers";
+      channelSize = requestedChannels;
+    } else if (orderedChannelNumbers.length > 0) {
+      channelClass = "other";
+      channelSize = orderedChannelNumbers[0];
+    } else if (declaredRanges.length > 0) {
+      channelClass = "other";
+      const [lo, hi] = declaredRanges[0];
+      channelSize = requestedChannels > hi ? hi : lo;
+    } else {
+      channelClass = "undeclared";
+      channelSize = null;
+    }
     track(channelsOk, L.channels, channelsOk, true);
   }
   let solarOk = false;
@@ -3611,7 +3695,90 @@ function scoreRow(
     capacityDelta,
     familyNameMatch,
     primaryChannelExact,
+    channelClass,
+    channelSize,
   };
+}
+
+/**
+ * REGLA DURA DE CANTIDAD DE CÁMARAS (Jose, cazada dos veces en
+ * vivo el 2026-12-16: pidió un paquete de SEIS cámaras y la
+ * primera tarjeta fue un kit de 4, el bundle Epcom
+ * XR18/XE43D/WD23-GEN3, que ni siquiera declara su tamaño).
+ * Cuando el cliente pide una cantidad N de cámaras (familia kit
+ * con channels fijado, venga del mensaje o del historial):
+ * 1. Si existe al menos un kit que ENTREGA N (fijo de N o
+ *    configurable cuyo rango incluye N), las tarjetas son SOLO
+ *    esos kits, exactos primero: los fijos de otro tamaño y los
+ *    que no declaran tamaño quedan FUERA de la respuesta, no
+ *    «después».
+ * 2. Si ningún kit cubre N, se ofrecen solo los dos tamaños
+ *    declarados más cercanos (el mayor por debajo y el menor
+ *    por encima) y la nota ordena decirlo con claridad.
+ * 3. Si ningún candidato declara tamaño, no hay base para
+ *    filtrar y la lista queda como estaba.
+ * Devuelve la lista filtrada y la nota para el encabezado del
+ * contexto (null si la regla no aplica o no cambia nada).
+ */
+function applyCameraCountRule<T>(
+  items: T[],
+  get: (item: T) => ScoredProduct,
+  attrs: DetectedAttributes,
+  locale: Locale,
+): { items: T[]; note: string | null } {
+  if (attrs.channels === null || attrs.kind !== "kit") {
+    return { items, note: null };
+  }
+  const n = attrs.channels;
+  const covering = items.filter((item) => {
+    const c = get(item).channelClass;
+    return c === "exact" || c === "covers";
+  });
+  if (covering.length > 0) {
+    const ordered = [
+      ...covering.filter((item) => get(item).channelClass === "exact"),
+      ...covering.filter((item) => get(item).channelClass === "covers"),
+    ];
+    return {
+      items: ordered,
+      note:
+        locale === "en"
+          ? `EXACT QUANTITY (hard rule): the customer asked for ${n} cameras and EVERY kit below delivers exactly ${n} cameras: the fixed ${n}-camera kits and the configurable ones, which are set to ${n} cameras on their own product page. Present the recommendation naming the quantity and how it is met (for a configurable kit, say "this kit is configured with the ${n} cameras you asked for"). Do NOT offer or mention kits of any other size.`
+          : `CANTIDAD EXACTA (regla dura): el cliente pidió ${n} cámaras y TODOS los kits de abajo entregan exactamente ${n} cámaras: los fijos de ${n} y los configurables, que se configuran a ${n} cámaras en su propia ficha. Presenta la recomendación nombrando la cantidad y cómo se cumple (en un kit configurable, di «este kit se configura con las ${n} cámaras que pides»). NO ofrezcas ni menciones kits de otro tamaño.`,
+    };
+  }
+  const declared = items.filter(
+    (item) =>
+      get(item).channelClass === "other" && get(item).channelSize !== null,
+  );
+  if (declared.length > 0) {
+    const sizes = declared.map((item) => get(item).channelSize as number);
+    const below = sizes.filter((s) => s < n).sort((a, b) => b - a)[0];
+    const above = sizes.filter((s) => s > n).sort((a, b) => a - b)[0];
+    const nearest = new Set<number>();
+    if (below !== undefined) nearest.add(below);
+    if (above !== undefined) nearest.add(above);
+    const kept = declared.filter((item) =>
+      nearest.has(get(item).channelSize as number),
+    );
+    const parts: string[] = [];
+    if (below !== undefined)
+      parts.push(
+        locale === "en" ? `the ${below}-camera kit` : `el kit de ${below} cámaras`,
+      );
+    if (above !== undefined)
+      parts.push(
+        locale === "en" ? `the ${above}-camera kit` : `el kit de ${above} cámaras`,
+      );
+    return {
+      items: kept,
+      note:
+        locale === "en"
+          ? `NO EXACT KIT (hard rule): the catalog has NO kit of exactly ${n} cameras. The closest options are ${parts.join(" and ")}. Say it clearly ("we don't have an exact ${n}-camera kit; the closest are…") and NEVER present a kit of another size as if it were the ${n}-camera kit asked for.`
+          : `SIN KIT EXACTO (regla dura): el catálogo NO tiene un kit de exactamente ${n} cámaras. Lo más cercano es ${parts.join(" y ")}. Dilo con claridad («no tenemos un kit de ${n} exacto; lo más cercano es…») y NUNCA presentes un kit de otro tamaño como si fuera el de ${n} que pidió.`,
+    };
+  }
+  return { items, note: null };
 }
 
 // Palabras que nombran la FAMILIA pedida, no un producto
@@ -3774,9 +3941,15 @@ async function attributeSearch(
       b.result.nameHits - a.result.nameHits ||
       a.result.card.price - b.result.card.price,
   );
-  const topRescue = scored[0]?.rescue ?? 0;
-  const topHardOk = scored[0]?.result.hardOk ?? false;
-  const top = scored.slice(0, MAX_CARDS).map((s) => s.result);
+  // REGLA DURA DE CANTIDAD (Jose, dos veces en vivo el
+  // 2026-12-16): con una cantidad de cámaras pedida, el filtro
+  // de tamaño manda sobre TODO el orden anterior: si hay kit
+  // que entrega la cantidad, solo esos kits son tarjetas.
+  const countRule = applyCameraCountRule(scored, (s) => s.result, attrs, locale);
+  const finalScored = countRule.items;
+  const topRescue = finalScored[0]?.rescue ?? 0;
+  const topHardOk = finalScored[0]?.result.hardOk ?? false;
+  const top = finalScored.slice(0, MAX_CARDS).map((s) => s.result);
   const cards = top.map((s) => s.card);
 
   const requested: string[] = [];
@@ -3897,6 +4070,7 @@ async function attributeSearch(
             : `OJO: el cliente mencionó el número ${attrs.channels} junto a las cámaras sin dejar del todo claro si es la CANTIDAD de cámaras o una resolución. Los kits de abajo son para esa CANTIDAD de cámaras: presenta primero el kit de esa cantidad y pregúntale en breve si además quiere una resolución concreta (megapíxeles). NO presentes ese número como megapíxeles.`,
         ]
       : []),
+    ...(countRule.note ? [countRule.note] : []),
     ...(attrs.excludedBrandLabels.length > 0
       ? [
           `MARCA EXCLUIDA POR EL CLIENTE: ${attrs.excludedBrandLabels.join(" / ")}. No presentes ni menciones productos de esa marca como opción.`,
@@ -4353,7 +4527,17 @@ async function conceptSearch(
       b.base.nameHits - a.base.nameHits ||
       a.base.card.price - b.base.card.price,
   );
-  const top = finalScored.slice(0, MAX_CARDS);
+  // REGLA DURA DE CANTIDAD (Jose, dos veces en vivo el
+  // 2026-12-16): también en esta vía, con cantidad de cámaras
+  // pedida solo quedan como tarjetas los kits que la entregan
+  // (o los dos tamaños más cercanos si ninguno la entrega).
+  const countRule = applyCameraCountRule(
+    finalScored,
+    (s) => s.base,
+    effectiveAttrs,
+    locale,
+  );
+  const top = countRule.items.slice(0, MAX_CARDS);
   const cards = top.map((s) => s.base.card);
 
   // Honestidad sobre lo no cubierto: un concepto pedido que no
@@ -4410,6 +4594,7 @@ async function conceptSearch(
   });
   const headerLines = [
     `INTERPRETACIÓN DE LA CONSULTA: el cliente pide ${intent.productType ?? intent.concepts.join(", ")}. Los productos de abajo son los que el catálogo real tiene para eso: preséntalos como la respuesta a su pedido, con sus precios.`,
+    ...(countRule.note ? [countRule.note] : []),
     ...(scenarioActive
       ? [
           locale === "en"
