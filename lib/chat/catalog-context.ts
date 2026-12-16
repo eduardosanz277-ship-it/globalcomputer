@@ -5706,6 +5706,32 @@ async function buildChatCatalogContextInner(
       /\b(dan|ofrecen|prestan|brindan)\b[^.?!]{0,20}\bservicio\b[^.?!]{0,35}\ben\b/.test(st) ||
       (/\b(venden|ofrecen|hacen)\b[^.?!]{0,25}\binstal\w*\b[^.?!]{0,40}\ben\b/.test(st) && !/\bque\b/.test(st)) ||
       /\bdo you install\b|\bcan you install\b[^.?!]{0,40}\bin\b/.test(st);
+    // SOLICITUD DEL SERVICIO DE INSTALACIÓN (auditoría UX
+    // ronda 13, 2026-12-16): pedir que la tienda instale no
+    // calzaba con ninguna puerta (la de precio de instalación
+    // exige el «cuánto») y caía a la búsqueda de productos:
+    // «quiero que me instalen 4 camaras en mi casa» (13,3 s,
+    // 6 tarjetas), «necesito instalacion de camaras en mi
+    // casa» (15,0 s, 6 tarjetas) y «ustedes instalan las
+    // camaras que venden» (7,9 s, 6 tarjetas) volcaron cámaras
+    // baratas sin mencionar el servicio. Lo peor: «busco quien
+    // me instale unas camaras en mi negocio» respondió «No
+    // puedo ofrecerte instalación directamente» (8,1 s), que
+    // es FALSO: la instalación con técnicos propios es el
+    // servicio central de la tienda, con estimado gratuito en
+    // sitio. La señal pide el servicio (que me instalen,
+    // necesito instalación, busco quien instale, ustedes
+    // instalan) y excluye el atributo de producto («camara
+    // facil de instalar», «que se instalan en la pared»), que
+    // sigue en la vía de producto.
+    const installServiceTopic =
+      !/\bfacil de instalar\b|\beasy to install\b|\bque se instal\w*\b|\binstalar yo\b/.test(st) &&
+      (/\b(quiero|necesito|busco|quisiera|requiero)\b[^.?!]{0,35}\b(instal\w*)\b/.test(st) ||
+        /\bme (instalen|instale|instalas|instalaria\w*)\b/.test(st) ||
+        /\bustedes\b[^.?!]{0,20}\binstal\w*\b/.test(st) ||
+        /\binstalan\b[^.?!]{0,30}\bque venden\b/.test(st) ||
+        /\bservicio de instalacion\b|\binstallation service\b/.test(st) ||
+        /\bi (need|want)\b[^.?!]{0,30}\binstallation\b|\blooking for\b[^.?!]{0,35}\binstall\w*\b/.test(st));
     const policyTopic =
       orderStatusTopic ||
       orderCancelTopic ||
@@ -5767,7 +5793,7 @@ async function buildChatCatalogContextInner(
       /\b(quiero|necesito|busco|comprar|compro|recomiendas?|recomiendame|muestrame|ensename|venden|tienen|hay)\b[^.?!]{0,60}\b(camaras?|kits?|grabador\w*|nvr|dvr|xvr|alarmas?|sensores?|fuentes?|discos?|switch\w*|barreras?|motores?|portero\w*|domos?|bullet|turret|ptz|panel\w*)\b/.test(
         st,
       ) || /\b\d+\s?(mp|megapixeles)\b/.test(st);
-    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || callbackTopic || supportTopic || accountAccessTopic || companyAccountTopic || quoteValidityTopic || partialPaymentTopic || installScheduleTopic || installerPricingTopic || serviceAreaTopic) {
+    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || callbackTopic || supportTopic || accountAccessTopic || companyAccountTopic || quoteValidityTopic || partialPaymentTopic || installScheduleTopic || installerPricingTopic || serviceAreaTopic || installServiceTopic) {
       let note =
         locale === "en"
           ? "NOTE: the customer is asking about a STORE POLICY or SERVICE (warranty, monitoring, estimates, shipping, returns, hours, address, payments), NOT about a product. Answer ONLY with the STORE POLICIES from this prompt, briefly and directly. Do not mention products or product prices in this reply."
@@ -5886,6 +5912,12 @@ async function buildChatCatalogContextInner(
           locale === "en"
             ? " The customer is an INSTALLER or reseller asking about installer, wholesale or reseller pricing. KEY FACT: installers and businesses register a COMPANY ACCOUNT on the website; the registration stays PENDING and approval is manual, after verifying it is a real company in the technology/security field; once approved, they sign in and see their company prices and can download formal PDF quotes from the cart. Never say you have no information about installer pricing, never reveal or estimate company prices, never promise a discount percentage, and do not show or mention products in this reply."
             : " El cliente es un INSTALADOR o revendedor y pregunta por precios de instalador, de mayoreo o para revender. DATO CLAVE: los instaladores y las empresas se registran como CUENTA DE COMPAÑÍA en la web; el registro queda PENDIENTE y la aprobación es manual, tras verificar que es una compañía real del giro de tecnología/seguridad; una vez aprobada, inicia sesión y ve sus precios de compañía y puede descargar cotizaciones formales en PDF desde el carrito. Nunca digas que no tienes información sobre precios para instaladores, nunca reveles ni estimes precios de compañía, nunca prometas un porcentaje de descuento, y no muestres ni menciones productos en esta respuesta.";
+      }
+      if (installServiceTopic) {
+        note +=
+          locale === "en"
+            ? " The customer wants the store to INSTALL equipment, or asks whether the store installs what it sells. KEY FACTS: YES, the store installs with its own technicians in its Florida service areas (Miami-Dade, Broward, West Palm Beach, Cape Coral and Lehigh Acres; in Key Largo, installations of 8 cameras or more only). The on-site estimate is FREE and is normally scheduled for the next day, and installation labor on professional wired systems carries a 2-year warranty. Offer WhatsApp or phone 786-395-1076 to schedule the estimate. NEVER say the store cannot offer installation, and do not show or mention products in this reply."
+            : " El cliente quiere que la tienda le INSTALE equipos, o pregunta si la tienda instala lo que vende. DATOS CLAVE: SÍ, la tienda instala con sus técnicos propios en sus zonas de servicio de Florida (Miami-Dade, Broward, West Palm Beach, Cape Coral y Lehigh Acres; en Key Largo, solo instalaciones de 8 cámaras en adelante). El estimado en sitio es GRATUITO y se agenda normalmente al día siguiente, y la mano de obra de instalación en sistemas profesionales cableados tiene garantía de 2 años. Ofrece WhatsApp o el teléfono 786-395-1076 para agendar el estimado. Nunca digas que la tienda no puede ofrecer instalación, y no muestres ni menciones productos en esta respuesta.";
       }
       if (serviceAreaTopic) {
         note +=
