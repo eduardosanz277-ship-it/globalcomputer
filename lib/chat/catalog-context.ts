@@ -5732,7 +5732,22 @@ async function buildChatCatalogContextInner(
         /\binstalan\b[^.?!]{0,30}\bque venden\b/.test(st) ||
         /\bservicio de instalacion\b|\binstallation service\b/.test(st) ||
         /\bi (need|want)\b[^.?!]{0,30}\binstallation\b|\blooking for\b[^.?!]{0,35}\binstall\w*\b/.test(st));
+    // COMPRA COMO INVITADO (auditoría UX ronda 13,
+    // 2026-12-16): «puedo comprar sin registrarme en la
+    // pagina» tardó 32,5 s por el camino largo y «can i check
+    // out as a guest without an account» 42,3 s con 1 tarjeta
+    // ajena, con el texto correcto. El hecho está verificado
+    // en el propio flujo de la tienda: el checkout crea la
+    // sesión de pago sin sesión de cliente (el pago es como
+    // invitado; la cuenta solo hace falta para ver precios de
+    // compañía o el historial en el perfil). Comprar es el
+    // paso final del recorrido: no puede pagar el camino
+    // largo ni salir con tarjetas pegadas.
+    const guestCheckoutTopic =
+      /\b(comprar|pagar|compra|checkout|check out)\b[^.?!]{0,40}\b(sin (registrarme|registrar|registro|cuenta)|como invitado|de invitado|sin crear( una)? cuenta)\b/.test(st) ||
+      /\b(sin registrarme|sin registro|como invitado|compra como invitado|guest checkout|as a guest|without (an? )?(account|registering|registration)|without creating an account)\b/.test(st);
     const policyTopic =
+      guestCheckoutTopic ||
       orderStatusTopic ||
       orderCancelTopic ||
       orderChangeTopic ||
@@ -5793,7 +5808,7 @@ async function buildChatCatalogContextInner(
       /\b(quiero|necesito|busco|comprar|compro|recomiendas?|recomiendame|muestrame|ensename|venden|tienen|hay)\b[^.?!]{0,60}\b(camaras?|kits?|grabador\w*|nvr|dvr|xvr|alarmas?|sensores?|fuentes?|discos?|switch\w*|barreras?|motores?|portero\w*|domos?|bullet|turret|ptz|panel\w*)\b/.test(
         st,
       ) || /\b\d+\s?(mp|megapixeles)\b/.test(st);
-    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || callbackTopic || supportTopic || accountAccessTopic || companyAccountTopic || quoteValidityTopic || partialPaymentTopic || installScheduleTopic || installerPricingTopic || serviceAreaTopic || installServiceTopic) {
+    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || callbackTopic || supportTopic || accountAccessTopic || companyAccountTopic || quoteValidityTopic || partialPaymentTopic || installScheduleTopic || installerPricingTopic || serviceAreaTopic || installServiceTopic || guestCheckoutTopic) {
       let note =
         locale === "en"
           ? "NOTE: the customer is asking about a STORE POLICY or SERVICE (warranty, monitoring, estimates, shipping, returns, hours, address, payments), NOT about a product. Answer ONLY with the STORE POLICIES from this prompt, briefly and directly. Do not mention products or product prices in this reply."
@@ -5912,6 +5927,12 @@ async function buildChatCatalogContextInner(
           locale === "en"
             ? " The customer is an INSTALLER or reseller asking about installer, wholesale or reseller pricing. KEY FACT: installers and businesses register a COMPANY ACCOUNT on the website; the registration stays PENDING and approval is manual, after verifying it is a real company in the technology/security field; once approved, they sign in and see their company prices and can download formal PDF quotes from the cart. Never say you have no information about installer pricing, never reveal or estimate company prices, never promise a discount percentage, and do not show or mention products in this reply."
             : " El cliente es un INSTALADOR o revendedor y pregunta por precios de instalador, de mayoreo o para revender. DATO CLAVE: los instaladores y las empresas se registran como CUENTA DE COMPAÑÍA en la web; el registro queda PENDIENTE y la aprobación es manual, tras verificar que es una compañía real del giro de tecnología/seguridad; una vez aprobada, inicia sesión y ve sus precios de compañía y puede descargar cotizaciones formales en PDF desde el carrito. Nunca digas que no tienes información sobre precios para instaladores, nunca reveles ni estimes precios de compañía, nunca prometas un porcentaje de descuento, y no muestres ni menciones productos en esta respuesta.";
+      }
+      if (guestCheckoutTopic) {
+        note +=
+          locale === "en"
+            ? " The customer asks whether they can buy WITHOUT registering. KEY FACT: YES, they can check out as a guest: no account or registration is required to buy. An account is only needed to see company prices (approved company accounts) or their order history in the profile; a guest can still look up an order later with the order number and the purchase email. Do not show or mention products in this reply."
+            : " El cliente pregunta si puede comprar SIN REGISTRARSE. DATO CLAVE: SÍ, puede pagar como invitado: no necesita cuenta ni registro para comprar. La cuenta solo hace falta para ver precios de compañía (cuentas de compañía aprobadas) o su historial de pedidos en el perfil; como invitado igual puede consultar un pedido después con el número de orden y el correo de la compra. No muestres ni menciones productos en esta respuesta.";
       }
       if (installServiceTopic) {
         note +=
