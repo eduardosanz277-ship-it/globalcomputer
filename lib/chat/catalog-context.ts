@@ -5506,7 +5506,16 @@ async function buildChatCatalogContextInner(
       /\b(cambi\w*|modific\w*|correg\w*|actualiz\w*)\b[^.?!]{0,30}\b(pedido|orden|compra)\b/.test(st) ||
       /\b(pedido|orden)\b[^.?!]{0,30}\b(cambi\w*|modific\w*)\b/.test(st) ||
       /\bchange (my |the )?(order|purchase)\b/.test(st) ||
-      /\bmodify (my |the )?(order|purchase)\b/.test(st);
+      /\bmodify (my |the )?(order|purchase)\b/.test(st) ||
+      // AGREGAR a un pedido ya hecho (auditoría UX ronda 16,
+      // 2026-12-16): «puedo agregar una camara mas a mi pedido
+      // que ya hice ayer» no traía cambiar/modificar y cayó a la
+      // búsqueda: 6 tarjetas de cámaras como si fuera una compra
+      // nueva (9,8 s). Agregar un producto a un pedido existente
+      // es la misma gestión de cambio de pedido: lo coordina un
+      // asesor antes del despacho, no se vende en el chat.
+      /\b(agreg\w*|anad\w*|inclu\w*)\b[^.?!]{0,40}\b(pedido|orden|compra)\b/.test(st) ||
+      /\badd\b[^.?!]{0,35}\b(to )?(my |the )?(order|purchase)\b/.test(st);
     // TIENDA FÍSICA / VISITA (auditoría UX ronda 6): «tienen
     // tienda fisica donde puedo ir a ver las camaras» respondía
     // la dirección correcta pero con 6 tarjetas de producto
@@ -5787,7 +5796,113 @@ async function buildChatCatalogContextInner(
       /\b(producto\w*|articulo\w*|equipo\w*)\b[^.?!]{0,35}\bpor (otro|otra|un|una)\b/.test(st) ||
       /\bexchange\b[^.?!]{0,35}\b(product|item|camera|device|for)\b/.test(st) ||
       /\b(swap|trade in)\b[^.?!]{0,25}\b(product|item|for)\b/.test(st);
+    // IMPUESTOS EN EL PRECIO (auditoría UX ronda 16,
+    // 2026-12-16): «los precios de la pagina ya incluyen los
+    // taxes o se paga impuesto aparte» tardó 47,4 s por el
+    // camino largo, con el texto correcto pero sin puerta. El
+    // dato está documentado en los Términos de la tienda (§4):
+    // los precios se muestran en USD y los impuestos aplicables
+    // se calculan y se muestran antes de confirmar el pago.
+    const taxTopic =
+      /\b(precios?|precio)\b[^.?!]{0,40}\b(incluy\w*|incluid\w*|impuestos?|taxes?|tax)\b/.test(st) ||
+      /\b(incluy\w*|incluid\w*)\b[^.?!]{0,25}\b(impuestos?|tax|taxes)\b/.test(st) ||
+      /\b(impuestos?|sales tax|taxes)\b[^.?!]{0,35}\b(precio\w*|pagar|pago|inclu\w*|aparte|checkout|total|compra)\b/.test(st) ||
+      /\bdo prices include tax\b|\bare taxes included\b|\btax included\b|\bprice include tax\b/.test(st);
+    // PROBLEMA DE COBRO: DOBLE COBRO Y TARJETA RECHAZADA
+    // (auditoría UX ronda 16, 2026-12-16): «me cobraron dos
+    // veces el mismo pedido» tardó 43,4 s con 4 tarjetas ajenas
+    // y una respuesta de estado de pedido que no era la
+    // pregunta; «mi tarjeta fue rechazada al pagar» tardó
+    // 39,2 s con 5 tarjetas de ACCESO pegadas por la palabra
+    // «tarjeta». Un problema de cobro es gestión de pago, no
+    // compra: la mecánica documentada es la retención temporal
+    // (al pagar solo hay retención; el cobro se hace cuando la
+    // tienda confirma y despacha, y si el pedido no puede
+    // completarse la retención se libera), y el caso concreto
+    // lo revisa un asesor.
+    const doubleChargeTopic =
+      /\b(cobr\w*|carg\w*)\b[^.?!]{0,30}\b(dos veces|doble|duplicad\w*)\b/.test(st) ||
+      /\b(doble cobro|cobro duplicado|cargo duplicado|charged twice|double charge|duplicate charge)\b/.test(st) ||
+      /\bcharged\b[^.?!]{0,20}\b(twice|two times)\b/.test(st);
+    const declinedCardTopic =
+      /\b(tarjeta|card)\b[^.?!]{0,30}\b(rechaz\w*|declin\w*|no paso|no pasa|deneg\w*)\b/.test(st) ||
+      /\b(rechaz\w*|declin\w*)\b[^.?!]{0,30}\b(tarjeta|card|pago|payment|compra)\b/.test(st) ||
+      /\bcard (was |got )?declined\b|\bpayment (was |got )?declined\b|\bdeclined card\b/.test(st);
+    // MANTENIMIENTO (auditoría UX ronda 16, 2026-12-16):
+    // «hacen mantenimiento de camaras ya instaladas» volcó 6
+    // tarjetas de cámaras baratas (11,0 s) sin responder, cuando
+    // el mantenimiento SÍ es un servicio publicado de la tienda
+    // (sección de servicios: «Mantenimiento — Revisiones y
+    // soporte técnico»; la página de servicios lo lista junto a
+    // la instalación en Florida). Pedir mantenimiento de un
+    // sistema ya instalado es servicio, no compra de producto.
+    const maintenanceTopic =
+      /\b(hacen|ofrecen|dan|tienen|hay|necesito|quiero|busco|servicio de)\b[^.?!]{0,25}\bmantenimiento\b/.test(st) ||
+      /\bmantenimiento\b[^.?!]{0,35}\b(camara\w*|sistema\w*|alarma\w*|equipo\w*|instalad\w*)\b/.test(st) ||
+      /\bdo you (offer|do|provide)\b[^.?!]{0,20}\bmaintenance\b/.test(st) ||
+      /\bmaintenance\b[^.?!]{0,35}\b(camera\w*|system\w*|alarm\w*|installed)\b/.test(st);
+    // COTIZACIÓN POR CORREO (auditoría UX ronda 16,
+    // 2026-12-16): «me pueden mandar la cotizacion por correo
+    // electronico» tardó 30,2 s con 5 tarjetas ajenas; el texto
+    // acertó (el chat no envía correos) pero tarde y con
+    // productos pegados. La cotización formal documentada es el
+    // PDF que el propio cliente descarga del carrito (vale 15
+    // días); un asesor por WhatsApp puede ayudar con el envío.
+    const quoteByEmailTopic =
+      /\b(mandar|manden|mandarme|enviar|envien|enviarme|pasar|pasen)\b[^.?!]{0,35}\b(cotiz\w*|presupuesto|quote)\b[^.?!]{0,35}\b(correo|email|e-mail|mail)\b/.test(st) ||
+      /\b(cotiz\w*|presupuesto)\b[^.?!]{0,30}\bpor (correo|email|e-mail)\b/.test(st) ||
+      /\bsend\b[^.?!]{0,30}\bquote\b[^.?!]{0,30}\b(email|mail)\b/.test(st) ||
+      /\bemail me\b[^.?!]{0,25}\bquote\b/.test(st);
+    // CAMBIO DEL CORREO DE LA CUENTA (auditoría UX ronda 16,
+    // 2026-12-16): «quiero cambiar el correo de mi cuenta por
+    // otro» tardó 23,9 s con 3 tarjetas ajenas. Es gestión de
+    // cuenta: el acceso es por código de 6 dígitos enviado al
+    // correo de la cuenta (sin contraseñas) y no hay un paso
+    // autoservicio documentado para cambiar ese correo; lo
+    // actualiza un asesor. La guarda exige correo + cuenta para
+    // no secuestrar «cambiar la contraseña de mi camara» ni
+    // compras.
+    const accountEmailTopic =
+      /\b(cambi\w*|actualiz\w*|modific\w*)\b[^.?!]{0,30}\b(correo|email|e-mail)\b[^.?!]{0,30}\b(cuenta|account)\b/.test(st) ||
+      /\b(correo|email)\b[^.?!]{0,20}\bde mi cuenta\b/.test(st) ||
+      /\b(change|update)\b[^.?!]{0,25}\b(email|e-mail)\b[^.?!]{0,30}\b(account|my)\b/.test(st) ||
+      /\bchange my email\b|\bupdate my email\b/.test(st);
+    // COMPRA MÍNIMA (auditoría UX ronda 16, 2026-12-16): «hay
+    // un minimo de compra para pedir en linea» tardó 29,2 s con
+    // 2 tarjetas ajenas y una afirmación del modelo sin línea
+    // documentada. El hecho se verificó en el propio flujo de
+    // la tienda en esta ronda: el checkout crea la sesión de
+    // pago para UN solo producto de $1,85 (el esquema de la
+    // sesión no tiene piso de monto); el umbral de $149 es el
+    // beneficio de envío gratis del cliente final, no un
+    // mínimo de compra.
+    const minimumPurchaseTopic =
+      /\bminimo de compra\b|\bcompra minima\b|\bminimum (purchase|order)\b|\bminimum order amount\b|\bis there a minimum\b/.test(st) ||
+      /\bminimo\b[^.?!]{0,30}\b(comprar|compra|pedir|pedido|ordenar|order)\b/.test(st);
+    // COPIA DEL RECIBO / FACTURA (auditoría UX ronda 16,
+    // 2026-12-16): «necesito una copia de mi recibo de la
+    // compra que hice» tardó 34,0 s con 1 tarjeta ajena; el
+    // texto acertó por el camino largo (cada compra genera su
+    // factura con los datos del comprador, dato documentado en
+    // las políticas). La palabra «recibo» no calzaba con la
+    // puerta de facturación, que solo conocía factura/invoice/
+    // comprobante. Pedir la copia del recibo es gestión de una
+    // compra ya hecha: la vía es la consulta de pedidos (número
+    // de orden + correo) o el asesor.
+    const receiptTopic =
+      /\b(copia|duplicado)\b[^.?!]{0,25}\b(recibo|factura|invoice|receipt)\b/.test(st) ||
+      /\brecibo\b[^.?!]{0,25}\b(de compra|de mi compra|de la compra)\b/.test(st) ||
+      /\b(copy|duplicate)\b[^.?!]{0,20}\b(receipt|invoice)\b/.test(st) ||
+      /\bmy receipt\b|\bmi recibo\b/.test(st);
     const policyTopic =
+      taxTopic ||
+      doubleChargeTopic ||
+      declinedCardTopic ||
+      maintenanceTopic ||
+      quoteByEmailTopic ||
+      accountEmailTopic ||
+      minimumPurchaseTopic ||
+      receiptTopic ||
       installTimingTopic ||
       productExchangeTopic ||
       guestCheckoutTopic ||
@@ -5851,7 +5966,7 @@ async function buildChatCatalogContextInner(
       /\b(quiero|necesito|busco|comprar|compro|recomiendas?|recomiendame|muestrame|ensename|venden|tienen|hay)\b[^.?!]{0,60}\b(camaras?|kits?|grabador\w*|nvr|dvr|xvr|alarmas?|sensores?|fuentes?|discos?|switch\w*|barreras?|motores?|portero\w*|domos?|bullet|turret|ptz|panel\w*)\b/.test(
         st,
       ) || /\b\d+\s?(mp|megapixeles)\b/.test(st);
-    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || callbackTopic || supportTopic || accountAccessTopic || companyAccountTopic || quoteValidityTopic || partialPaymentTopic || installScheduleTopic || installerPricingTopic || serviceAreaTopic || installServiceTopic || guestCheckoutTopic || productExchangeTopic || installTimingTopic) {
+    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || callbackTopic || supportTopic || accountAccessTopic || companyAccountTopic || quoteValidityTopic || partialPaymentTopic || installScheduleTopic || installerPricingTopic || serviceAreaTopic || installServiceTopic || guestCheckoutTopic || productExchangeTopic || installTimingTopic || taxTopic || doubleChargeTopic || declinedCardTopic || maintenanceTopic || quoteByEmailTopic || accountEmailTopic || minimumPurchaseTopic || receiptTopic) {
       let note =
         locale === "en"
           ? "NOTE: the customer is asking about a STORE POLICY or SERVICE (warranty, monitoring, estimates, shipping, returns, hours, address, payments), NOT about a product. Answer ONLY with the STORE POLICIES from this prompt, briefly and directly. Do not mention products or product prices in this reply."
@@ -5988,6 +6103,54 @@ async function buildChatCatalogContextInner(
           locale === "en"
             ? " The customer asks HOW LONG installation takes or when it happens after buying. KEY FACTS: the on-site estimate is FREE and is normally scheduled for the next day; the installation itself is coordinated with an advisor on WhatsApp or by phone at 786-395-1076 once the estimate or purchase is in place. Never promise a fixed installation date or completion time that is not documented, and do not show or mention products in this reply."
             : " El cliente pregunta CUÁNTO TARDAN en instalar o cuándo se instala después de comprar. DATOS CLAVE: el estimado en sitio es GRATUITO y se agenda normalmente al día siguiente; la instalación misma se coordina con un asesor por WhatsApp o por teléfono al 786-395-1076 una vez hecho el estimado o la compra. Nunca prometas una fecha de instalación ni un plazo de terminación fijo que no esté documentado, y no muestres ni menciones productos en esta respuesta.";
+      }
+      if (taxTopic) {
+        note +=
+          locale === "en"
+            ? " The customer asks whether prices include TAX. KEY FACT from the store's Terms: prices are shown in USD and do NOT include tax; applicable taxes are calculated and shown at checkout before the customer confirms payment. Never say the listed prices already include taxes, and do not show or mention products in this reply."
+            : " El cliente pregunta si los precios incluyen IMPUESTOS. DATO CLAVE de los Términos de la tienda: los precios se muestran en USD y NO incluyen el impuesto; los impuestos aplicables se calculan y se muestran en el checkout antes de confirmar el pago. Nunca digas que los precios publicados ya incluyen impuestos, y no muestres ni menciones productos en esta respuesta.";
+      }
+      if (doubleChargeTopic) {
+        note +=
+          locale === "en"
+            ? " The customer says they were CHARGED TWICE for the same order. KEY FACTS from the documented payment mechanics: at checkout the card only receives a temporary HOLD, not a charge; the charge is made only when the store confirms availability and ships the order, and if the order cannot be completed the hold is released and the customer pays nothing. A second entry on their statement is often that hold. Their specific case must be reviewed by an advisor on WhatsApp or by phone at 786-395-1076. Never confirm that a duplicate charge happened, never invent a refund timeline, and do not show or mention products in this reply."
+            : " El cliente dice que le COBRARON DOS VECES el mismo pedido. DATOS CLAVE de la mecánica de pago documentada: al pagar, la tarjeta recibe solo una RETENCIÓN temporal, no un cobro; el cobro se hace únicamente cuando la tienda confirma la disponibilidad y despacha el pedido, y si el pedido no puede completarse la retención se libera y el cliente no paga nada. Un segundo movimiento en su estado de cuenta suele ser esa retención. Su caso concreto lo revisa un asesor por WhatsApp o por teléfono al 786-395-1076. Nunca confirmes que hubo un cobro duplicado, nunca inventes un plazo de reembolso, y no muestres ni menciones productos en esta respuesta.";
+      }
+      if (declinedCardTopic) {
+        note +=
+          locale === "en"
+            ? " The customer's CARD WAS DECLINED at checkout. Tell them they can check the card details, make sure their bank allows the purchase, or try another card or Shop Pay; an advisor can also help them complete the purchase on WhatsApp or by phone at 786-395-1076. Never say you have no information about this, and do not show or mention products in this reply (in particular, do not show access-control cards: the customer means a payment card)."
+            : " Al cliente le RECHAZARON LA TARJETA al pagar. Dile que puede revisar los datos de la tarjeta, confirmar con su banco que permite la compra, o intentar con otra tarjeta o con Shop Pay; un asesor también puede ayudarlo a completar la compra por WhatsApp o por teléfono al 786-395-1076. Nunca digas que no tienes información sobre esto, y no muestres ni menciones productos en esta respuesta (en particular, no muestres tarjetas de control de acceso: el cliente habla de su tarjeta de pago).";
+      }
+      if (maintenanceTopic) {
+        note +=
+          locale === "en"
+            ? " The customer asks about MAINTENANCE for an already installed security system. KEY FACT: YES, maintenance is a published service of the store (checkups and technical support to keep the system performing), offered in its Florida service areas (Miami-Dade, Broward, West Palm Beach, Cape Coral and Lehigh Acres). The on-site estimate is FREE and normally scheduled for the next day; offer WhatsApp or phone 786-395-1076 to coordinate it. Never say the store does not offer maintenance, and do not show or mention products in this reply."
+            : " El cliente pregunta por MANTENIMIENTO de un sistema de seguridad ya instalado. DATO CLAVE: SÍ, el mantenimiento es un servicio publicado de la tienda (revisiones y soporte técnico para mantener el rendimiento del sistema), ofrecido en sus zonas de servicio de Florida (Miami-Dade, Broward, West Palm Beach, Cape Coral y Lehigh Acres). El estimado en sitio es GRATUITO y se agenda normalmente al día siguiente; ofrece WhatsApp o el teléfono 786-395-1076 para coordinarlo. Nunca digas que la tienda no ofrece mantenimiento, y no muestres ni menciones productos en esta respuesta.";
+      }
+      if (quoteByEmailTopic) {
+        note +=
+          locale === "en"
+            ? " The customer asks for a QUOTE BY EMAIL. KEY FACTS: you cannot send emails; the store's formal quote is the PDF the customer downloads themselves from the cart (valid for 15 days, with the exact 'valid until' date on it). An advisor on WhatsApp can help them with the quote. Never promise that the chat will email the quote, and do not show or mention products in this reply."
+            : " El cliente pide una COTIZACIÓN POR CORREO. DATOS CLAVE: tú no puedes enviar correos; la cotización formal de la tienda es el PDF que el propio cliente descarga desde el carrito (vale 15 días, con la fecha exacta de «Vigente hasta» en el documento). Un asesor por WhatsApp puede ayudarlo con la cotización. Nunca prometas que el chat enviará la cotización por correo, y no muestres ni menciones productos en esta respuesta.";
+      }
+      if (accountEmailTopic) {
+        note +=
+          locale === "en"
+            ? " The customer wants to CHANGE THE EMAIL of their account. KEY FACTS: sign-in has no passwords, it works with a 6-digit code sent to the account's email, so the email on file is where their codes arrive; there is no documented self-service step to change it, so an advisor updates it: offer WhatsApp or phone 786-395-1076. Never invent a settings path that does not exist, and do not show or mention products in this reply."
+            : " El cliente quiere CAMBIAR EL CORREO de su cuenta. DATOS CLAVE: el acceso no usa contraseñas, funciona con un código de 6 dígitos enviado al correo de la cuenta, así que ese correo es donde le llegan sus códigos; no hay un paso autoservicio documentado para cambiarlo, así que lo actualiza un asesor: ofrece WhatsApp o el teléfono 786-395-1076. Nunca inventes una ruta de ajustes que no existe, y no muestres ni menciones productos en esta respuesta.";
+      }
+      if (minimumPurchaseTopic) {
+        note +=
+          locale === "en"
+            ? " The customer asks whether there is a MINIMUM purchase to order online. KEY FACT: NO, there is no minimum order amount; they can buy a single item. The $149 figure is the FREE-shipping threshold for end customers, not a minimum purchase. Do not show or mention products in this reply."
+            : " El cliente pregunta si hay una COMPRA MÍNIMA para pedir en línea. DATO CLAVE: NO, no hay un monto mínimo de compra; puede comprar un solo artículo. La cifra de $149 es el umbral de ENVÍO GRATIS para el cliente final, no una compra mínima. No muestres ni menciones productos en esta respuesta.";
+      }
+      if (receiptTopic) {
+        note +=
+          locale === "en"
+            ? " The customer asks for a COPY of their purchase receipt or invoice. KEY FACTS: every purchase generates its invoice with the buyer details given at checkout. Tell them they can pull up their order on the store's order lookup page with their order number and the purchase email, and that an advisor can help them with the copy on WhatsApp or by phone at 786-395-1076. Never invent an invoice number or amount, and do not show or mention products in this reply."
+            : " El cliente pide una COPIA del recibo o la factura de su compra. DATOS CLAVE: cada compra genera su factura con los datos del comprador que se indican al pagar. Dile que puede consultar su pedido en la página de consulta de pedidos de la tienda con su número de orden y el correo de la compra, y que un asesor puede ayudarlo con la copia por WhatsApp o por teléfono al 786-395-1076. Nunca inventes un número de factura ni un monto, y no muestres ni menciones productos en esta respuesta.";
       }
       if (installServiceTopic) {
         note +=
