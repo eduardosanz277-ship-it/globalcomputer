@@ -5746,7 +5746,27 @@ async function buildChatCatalogContextInner(
     const guestCheckoutTopic =
       /\b(comprar|pagar|compra|checkout|check out)\b[^.?!]{0,40}\b(sin (registrarme|registrar|registro|cuenta)|como invitado|de invitado|sin crear( una)? cuenta)\b/.test(st) ||
       /\b(sin registrarme|sin registro|como invitado|compra como invitado|guest checkout|as a guest|without (an? )?(account|registering|registration)|without creating an account)\b/.test(st);
+    // CAMBIAR UN PRODUCTO POR OTRO (auditoría UX ronda 14,
+    // 2026-12-16): «puedo cambiar un producto por otro
+    // diferente» tardó 31,8 s con 4 tarjetas ajenas y «can i
+    // exchange a product for a different one» 37,1 s con 5
+    // tarjetas, por el camino largo: no calzaba con la puerta
+    // de devoluciones (no trae «devolver») ni con la de cambio
+    // de PEDIDO (no nombra pedido/orden/compra). Cambiar un
+    // PRODUCTO ya comprado por otro es gestión de devolución,
+    // no una compra nueva: lo documentado es la devolución
+    // dentro de 1 mes con la tienda; el cambio por otro modelo
+    // no es un proceso separado documentado y lo coordina un
+    // asesor. La señal exige cambiar/intercambiar PAREADO con
+    // producto/artículo/equipo (o «exchange» en inglés), para
+    // no secuestrar «cambiar la contraseña» ni compras.
+    const productExchangeTopic =
+      /\b(cambi\w*|intercambi\w*)\b[^.?!]{0,35}\b(producto\w*|articulo\w*|equipo\w*|camara\w*|item)\b/.test(st) ||
+      /\b(producto\w*|articulo\w*|equipo\w*)\b[^.?!]{0,35}\bpor (otro|otra|un|una)\b/.test(st) ||
+      /\bexchange\b[^.?!]{0,35}\b(product|item|camera|device|for)\b/.test(st) ||
+      /\b(swap|trade in)\b[^.?!]{0,25}\b(product|item|for)\b/.test(st);
     const policyTopic =
+      productExchangeTopic ||
       guestCheckoutTopic ||
       orderStatusTopic ||
       orderCancelTopic ||
@@ -5808,7 +5828,7 @@ async function buildChatCatalogContextInner(
       /\b(quiero|necesito|busco|comprar|compro|recomiendas?|recomiendame|muestrame|ensename|venden|tienen|hay)\b[^.?!]{0,60}\b(camaras?|kits?|grabador\w*|nvr|dvr|xvr|alarmas?|sensores?|fuentes?|discos?|switch\w*|barreras?|motores?|portero\w*|domos?|bullet|turret|ptz|panel\w*)\b/.test(
         st,
       ) || /\b\d+\s?(mp|megapixeles)\b/.test(st);
-    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || callbackTopic || supportTopic || accountAccessTopic || companyAccountTopic || quoteValidityTopic || partialPaymentTopic || installScheduleTopic || installerPricingTopic || serviceAreaTopic || installServiceTopic || guestCheckoutTopic) {
+    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || callbackTopic || supportTopic || accountAccessTopic || companyAccountTopic || quoteValidityTopic || partialPaymentTopic || installScheduleTopic || installerPricingTopic || serviceAreaTopic || installServiceTopic || guestCheckoutTopic || productExchangeTopic) {
       let note =
         locale === "en"
           ? "NOTE: the customer is asking about a STORE POLICY or SERVICE (warranty, monitoring, estimates, shipping, returns, hours, address, payments), NOT about a product. Answer ONLY with the STORE POLICIES from this prompt, briefly and directly. Do not mention products or product prices in this reply."
@@ -5933,6 +5953,12 @@ async function buildChatCatalogContextInner(
           locale === "en"
             ? " The customer asks whether they can buy WITHOUT registering. KEY FACT: YES, they can check out as a guest: no account or registration is required to buy. An account is only needed to see company prices (approved company accounts) or their order history in the profile; a guest can still look up an order later with the order number and the purchase email. Do not show or mention products in this reply."
             : " El cliente pregunta si puede comprar SIN REGISTRARSE. DATO CLAVE: SÍ, puede pagar como invitado: no necesita cuenta ni registro para comprar. La cuenta solo hace falta para ver precios de compañía (cuentas de compañía aprobadas) o su historial de pedidos en el perfil; como invitado igual puede consultar un pedido después con el número de orden y el correo de la compra. No muestres ni menciones productos en esta respuesta.";
+      }
+      if (productExchangeTopic) {
+        note +=
+          locale === "en"
+            ? " The customer asks about EXCHANGING a product they bought for a different one. KEY FACTS: there is no separate documented exchange process; returns are handled within 1 MONTH with the store (after that, the warranty goes directly through the manufacturer), and an advisor coordinates an exchange case on WhatsApp or by phone at 786-395-1076. Never state flatly that exchanges are impossible, never promise a specific exchange outcome, and do not show or mention products in this reply."
+            : " El cliente pregunta por CAMBIAR un producto que compró por otro diferente. DATOS CLAVE: no hay un proceso de cambio separado documentado; las devoluciones se gestionan dentro de 1 MES con la tienda (pasado ese plazo, la garantía va directo con el fabricante), y un asesor coordina el caso de cambio por WhatsApp o por teléfono al 786-395-1076. Nunca afirmes en seco que los cambios son imposibles, nunca prometas un resultado concreto del cambio, y no muestres ni menciones productos en esta respuesta.";
       }
       if (installServiceTopic) {
         note +=
