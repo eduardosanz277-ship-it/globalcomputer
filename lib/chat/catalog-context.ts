@@ -5550,6 +5550,37 @@ async function buildChatCatalogContextInner(
       /\b(dejo|dejaron|deja) de funcionar\b/.test(st) ||
       /\bmy (camera|alarm|system|recorder|nvr|dvr|device|product)\b[^.?!]{0,40}\b(stopped working|not working|doesn'?t work|broke|broken|failed)\b/.test(st) ||
       /\b(ayuda|help)\b[^.?!]{0,30}\b(configurar|configuracion|instalar|conectar|setup|set up|configure|configuring)\b[^.?!]{0,20}\b(mi|mis|my)\b/.test(st);
+    // ACCESO A LA CUENTA (auditoría UX ronda 8, 2026-12-15):
+    // «se me olvido mi contrasena como entro a mi cuenta» no era
+    // tema de ninguna puerta: tardó 41,3 s por el camino largo,
+    // pegó 2 tarjetas ajenas y respondió «No puedo ayudarte con
+    // eso», cuando la respuesta real es simple y está en el
+    // propio flujo de la tienda: el acceso NO usa contraseña,
+    // es por código de 6 dígitos enviado al correo (página de
+    // inicio de sesión, pasos email → código). La contraseña de
+    // un EQUIPO («la contrasena de mi camara/dvr») NO es esto:
+    // si el mensaje nombra el equipo sin nombrar la cuenta, la
+    // puerta no entra.
+    const devicePasswordContext =
+      /\b(camara|camaras|dvr|nvr|xvr|grabador|equipo|dispositivo|camera|recorder|device)\b/.test(st) &&
+      !/\b(cuenta|account|sesion|session)\b/.test(st);
+    const accountAccessTopic =
+      !devicePasswordContext &&
+      (/\b(olvide|olvido|olvid\w*|recuper\w*|perdi)\b[^.?!]{0,30}\b(contrasena|password|cuenta|acceso)\b/.test(st) ||
+        /\bno puedo (entrar|acceder|ingresar|iniciar sesion)\b|\bno me deja (entrar|iniciar sesion|acceder)\b|\bcomo (entro|ingreso|accedo) a mi cuenta\b/.test(st) ||
+        /\bforgot (my )?password\b|\bcan'?t (log in|sign in|access)\b|\bhow do i (log in|sign in|access my account)\b|\baccess my account\b/.test(st));
+    // CUENTA DE COMPAÑÍA (auditoría UX ronda 8): «como creo una
+    // cuenta de compania para comprar con precios de compania»
+    // tardó 38,5 s con 2 tarjetas ajenas; el texto salió casi
+    // bien pero tarde y con productos pegados. Es gestión de
+    // cuenta, no compra de producto: el registro web queda
+    // PENDIENTE y la aprobación es manual tras verificar que es
+    // una compañía real del giro; aprobada, la compañía inicia
+    // sesión y ve sus precios de compañía.
+    const companyAccountTopic =
+      /\b(cuenta|registr\w*|crear|abrir|abro|creo)\b[^.?!]{0,40}\b(compania|empresa|business|company)\b/.test(st) ||
+      /\b(compania|empresa)\b[^.?!]{0,40}\b(cuenta|registr\w*)\b/.test(st) ||
+      /\bcompany account\b|\bbusiness account\b/.test(st);
     const policyTopic =
       orderStatusTopic ||
       orderCancelTopic ||
@@ -5557,6 +5588,8 @@ async function buildChatCatalogContextInner(
       storeVisitTopic ||
       humanTopic ||
       supportTopic ||
+      accountAccessTopic ||
+      companyAccountTopic ||
       paymentMethodTopic ||
       /\bgarantia\b|\bwarranty\b/.test(st) ||
       /\bmonitoreo\b|\bmonitoring\b/.test(st) ||
@@ -5605,7 +5638,7 @@ async function buildChatCatalogContextInner(
       /\b(quiero|necesito|busco|comprar|compro|recomiendas?|recomiendame|muestrame|ensename|venden|tienen|hay)\b[^.?!]{0,60}\b(camaras?|kits?|grabador\w*|nvr|dvr|xvr|alarmas?|sensores?|fuentes?|discos?|switch\w*|barreras?|motores?|portero\w*|domos?|bullet|turret|ptz|panel\w*)\b/.test(
         st,
       ) || /\b\d+\s?(mp|megapixeles)\b/.test(st);
-    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || supportTopic) {
+    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || supportTopic || accountAccessTopic || companyAccountTopic) {
       let note =
         locale === "en"
           ? "NOTE: the customer is asking about a STORE POLICY or SERVICE (warranty, monitoring, estimates, shipping, returns, hours, address, payments), NOT about a product. Answer ONLY with the STORE POLICIES from this prompt, briefly and directly. Do not mention products or product prices in this reply."
@@ -5682,6 +5715,18 @@ async function buildChatCatalogContextInner(
           locale === "en"
             ? " The customer ALREADY HAS the equipment: it stopped working, or they ask for technical support or configuration help. Answer with the documented warranty path (within 1 month it is resolved with the store; after that, directly with the manufacturer; installation labor carries a 2-year warranty on professional wired systems) and offer WhatsApp or phone 786-395-1076 so an advisor can coordinate the help or a service visit. Do not show replacement products or product prices unless the customer explicitly asks to buy."
             : " El cliente YA TIENE el equipo: dejó de funcionar, o pide soporte técnico o ayuda para configurarlo. Responde con la vía de garantía documentada (dentro de 1 mes se resuelve con la tienda; pasado ese plazo, directo con el fabricante; la mano de obra de instalación tiene garantía de 2 años en sistemas profesionales cableados) y ofrece WhatsApp o el teléfono 786-395-1076 para que un asesor coordine la ayuda o una visita de servicio. No muestres productos de reemplazo ni precios de productos salvo que el cliente pida comprar explícitamente.";
+      }
+      if (accountAccessTopic) {
+        note +=
+          locale === "en"
+            ? " The customer cannot access their account or thinks they forgot a password. KEY FACT: this store has NO passwords: sign-in is by a 6-digit code sent to their email. Tell them to go to the sign-in page, enter the email they registered with, and type the 6-digit code that arrives by email (check spam if it does not arrive, and request a new code). Never say you cannot help with that, and do not show or mention products in this reply."
+            : " El cliente no puede entrar a su cuenta o cree que olvidó su contraseña. DATO CLAVE: esta tienda NO usa contraseñas: el acceso es por un código de 6 dígitos que se envía a su correo. Dile que vaya a la página de inicio de sesión, escriba el correo con el que se registró y teclee el código de 6 dígitos que le llega por correo (que revise spam si no le llega, y que pida un código nuevo). Nunca digas que no puedes ayudar con eso, y no muestres ni menciones productos en esta respuesta.";
+      }
+      if (companyAccountTopic) {
+        note +=
+          locale === "en"
+            ? " The customer asks how to create a COMPANY account. Explain: they register on the website as a company; the registration stays PENDING and approval is manual, after verifying it is a real company in the technology/security field; once approved, they sign in and see their company prices and can download formal PDF quotes from the cart. Never promise automatic approval or a specific approval time, and do not show or mention products in this reply."
+            : " El cliente pregunta cómo crear una CUENTA DE COMPAÑÍA. Explícale: se registra en la web como compañía; el registro queda PENDIENTE y la aprobación es manual, tras verificar que es una compañía real del giro de tecnología/seguridad; una vez aprobada, inicia sesión y ve sus precios de compañía y puede descargar cotizaciones formales en PDF desde el carrito. Nunca prometas aprobación automática ni un plazo concreto de aprobación, y no muestres ni menciones productos en esta respuesta.";
       }
       return { cards: [], contextText: note, productSearch: false };
     }
