@@ -5476,7 +5476,16 @@ async function buildChatCatalogContextInner(
       /\b(donde (esta|va|quedo)|estado de|estatus de|cuando (llega|me llega|entregan)|rastre\w*|seguimiento de|numero de (rastreo|seguimiento|tracking))\b[^.?!]{0,30}\b(pedido|orden|paquete|compra|envio)\b/.test(st) ||
       /\b(pedido|orden|paquete)\b[^.?!]{0,30}\b(donde|estado|estatus|rastre\w*|cuando|llego|llega|entregad\w*|enviado|en camino)\b/.test(st) ||
       /\bwhere is my (order|package|shipment)\b|\border status\b|\btrack\w* (my |the )?(order|package|shipment)\b|\btracking number\b/.test(st) ||
-      /\bcuanto (tarda|demora|tardan)\b[^.?!]{0,30}\b(llegar|entreg\w*|envio)\b|\btiempo de entrega\b|\bdelivery time\b/.test(st);
+      /\bcuanto (tarda|demora|tardan)\b[^.?!]{0,30}\b(llegar|entreg\w*|envio|despach\w*)\b|\btiempo de entrega\b|\bdelivery time\b/.test(st) ||
+      // DESPACHO EN VERBO (auditoría UX ronda 10, 2026-12-16):
+      // «cuanto tardan en despachar un pedido» tardó 26,1 s y
+      // «cuando despachan mi pedido» 29,1 s por el camino largo,
+      // porque la puerta solo reconocía el sustantivo «despacho»
+      // y las formas de entrega/llegada: el verbo despachar no
+      // calzaba con ninguna. Es la misma pregunta de política de
+      // procesamiento/despacho, con su nota de estado de pedido.
+      /\bcuando\b[^.?!]{0,20}\bdespach\w*\b[^.?!]{0,20}\b(pedido|orden)\b/.test(st) ||
+      /\bdespach\w*\b[^.?!]{0,20}\bmi (pedido|orden)\b/.test(st);
     // Cancelar un pedido ya hecho es la misma gestión (ronda 5):
     // «quiero cancelar mi pedido» tardaba 20,2 s y «como cancelo
     // una orden» 37,8 s con un «no tengo información». La salida
@@ -5617,7 +5626,7 @@ async function buildChatCatalogContextInner(
       /\bgarantia\b|\bwarranty\b/.test(st) ||
       /\bmonitoreo\b|\bmonitoring\b/.test(st) ||
       /\bestimados?\b|\bestimates?\b/.test(st) ||
-      /\benvios?\b|\bshipping\b|\bships?\b|\bshipped\b|\bdeliver\w*\b|\bentreg\w*\b|\bdespacho\b/.test(st) ||
+      /\benvios?\b|\bshipping\b|\bships?\b|\bshipped\b|\bdeliver\w*\b|\bentreg\w*\b|\bdespach\w*\b/.test(st) ||
       /\bdevolucion\w*\b|\bdevuelv\w*\b|\bdevolv\w*\b|\breembols\w*\b|\bregres\w*\b|\breturns?\b|\brefund\b/.test(st) ||
       // Producto que LLEGA DAÑADO o no funciona al llegar
       // (auditoría UX 2026-12-14): «si la camara me llega danada
