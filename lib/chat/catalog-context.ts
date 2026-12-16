@@ -5807,7 +5807,15 @@ async function buildChatCatalogContextInner(
       /\b(precios?|precio)\b[^.?!]{0,40}\b(incluy\w*|incluid\w*|impuestos?|taxes?|tax)\b/.test(st) ||
       /\b(incluy\w*|incluid\w*)\b[^.?!]{0,25}\b(impuestos?|tax|taxes)\b/.test(st) ||
       /\b(impuestos?|sales tax|taxes)\b[^.?!]{0,35}\b(precio\w*|pagar|pago|inclu\w*|aparte|checkout|total|compra)\b/.test(st) ||
-      /\bdo prices include tax\b|\bare taxes included\b|\btax included\b|\bprice include tax\b/.test(st);
+      /\bdo prices include tax\b|\bare taxes included\b|\btax included\b|\bprice include tax\b/.test(st) ||
+      // La forma EN real de la verificación de esta ronda («do
+      // the prices on the site include tax or is tax paid
+      // separately», 45,8 s en la primera verificación) no
+      // calzaba: «tax» singular no estaba en la alternación y
+      // «do prices include tax» no es la frase exacta por el
+      // «the» intercalado. Precio/tax pareados en inglés:
+      /\bprices?\b[^.?!]{0,40}\b(includ\w*|tax|taxes)\b/.test(st) ||
+      /\btax\b[^.?!]{0,35}\b(includ\w*|paid|pay|separate\w*|checkout|total)\b/.test(st);
     // PROBLEMA DE COBRO: DOBLE COBRO Y TARJETA RECHAZADA
     // (auditoría UX ronda 16, 2026-12-16): «me cobraron dos
     // veces el mismo pedido» tardó 43,4 s con 4 tarjetas ajenas
