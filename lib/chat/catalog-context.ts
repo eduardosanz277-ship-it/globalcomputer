@@ -5663,6 +5663,49 @@ async function buildChatCatalogContextInner(
       /\b(install|installation|installations|work|open)\b[^.?!]{0,45}\b(saturdays?|sundays?|weekends?)\b/.test(st) ||
       /\b(saturdays?|sundays?|weekends?)\b[^.?!]{0,45}\b(install|installation|work)\b/.test(st) ||
       /\bdo you install on\b/.test(st);
+    // PRECIOS PARA INSTALADORES / MAYORISTAS (auditoría UX
+    // ronda 13, 2026-12-16): «tienen precios para instaladores
+    // independientes» respondió «No tengo información» (17,8 s)
+    // y «do you have installer pricing» lo mismo en inglés con
+    // 6 tarjetas (12,1 s), cuando la respuesta SÍ está
+    // documentada y es la misma de la cuenta de compañía: los
+    // instaladores y revendedores se registran como cuenta de
+    // compañía y, aprobada, ven sus precios de compañía. Las
+    // formas con la palabra «instalador» a secas («soy
+    // instalador, como consigo precios de mayorista», 36,6 s;
+    // «quiero comprar como instalador para revender», 24,1 s)
+    // salían bien pero por el camino largo. La señal exige
+    // instalador/revendedor PAREADO con precio, mayoreo,
+    // reventa o registro, para no secuestrar preguntas ajenas
+    // («necesito un instalador para mi casa» no trae precio).
+    const installerPricingTopic =
+      /\b(instalador\w*|installer\w*|revendedor\w*|reseller\w*)\b[^.?!]{0,45}\b(precio\w*|mayoreo|mayorista\w*|descuento\w*|revender|reventa|resell|resale|registr\w*|cuenta|pricing|wholesale)\b/.test(st) ||
+      /\b(precio\w*|pricing)\b[^.?!]{0,35}\b(instalador\w*|installer\w*|mayorista\w*)\b/.test(st) ||
+      /\bprecios? (de|para) (mayorista\w*|instalador\w*|revendedor\w*)\b|\bwholesale pricing\b|\breseller pricing\b|\binstaller pricing\b/.test(st);
+    // ZONA DE SERVICIO, FORMAS QUE LA CLÁUSULA GENERAL NO
+    // CUBRÍA (auditoría UX ronda 13, 2026-12-16): la cláusula
+    // de zona («instalan…en», «hacen instalaciones en») sí
+    // respondía «instalan camaras en orlando» en 1,9 s, pero
+    // (a) «dan servicio de instalacion en naples florida» no
+    // trae ese verbo y cayó a la búsqueda (11,5 s, 3 tarjetas,
+    // «no tengo información específica»); (b) «venden e
+    // instalan camaras en orlando» trae señal de compra
+    // («venden…camaras») y la señal bloqueaba la puerta (12,8 s,
+    // 6 tarjetas, sin responder ni la venta ni la zona); y
+    // (c) «do you install cameras in orlando» no calza con
+    // «install in» por el producto en medio (14,2 s, 6
+    // tarjetas). Preguntar dónde instala la tienda es política
+    // de servicio aunque el mensaje también mencione la venta:
+    // la respuesta cubre las dos partes (venta y envío a todo
+    // EE. UU. y Puerto Rico; instalación solo en las zonas
+    // documentadas). Las formas son específicas y excluyen la
+    // cláusula relativa de producto («camaras que se instalan
+    // en la pared» no entra: no trae verbo de la tienda).
+    const serviceAreaTopic =
+      /\bservicio de instalacion\b|\binstallation service\b|\bzona de servicio\b|\barea de servicio\b|\bservice area\b/.test(st) ||
+      /\b(dan|ofrecen|prestan|brindan)\b[^.?!]{0,20}\bservicio\b[^.?!]{0,35}\ben\b/.test(st) ||
+      (/\b(venden|ofrecen|hacen)\b[^.?!]{0,25}\binstal\w*\b[^.?!]{0,40}\ben\b/.test(st) && !/\bque\b/.test(st)) ||
+      /\bdo you install\b|\bcan you install\b[^.?!]{0,40}\bin\b/.test(st);
     const policyTopic =
       orderStatusTopic ||
       orderCancelTopic ||
@@ -5724,7 +5767,7 @@ async function buildChatCatalogContextInner(
       /\b(quiero|necesito|busco|comprar|compro|recomiendas?|recomiendame|muestrame|ensename|venden|tienen|hay)\b[^.?!]{0,60}\b(camaras?|kits?|grabador\w*|nvr|dvr|xvr|alarmas?|sensores?|fuentes?|discos?|switch\w*|barreras?|motores?|portero\w*|domos?|bullet|turret|ptz|panel\w*)\b/.test(
         st,
       ) || /\b\d+\s?(mp|megapixeles)\b/.test(st);
-    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || callbackTopic || supportTopic || accountAccessTopic || companyAccountTopic || quoteValidityTopic || partialPaymentTopic || installScheduleTopic) {
+    if ((policyTopic && !buySignal) || orderChangeTopic || storeVisitTopic || humanTopic || callbackTopic || supportTopic || accountAccessTopic || companyAccountTopic || quoteValidityTopic || partialPaymentTopic || installScheduleTopic || installerPricingTopic || serviceAreaTopic) {
       let note =
         locale === "en"
           ? "NOTE: the customer is asking about a STORE POLICY or SERVICE (warranty, monitoring, estimates, shipping, returns, hours, address, payments), NOT about a product. Answer ONLY with the STORE POLICIES from this prompt, briefly and directly. Do not mention products or product prices in this reply."
@@ -5837,6 +5880,18 @@ async function buildChatCatalogContextInner(
           locale === "en"
             ? " The customer asks whether INSTALLATIONS happen on Saturdays, Sundays or weekends. KEY FACT: the store and its installations run Monday to Friday, 8 AM to 5 PM; there are NO weekend installations. Offer WhatsApp or phone 786-395-1076 to schedule the free on-site estimate, normally for the next business day. Never say you have no information about this, and do not show or mention products in this reply."
             : " El cliente pregunta si las INSTALACIONES se hacen los sábados, domingos o fines de semana. DATO CLAVE: la tienda y sus instalaciones son de lunes a viernes, de 8 AM a 5 PM; NO hay instalaciones en fin de semana. Ofrece WhatsApp o el teléfono 786-395-1076 para agendar el estimado gratuito en sitio, normalmente para el día siguiente laborable. Nunca digas que no tienes información sobre esto, y no muestres ni menciones productos en esta respuesta.";
+      }
+      if (installerPricingTopic) {
+        note +=
+          locale === "en"
+            ? " The customer is an INSTALLER or reseller asking about installer, wholesale or reseller pricing. KEY FACT: installers and businesses register a COMPANY ACCOUNT on the website; the registration stays PENDING and approval is manual, after verifying it is a real company in the technology/security field; once approved, they sign in and see their company prices and can download formal PDF quotes from the cart. Never say you have no information about installer pricing, never reveal or estimate company prices, never promise a discount percentage, and do not show or mention products in this reply."
+            : " El cliente es un INSTALADOR o revendedor y pregunta por precios de instalador, de mayoreo o para revender. DATO CLAVE: los instaladores y las empresas se registran como CUENTA DE COMPAÑÍA en la web; el registro queda PENDIENTE y la aprobación es manual, tras verificar que es una compañía real del giro de tecnología/seguridad; una vez aprobada, inicia sesión y ve sus precios de compañía y puede descargar cotizaciones formales en PDF desde el carrito. Nunca digas que no tienes información sobre precios para instaladores, nunca reveles ni estimes precios de compañía, nunca prometas un porcentaje de descuento, y no muestres ni menciones productos en esta respuesta.";
+      }
+      if (serviceAreaTopic) {
+        note +=
+          locale === "en"
+            ? " The customer asks WHERE the store installs or provides service. KEY FACTS: products are sold and shipped anywhere in the U.S. and Puerto Rico, but INSTALLATION and service are only offered in these Florida areas: Miami-Dade, Broward, West Palm Beach, Cape Coral and Lehigh Acres (in Key Largo, installations of 8 cameras or more only). If the place they name is outside those areas, say clearly that installation is not offered there while purchase with shipping still is; if it is inside, confirm it and offer the free on-site estimate, normally scheduled for the next day. Never say you have no information about the service area, and do not show or mention products in this reply."
+            : " El cliente pregunta DÓNDE instala la tienda o da servicio. DATOS CLAVE: los productos se venden y se envían a todo EE. UU. y Puerto Rico, pero la INSTALACIÓN y el servicio solo se ofrecen en estas zonas de Florida: Miami-Dade, Broward, West Palm Beach, Cape Coral y Lehigh Acres (en Key Largo, solo instalaciones de 8 cámaras en adelante). Si el lugar que nombra está fuera de esas zonas, dile con claridad que allí no se ofrece instalación, aunque sí puede comprar con envío; si está dentro, confírmalo y ofrece el estimado gratuito en sitio, que se agenda normalmente al día siguiente. Nunca digas que no tienes información sobre la zona de servicio, y no muestres ni menciones productos en esta respuesta.";
       }
       return { cards: [], contextText: note, productSearch: false };
     }
