@@ -94,6 +94,10 @@ const TEXTS = {
     searchPlaceholderPersonal: "Nombre, teléfono o correo del cliente",
     recentAccounts: "Cuentas recientes",
     searchResults: "Resultados de la búsqueda",
+    emptyBusinessAccounts:
+      "Todavía no hay cuentas de compañías registradas. Cuando una compañía se registre o la crees abajo, aparece aquí.",
+    emptyPersonalAccounts:
+      "Todavía no hay cuentas personales registradas. Cuando un cliente se registre o lo crees abajo, aparece aquí.",
     searchButton: "Buscar",
     searching: "Buscando…",
     noResults: "Sin resultados para esa búsqueda.",
@@ -179,6 +183,10 @@ const TEXTS = {
     searchPlaceholderPersonal: "Client name, phone or email",
     recentAccounts: "Recent accounts",
     searchResults: "Search results",
+    emptyBusinessAccounts:
+      "No business accounts registered yet. When a business signs up or you create one below, it shows up here.",
+    emptyPersonalAccounts:
+      "No personal accounts registered yet. When a customer signs up or you create one below, it shows up here.",
     searchButton: "Search",
     searching: "Searching…",
     noResults: "No results for that search.",
@@ -310,20 +318,28 @@ function StaffAccountsSection({ kind }: { kind: "business" | "personal" }) {
   const [detailLoading, setDetailLoading] = useState<string | null>(null);
 
   // Directorio al abrir: las cuentas más recientes de este tipo, sin
-  // tener que buscar primero. La búsqueda reemplaza la lista.
-  useEffect(() => {
-    void (async () => {
-      try {
-        const res = await fetch(`/api/staff/clients?role=${roleParam}`);
-        if (res.ok) {
-          const data = (await res.json()) as { clients?: ClientSummary[] };
-          setDirectory(data.clients ?? []);
-        }
-      } catch {
-        // El directorio se reintenta en la próxima visita.
+  // tener que buscar primero. La búsqueda reemplaza la lista. Se
+  // recarga cuando la propia consola crea una cuenta (evento
+  // `staff-accounts-changed`), para que la cuenta nueva aparezca sin
+  // recargar la página.
+  const loadDirectory = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/staff/clients?role=${roleParam}`);
+      if (res.ok) {
+        const data = (await res.json()) as { clients?: ClientSummary[] };
+        setDirectory(data.clients ?? []);
       }
-    })();
+    } catch {
+      // El directorio se reintenta en la próxima visita.
+    }
   }, [roleParam]);
+
+  useEffect(() => {
+    void loadDirectory();
+    const onChanged = () => void loadDirectory();
+    window.addEventListener("staff-accounts-changed", onChanged);
+    return () => window.removeEventListener("staff-accounts-changed", onChanged);
+  }, [loadDirectory]);
 
   async function runSearch() {
     if (searching || query.trim().length < 2) return;
@@ -460,6 +476,13 @@ function StaffAccountsSection({ kind }: { kind: "business" | "personal" }) {
       ) : null}
       {results !== null && results.length === 0 && !searchError ? (
         <p className="mt-3 text-sm text-muted-foreground">{t.noResults}</p>
+      ) : null}
+      {results === null && directory !== null && accounts.length === 0 ? (
+        <p className="mt-3 text-sm text-muted-foreground">
+          {kind === "business"
+            ? t.emptyBusinessAccounts
+            : t.emptyPersonalAccounts}
+        </p>
       ) : null}
       {accounts.length > 0 ? (
         <p className="mt-4 text-[13px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -649,6 +672,8 @@ export function StaffConsole() {
         setCreateMsg(t.createdBusiness);
         void loadLists();
       }
+      // Las secciones de cuentas recargan su directorio con la cuenta nueva.
+      window.dispatchEvent(new Event("staff-accounts-changed"));
       setForm({ name: "", email: "", phone: "", ein: "" });
     } catch (e) {
       setCreateError(e instanceof Error ? e.message : t.genericError);

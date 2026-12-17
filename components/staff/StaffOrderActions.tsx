@@ -22,7 +22,7 @@ const TEXTS = {
     items: "{count} artículo(s) en el carrito",
     pickupDone:
       "Orden {number} creada en la cuenta del cliente: recoger en tienda, sin pago. Queda pendiente de confirmación, como las demás recogidas.",
-    linkDone: "Enlace de pago creado para la orden {number}. Envíalo al cliente por WhatsApp o correo:",
+    linkDone: "Enlace de pago creado para la orden {number}. Envíalo al cliente por WhatsApp o correo, o ábrelo tú para cobrar por teléfono con su tarjeta:",
     copy: "Copiar enlace",
     copied: "Copiado",
     open: "Abrir enlace",
@@ -38,7 +38,7 @@ const TEXTS = {
     items: "{count} item(s) in the cart",
     pickupDone:
       "Order {number} created in the client's account: pickup in store, no payment. It stays pending confirmation, like other pickups.",
-    linkDone: "Payment link created for order {number}. Send it to the client by WhatsApp or email:",
+    linkDone: "Payment link created for order {number}. Send it to the client by WhatsApp or email, or open it yourself to charge their card by phone:",
     copy: "Copy link",
     copied: "Copied",
     open: "Open link",
