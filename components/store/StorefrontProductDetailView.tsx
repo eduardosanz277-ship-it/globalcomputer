@@ -764,6 +764,19 @@ export function StorefrontProductDetailView({
   const router = useRouter();
   const [activeIdx, setActiveIdx] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  // Zoom real dentro del lightbox (observación de Jose, 2026-12-16: el
+  // botón de zoom «no realizaba ninguna acción»): además de abrir la
+  // vista ampliada, tocar la imagen dentro del lightbox alterna una
+  // ampliación mayor (1.8x) con desplazamiento.
+  const [lightboxZoomed, setLightboxZoomed] = useState(false);
+
+  useEffect(() => {
+    if (!lightboxOpen) setLightboxZoomed(false);
+  }, [lightboxOpen]);
+
+  useEffect(() => {
+    setLightboxZoomed(false);
+  }, [activeIdx]);
   const [cartQty, setCartQty] = useState(1);
   const [selectedVariantSku, setSelectedVariantSku] = useState<string | null>(
     null,
@@ -1048,11 +1061,11 @@ export function StorefrontProductDetailView({
     // Sin snap durante el arrastre para que el desplazamiento sea libre;
     // al soltar se restaura y la pista se ajusta a la foto más cercana.
     el.style.scrollSnapType = "none";
-    try {
-      el.setPointerCapture(e.pointerId);
-    } catch {
-      // Sin captura el arrastre sigue funcionando dentro del elemento.
-    }
+    // NO capturar el puntero aquí (bug del zoom, 2026-12-16): capturar el
+    // puntero en el pointerdown retargeta el «click» resultante a la
+    // pista y el botón de la foto nunca lo recibe, así que el lightbox
+    // no abría con mouse en escritorio. La captura se toma solo cuando
+    // el gesto ya es un arrastre real (ver handleGalleryPointerMove).
   };
 
   const handleGalleryPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -1060,7 +1073,14 @@ export function StorefrontProductDetailView({
     const el = galleryTrackRef.current;
     if (!drag || !el || e.pointerId !== drag.pointerId) return;
     const dx = e.clientX - drag.startX;
-    if (Math.abs(dx) > 6) drag.moved = true;
+    if (Math.abs(dx) > 6 && !drag.moved) {
+      drag.moved = true;
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch {
+        // Sin captura el arrastre sigue funcionando dentro del elemento.
+      }
+    }
     if (drag.moved) {
       el.scrollLeft = drag.startScrollLeft - dx;
     }
@@ -1192,15 +1212,35 @@ export function StorefrontProductDetailView({
                           displayName,
                         )}
                       </DialogTitle>
-                      <div className="relative h-[min(85vh,90vw)] w-full min-h-[12rem]">
-                        <Image
-                          src={images[activeIdx].url}
-                          alt={displayName}
-                          fill
-                          className="object-contain"
-                          sizes="90vw"
-                          priority={lightboxOpen}
-                        />
+                      <div
+                        className={cn(
+                          "relative h-[min(85vh,90vw)] w-full min-h-[12rem]",
+                          lightboxZoomed
+                            ? "cursor-zoom-out overflow-auto"
+                            : "cursor-zoom-in overflow-hidden",
+                        )}
+                        onClick={() => setLightboxZoomed((z) => !z)}
+                        role="button"
+                        aria-pressed={lightboxZoomed}
+                        aria-label={t(
+                          "storefront.productDetail.zoomImageAria",
+                        )}
+                      >
+                        <div
+                          className={cn(
+                            "relative h-full w-full transition-transform duration-300 ease-out",
+                            lightboxZoomed && "scale-[1.8]",
+                          )}
+                        >
+                          <Image
+                            src={images[activeIdx].url}
+                            alt={displayName}
+                            fill
+                            className="object-contain"
+                            sizes="90vw"
+                            priority={lightboxOpen}
+                          />
+                        </div>
                         {canNavigateImages ? (
                           <>
                             <button
@@ -1242,6 +1282,25 @@ export function StorefrontProductDetailView({
                       </div>
                     </DialogContent>
                   </Dialog>
+                  {/* Botón de zoom explícito y siempre visible
+                      (observación de Jose, 2026-12-16): fuera de la
+                      pista de la galería, así que abre el lightbox
+                      aunque el gesto no llegue al botón de la foto. */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setLightboxOpen(true);
+                    }}
+                    className="absolute right-3 top-3 z-20 inline-flex h-10 w-10 items-center justify-center rounded-full border border-border/60 bg-background/95 text-foreground shadow-md backdrop-blur-sm transition hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    aria-label={t("storefront.productDetail.zoomImageAria")}
+                  >
+                    <ZoomIn
+                      className="h-5 w-5"
+                      strokeWidth={2}
+                      aria-hidden
+                    />
+                  </button>
                   {canNavigateImages ? (
                     <>
                       <button

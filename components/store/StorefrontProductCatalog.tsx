@@ -205,6 +205,22 @@ function scrollToListingProductAnchor(slug: string): void {
 const SIZE_ANCHOR_STORAGE_KEY = "gc-catalog-size-anchor";
 const SIZE_ANCHOR_MAX_AGE_MS = 60_000;
 
+/**
+ * La misma vista del catálogo se sirve con y sin prefijo de idioma
+ * (`/es/products…` en el árbol público, `/products…` en el dinámico):
+ * el ancla se guarda al cambiar el tamaño en un árbol y se consume
+ * tras la navegación de documento en el otro, así que la comparación
+ * de destinos se hace sin el prefijo. Sin esta normalización la URL
+ * guardada no casaba con la del aterrizaje y el ancla no se aplicaba
+ * nunca en ese camino: la vista quedaba arriba del todo o donde el
+ * navegador recortaba el scroll (el pie de página), que es el
+ * aterrizaje en el footer repetido en las rondas nocturnas del
+ * 2026-12-17.
+ */
+function stripCatalogLocalePrefix(href: string): string {
+  return href.replace(/^\/(?:es|en)(?=\/|\?|$)/, "") || "/";
+}
+
 type SizeAnchorEntry = { slug: string; href: string; at: number };
 
 function saveSizeAnchor(entry: SizeAnchorEntry): void {
@@ -403,6 +419,17 @@ function StorefrontProductCatalogInner({
     return false;
   }, []);
 
+  /**
+   * Bandera de «lista nueva desde su inicio»: la ponen los cambios de
+   * filtros u orden y el vaciado completo (todos vuelven a la página
+   * 0) y la consume el efecto de layout junto al de la paginación
+   * cuando el servidor confirma la lista nueva. Sin ella, filtrar a
+   * mitad de lista dejaba el scroll donde estaba y el navegador lo
+   * recortaba contra el final de la lista corta: el aterrizaje en el
+   * pie de página de las rondas nocturnas del 2026-12-17.
+   */
+  const pendingFilterTopRef = useRef(false);
+
   const navigate = useCallback(
     (next: StorefrontCatalogQuery) => {
       const qs = writeStorefrontCatalogQuery(
@@ -469,6 +496,7 @@ function StorefrontProductCatalogInner({
   const updateFilters = (patch: Partial<StorefrontCatalogQuery>) => {
     // El orden elegido se recuerda entre sesiones (lib/catalog-prefs).
     if (patch.sort !== undefined) saveCatalogPrefs({ sort: patch.sort });
+    pendingFilterTopRef.current = true;
     navigate({ ...current, ...patch, page: 0 });
   };
 
@@ -827,6 +855,25 @@ function StorefrontProductCatalogInner({
   }, [query.page]);
 
   /**
+   * Lista nueva desde su inicio (filtros, orden o vaciado completo):
+   * la misma subida al inicio del listado que la de la paginación,
+   * pero al confirmarse la lista nueva en el servidor (la `query` del
+   * servidor cambia), no al cambiar de página. Antes de pintar, para
+   * que el navegador no recorte el scroll contra el final de la lista
+   * corta ni pinte el pie primero.
+   */
+  useLayoutEffect(() => {
+    if (!pendingFilterTopRef.current) return;
+    pendingFilterTopRef.current = false;
+    const el = catalogRootRef.current;
+    if (!el) return;
+    const stackHeight = stickyStackHeightPx();
+    const top =
+      el.getBoundingClientRect().top + window.scrollY - stackHeight;
+    window.scrollTo({ top: Math.max(0, top), behavior: "auto" });
+  }, [query]);
+
+  /**
    * Posición del listado para el regreso (Jose, 2026-12-12): mientras el
    * usuario está en el listado se guarda su `scrollY` por URL exacta
    * (ruta + query, porque la página y los filtros viven en la query), y
@@ -1118,14 +1165,19 @@ function StorefrontProductCatalogInner({
       clearSizeAnchor();
       return false;
     }
-    if (entry.href !== listingHrefRef.current) return false;
+    if (
+      stripCatalogLocalePrefix(entry.href) !==
+      stripCatalogLocalePrefix(listingHrefRef.current)
+    ) {
+      return false;
+    }
     if (!products.some((product) => product.slug === entry.slug)) {
       return false;
     }
     clearSizeAnchor();
     const slug = entry.slug;
     scrollToListingProductAnchor(slug);
-    for (const delay of [350, 1_000]) {
+    for (const delay of [350, 1_000, 2_000]) {
       window.setTimeout(() => {
         if (lastUserIntentAtRef.current > entry.at + 300) return;
         scrollToListingProductAnchor(slug);
@@ -1137,6 +1189,19 @@ function StorefrontProductCatalogInner({
   useEffect(() => {
     attemptSizeAnchorRef.current();
   });
+
+  /**
+   * El mismo intento ANTES del primer pintado cuando la URL destino
+   * ya trae sus productos (el documento nuevo del árbol público llega
+   * renderizado del servidor): con el intento solo en efectos
+   * ordinarios, el navegador pintaba primero la vista recortada al
+   * final de la página corta (el pie) y el ancla corregía después,
+   * que es el «aterriza primero en el footer» de las rondas nocturnas
+   * del 2026-12-17.
+   */
+  useLayoutEffect(() => {
+    attemptSizeAnchorRef.current();
+  }, [listingHref]);
 
   useEffect(() => {
     /**
@@ -1225,6 +1290,7 @@ function StorefrontProductCatalogInner({
   /** Escape del estado vacío: ver todo el catálogo, sin búsqueda ni filtros. */
   const clearAllCatalog = () => {
     setPriceDraft(null);
+    pendingFilterTopRef.current = true;
     navigate({ ...STOREFRONT_CATALOG_DEFAULT_QUERY, pageSize: current.pageSize });
   };
 

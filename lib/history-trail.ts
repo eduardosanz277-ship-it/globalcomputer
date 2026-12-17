@@ -253,6 +253,55 @@ export function historyBackTarget(currentHref: string): string | null {
   return target && target !== currentHref ? target : null;
 }
 
+/**
+ * Confirma en el rastro un paso atrás del sitio hacia `targetHref`
+ * ANTES de navegar: desapila el rastro hasta la ocurrencia más
+ * reciente del destino (la posición que ese destino ocupaba en el
+ * camino real) y deja el índice sobre él.
+ *
+ * Defecto de las rondas nocturnas del 2026-12-17: los botones «Volver»
+ * hacían `router.back()`, así que el paso atrás del sitio movía el
+ * puntero del historial en vez de añadir el paso a la secuencia de
+ * pantallas; el atrás del navegador que venía después NO volvía a la
+ * pantalla que el usuario acababa de dejar (la ficha), sino que seguía
+ * retrocediendo por debajo de ella y aterrizaba en lo que hubiera
+ * antes del origen (el carrito, una ficha vieja, otra variante del
+ * catálogo). La orden de Jose es el camino real: la secuencia de
+ * pantallas vistas manda, por las tres vías.
+ *
+ * Con el rastro ya desapilado, el botón navega con `router.push()` al
+ * destino: el historial del navegador crece con la pantalla real que
+ * se está mostrando y el atrás del navegador la deshace paso a paso
+ * (ficha → catálogo → paso anterior), mientras el rastro lógico ya
+ * quedó en el destino, así que un segundo «Volver» continúa hacia el
+ * paso anterior del camino en vez de oscilar entre las dos últimas
+ * pantallas. La sincronización del aterrizaje ve la URL ya en el tope
+ * del rastro y la conserva (ver `syncHistoryTrail`), sin duplicarla.
+ *
+ * Devuelve `false` si el destino no está en el rastro por debajo de la
+ * posición actual (rastro desfasado): el llamador conserva entonces el
+ * comportamiento anterior (`router.back()`).
+ */
+export function commitHistoryBackStep(targetHref: string): boolean {
+  if (typeof window === "undefined" || !targetHref) return false;
+  const trail = readHistoryTrail();
+  if (trail.index <= 0 || trail.stack.length === 0) return false;
+  let found = -1;
+  for (let i = trail.index - 1; i >= 0; i -= 1) {
+    if (trail.stack[i] === targetHref) {
+      found = i;
+      break;
+    }
+  }
+  if (found < 0) return false;
+  writeHistoryTrail({
+    stack: trail.stack.slice(0, found + 1),
+    index: found,
+    lastHistoryLength: window.history.length,
+  });
+  return true;
+}
+
 /* ------------------------------------------------------------------ */
 /* Detección de navegaciones «pop» (atrás/adelante del navegador).     */
 /* El listener guarda el DESTINO EXACTO de la travesía (ruta + query   */
@@ -345,7 +394,7 @@ export function readLastPopArrival(): LastPopArrival | null {
 /* Llegada por «paso atrás» con los botones «Volver» del propio sitio  */
 /* (ficha de producto y listados).                                     */
 /*                                                                     */
-/* Esos botones SÍ usan `router.back()` cuando hay historial interno,  */
+/* Esos botones navegan al paso anterior del rastro cuando hay        */
 /* pero la restauración del menú «Categorías» dependiendo SOLO de la   */
 /* señal de `popstate` falló en vivo en esa ruta: en la cadena         */
 /* inicio → Categorías → hoja → producto → Volver → listado → Volver   */

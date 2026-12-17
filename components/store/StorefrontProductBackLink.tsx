@@ -1,7 +1,10 @@
 "use client";
 
 import { useI18n } from "@/components/i18n/I18nProvider";
-import { recordBackStepArrival } from "@/lib/history-trail";
+import {
+  commitHistoryBackStep,
+  recordBackStepArrival,
+} from "@/lib/history-trail";
 import {
   canGoBackInternally,
   consumeStorefrontProductBackHref,
@@ -75,13 +78,13 @@ export function StorefrontProductBackLink({
     event.preventDefault();
 
     /**
-     * Vuelta natural con el historial del navegador: el listado conserva su
-     * estado en la URL (página, filtros, orden) y Next.js restaura la
-     * posición de scroll al regresar. Antes se hacía `push` al `?from=`
-     * (solo pathname, sin query) forzando el scroll arriba: el usuario
-     * volvía siempre al inicio del listado, en la primera página.
-     * La guarda evita un auto-bucle si la entrada anterior fuera esta
-     * misma ficha (p. ej. tras una recarga con el rastro desfasado).
+     * Vuelta por el camino real: el destino es la entrada anterior del
+     * rastro (la pantalla de la que se vino, con su query completa:
+     * página, filtros y orden del listado) y la restauración de su
+     * posición la hace la memoria del propio listado sobre la llegada
+     * registrada en el clic. La guarda de `resolveHistoryBackTarget`
+     * evita un auto-bucle si la entrada anterior fuera esta misma ficha
+     * (p. ej. tras una recarga con el rastro desfasado).
      */
     if (canGoBackInternally()) {
       const currentHref = `${window.location.pathname}${window.location.search}`;
@@ -89,7 +92,22 @@ export function StorefrontProductBackLink({
       if (backHref) {
         noteStorefrontProductHistoryBack();
         recordBackStepArrival(backHref);
-        router.back();
+        /**
+         * Camino real (rondas nocturnas del 2026-12-17): el paso atrás
+         * del sitio se añade a la secuencia de pantallas con un `push`
+         * al destino, con el rastro lógico ya desapilado hasta él
+         * (`commitHistoryBackStep` en `lib/history-trail`), para que el
+         * atrás del navegador deshaga ESTE paso y vuelva a esta ficha,
+         * en vez de saltar por debajo del listado a lo que hubiera
+         * antes (el carrito u otra ficha vieja). Con el rastro
+         * desfasado (destino no localizado) se conserva el
+         * `router.back()` de siempre.
+         */
+        if (commitHistoryBackStep(backHref)) {
+          router.push(backHref);
+        } else {
+          router.back();
+        }
         return;
       }
     }

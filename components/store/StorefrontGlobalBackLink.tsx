@@ -1,7 +1,10 @@
 "use client";
 
 import { useI18n } from "@/components/i18n/I18nProvider";
-import { recordBackStepArrival } from "@/lib/history-trail";
+import {
+  commitHistoryBackStep,
+  recordBackStepArrival,
+} from "@/lib/history-trail";
 import { consumeWizardStepBack } from "@/lib/wizard-step-history";
 import {
   canGoBackInternally,
@@ -266,7 +269,21 @@ export function StorefrontGlobalBackLink() {
       const backHref = resolveHistoryBackTarget(currentHref);
       if (backHref) {
         recordBackStepArrival(backHref);
-        router.back();
+        /**
+         * Camino real (rondas nocturnas del 2026-12-17): el paso atrás
+         * del sitio se añade a la secuencia de pantallas con un `push`
+         * al destino, con el rastro lógico ya desapilado hasta él
+         * (`commitHistoryBackStep`), para que el atrás del navegador
+         * deshaga ESTE paso y vuelva a la pantalla que el usuario
+         * acaba de dejar, en vez de seguir retrocediendo por debajo
+         * del origen. Con el rastro desfasado (destino no localizado)
+         * se conserva el `router.back()` de siempre.
+         */
+        if (commitHistoryBackStep(backHref)) {
+          router.push(backHref);
+        } else {
+          router.back();
+        }
         return;
       }
     }
