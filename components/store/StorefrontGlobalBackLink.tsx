@@ -13,7 +13,13 @@ import { cn } from "@/utils/cn";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
 
 /**
  * Principio de usabilidad de Jose (2026-11-29): el botón «Volver» paso a
@@ -59,62 +65,159 @@ function hasMarketingHeader(pathname: string): boolean {
 }
 
 /**
- * Registro en cliente de las instancias montadas de esta banda, en orden
- * de montaje. La banda se monta en el layout raíz de DOS árboles
- * ((main) y (pub)); en una carga directa solo vive un árbol, pero al
- * navegar en cliente cruzando de un árbol al otro ambas instancias
- * pueden coexistir montadas un tiempo, y Jose vio las dos bandas
- * apiladas en su teléfono (2026-12-16). La guarda de unicidad de abajo
- * deja visible SOLO la primera instancia montada: la segunda se oculta
- * mientras la primera viva, y si la primera se desmonta, la siguiente
- * pasa a ser la visible. Nunca puede quedar una página con cero bandas:
- * la primera del registro siempre se pinta.
+ * Guarda de unicidad de la banda, segunda versión (Jose la volvió a ver
+ * duplicada el 2026-12-16 20:13, en escritorio y tras recargar, en la
+ * página del asistente tras un envío con éxito).
+ *
+ * Por qué falló la primera guarda (commit 3ff6278): el registro de
+ * instancias vivía en el estado del MÓDULO, y los dos árboles raíz
+ * ((main) y (pub)) cargan este componente desde paquetes JS separados:
+ * cada copia del módulo tiene su propio registro, así que cuando ambas
+ * instancias conviven en el mismo documento cada una se cree la primera
+ * y pinta su banda. La prueba de entonces montó dos raíces React pero
+ * con UNA sola copia del módulo, por eso pasó y no cazó el fallo real.
+ * Lo mismo ocurre si en el documento queda una banda huérfana (HTML de
+ * un árbol que React ya no gobierna): la instancia nueva no la veía en
+ * ningún registro y pintaba la segunda.
+ *
+ * La unicidad se decide ahora contra lo ÚNICO que comparten todos los
+ * paquetes y raíces del documento: el propio DOM y un registro colgado
+ * de `window` (`window.__gcBackBand`). Protocolo:
+ * - Cada instancia recibe un id único tomado del contador compartido.
+ * - La dueña actual queda registrada en el estado compartido y su
+ *   elemento lleva el atributo `data-gc-global-back-band-owner` con su
+ *   id, para poder localizarla en el DOM.
+ * - Al montarse, una instancia arbitra ANTES de pintar (efecto de
+ *   layout): si ya existe en el documento otra banda (la de una dueña
+ *   viva o una huérfana), no pinta la suya.
+ * - Nunca cero bandas: si la dueña se desmonta, libera el registro y
+ *   avisa por un evento de `window`; las instancias en espera rearbitran
+ *   y una toma el relevo. Un `MutationObserver` cubre el caso en que el
+ *   elemento de la dueña (o la huérfana) desaparezca del DOM sin que su
+ *   instancia llegue a liberar (limpieza hecha por el otro árbol), con
+ *   una gracia breve antes de robar el relevo para no chocar con una
+ *   dueña que acaba de reclamar y cuyo elemento aún no se pinta.
+ * La guarda solo decide si ESTA copia se pinta: no toca la lógica del
+ * botón (historial interno ni ruta de respaldo).
  */
-const mountedBackBandInstances: symbol[] = [];
-const backBandListeners = new Set<() => void>();
+const BACK_BAND_SELECTOR = "[data-gc-global-back-band]";
+const BACK_BAND_OWNER_ATTR = "data-gc-global-back-band-owner";
+const BACK_BAND_RELEASED_EVENT = "gc-back-band-released";
 
-function notifyBackBandListeners(): void {
-  backBandListeners.forEach((listener) => {
-    listener();
-  });
+type GcBackBandShared = {
+  seq: number;
+  ownerId: string | null;
+};
+
+function getBackBandShared(): GcBackBandShared {
+  const w = window as unknown as { __gcBackBand?: GcBackBandShared };
+  if (!w.__gcBackBand) {
+    w.__gcBackBand = { seq: 0, ownerId: null };
+  }
+  return w.__gcBackBand;
 }
+
+/** En el servidor no hay layout effects; en el cliente arbitran antes de pintar. */
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 export function StorefrontGlobalBackLink() {
   const { t } = useI18n();
   const router = useRouter();
   const pathname = usePathname();
   const show = shouldShowGlobalBackLink(pathname);
-  const [isDuplicate, setIsDuplicate] = useState(false);
-  const instanceIdRef = useRef<symbol | null>(null);
-  if (instanceIdRef.current === null) {
-    instanceIdRef.current = Symbol("gc-global-back-band");
-  }
+  const [isOwner, setIsOwner] = useState(true);
+  const instanceIdRef = useRef<string | null>(null);
+  const bandRef = useRef<HTMLDivElement | null>(null);
 
-  /**
-   * Guarda de unicidad: esta instancia se registra al montarse y solo se
-   * pinta si es la primera del registro. No toca la lógica del botón
-   * (historial interno ni ruta de respaldo): solo decide si ESTA copia
-   * sobra porque ya hay otra banda viva del otro árbol.
-   */
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!show) return;
-    const instanceId = instanceIdRef.current as symbol;
-    mountedBackBandInstances.push(instanceId);
-    const recompute = () => {
-      setIsDuplicate(mountedBackBandInstances[0] !== instanceId);
+    const shared = getBackBandShared();
+    if (instanceIdRef.current === null) {
+      shared.seq += 1;
+      instanceIdRef.current = `gc-back-band-${shared.seq}`;
+    }
+    const myId = instanceIdRef.current;
+    let stealTimer: number | null = null;
+
+    const arbitrate = (allowSteal = false) => {
+      if (shared.ownerId === myId) {
+        setIsOwner(true);
+        return;
+      }
+      const ownerEl =
+        shared.ownerId !== null
+          ? document.querySelector(
+              `[${BACK_BAND_OWNER_ATTR}="${shared.ownerId}"]`,
+            )
+          : null;
+      if (ownerEl !== null) {
+        /** Dueña viva localizada en el DOM: esta copia sobra. */
+        setIsOwner(false);
+        return;
+      }
+      if (shared.ownerId !== null) {
+        /**
+         * Dueña registrada sin elemento localizable: o acaba de
+         * reclamar y su elemento entra en el commit siguiente, o murió
+         * sin liberar. Robar en el primer caso duplicaría la banda, así
+         * que el relevo espera una gracia breve y solo roba si el
+         * elemento sigue sin aparecer.
+         */
+        if (!allowSteal) {
+          if (stealTimer === null) {
+            stealTimer = window.setTimeout(() => {
+              stealTimer = null;
+              arbitrate(true);
+            }, 80);
+          }
+          setIsOwner(false);
+          return;
+        }
+        shared.ownerId = null;
+      }
+      const foreignBand = Array.from(
+        document.querySelectorAll(BACK_BAND_SELECTOR),
+      ).some((el) => el !== bandRef.current);
+      if (foreignBand) {
+        /** Banda huérfana de otro árbol: manda la que ya está en el DOM. */
+        setIsOwner(false);
+        return;
+      }
+      shared.ownerId = myId;
+      if (bandRef.current !== null) {
+        bandRef.current.setAttribute(BACK_BAND_OWNER_ATTR, myId);
+      }
+      setIsOwner(true);
     };
-    backBandListeners.add(recompute);
-    recompute();
-    notifyBackBandListeners();
+
+    const onDomMutation = () => arbitrate();
+    const onReleased = () => arbitrate();
+    arbitrate();
+    const observer = new MutationObserver(onDomMutation);
+    observer.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener(BACK_BAND_RELEASED_EVENT, onReleased);
     return () => {
-      const index = mountedBackBandInstances.indexOf(instanceId);
-      if (index >= 0) mountedBackBandInstances.splice(index, 1);
-      backBandListeners.delete(recompute);
-      notifyBackBandListeners();
+      if (stealTimer !== null) window.clearTimeout(stealTimer);
+      observer.disconnect();
+      window.removeEventListener(BACK_BAND_RELEASED_EVENT, onReleased);
+      if (shared.ownerId === myId) {
+        shared.ownerId = null;
+        window.dispatchEvent(new Event(BACK_BAND_RELEASED_EVENT));
+      }
     };
   }, [show]);
 
-  if (!show || isDuplicate) return null;
+  /** Sella el atributo de dueña en mi elemento cada vez que se pinta. */
+  useIsomorphicLayoutEffect(() => {
+    const el = bandRef.current;
+    const myId = instanceIdRef.current;
+    if (el !== null && myId !== null && getBackBandShared().ownerId === myId) {
+      el.setAttribute(BACK_BAND_OWNER_ATTR, myId);
+    }
+  });
+
+  if (!show || !isOwner) return null;
 
   /**
    * Sin historial interno, el respaldo es el padre lógico de la vista
@@ -168,6 +271,7 @@ export function StorefrontGlobalBackLink() {
 
   return (
     <div
+      ref={bandRef}
       data-gc-global-back-band=""
       className={cn(
         "gc-m-unstick sticky z-40 h-[var(--site-back-band-height)] border-b border-border/60 bg-card/85 backdrop-blur-md",
