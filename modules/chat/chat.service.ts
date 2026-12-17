@@ -642,9 +642,10 @@ export async function handleChatMessage(
   // otra configuración (el caso verificado: $1,150 de la de 8
   // cámaras por un kit de 6 que cuesta $980) o no citó el precio,
   // se antepone la línea factual de la configuración pedida.
-  if (reply && catalog.kitConfigCard?.config) {
+  const kitConfig = catalog.kitConfigCard?.config;
+  if (reply && catalog.kitConfigCard && kitConfig) {
     const kit = catalog.kitConfigCard;
-    const cfg = kit.config;
+    const cfg = kitConfig;
     const pricePlain = kit.price.toFixed(2);
     const priceGrouped = kit.price.toLocaleString("en-US", {
       minimumFractionDigits: 2,
