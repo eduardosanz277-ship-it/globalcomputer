@@ -134,6 +134,23 @@ function cleanPhone(value: string): string {
     .trim();
 }
 
+/**
+ * NANP: quien escribe su teléfono con el código de país (17869351076,
+ * +1 (786) 935-1076) está dando un número válido de 10 dígitos con un 1
+ * delante. El cliente de los formularios acepta ese 1 inicial
+ * (isValidLeadPhone), así que el servidor normaliza igual en vez de
+ * rechazar: se conserva solo el número nacional. Sin esta normalización
+ * el endpoint respondía 400 a clientes reales (falla del asistente
+ * «Arma tu sistema» grabada por Jose el 2026-12-16).
+ */
+function normalizeNanpPhone(value: string): string {
+  const digits = value.replace(/\D/g, "");
+  if (digits.length === 11 && digits.startsWith("1")) {
+    return digits.slice(1);
+  }
+  return value;
+}
+
 function cleanMultiline(value: string): string {
   return value
     .replace(CONTROL_CHARS, "")
@@ -208,6 +225,7 @@ export function createContactRequestFormSchema(
             messages.phoneChars,
           )
           .transform(cleanPhone)
+          .transform(normalizeNanpPhone)
           // Solo valida formato si se proporcionó un valor
           .refine(
             (s) => s.length === 0 || isValidUsPhoneNumber(s),
