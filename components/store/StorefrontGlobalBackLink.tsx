@@ -12,7 +12,7 @@ import { cn } from "@/utils/cn";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import type { MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 
 /**
  * Principio de usabilidad de Jose (2026-11-29): el botón «Volver» paso a
@@ -57,12 +57,63 @@ function hasMarketingHeader(pathname: string): boolean {
   return !pathname.startsWith("/profile");
 }
 
+/**
+ * Registro en cliente de las instancias montadas de esta banda, en orden
+ * de montaje. La banda se monta en el layout raíz de DOS árboles
+ * ((main) y (pub)); en una carga directa solo vive un árbol, pero al
+ * navegar en cliente cruzando de un árbol al otro ambas instancias
+ * pueden coexistir montadas un tiempo, y Jose vio las dos bandas
+ * apiladas en su teléfono (2026-12-16). La guarda de unicidad de abajo
+ * deja visible SOLO la primera instancia montada: la segunda se oculta
+ * mientras la primera viva, y si la primera se desmonta, la siguiente
+ * pasa a ser la visible. Nunca puede quedar una página con cero bandas:
+ * la primera del registro siempre se pinta.
+ */
+const mountedBackBandInstances: symbol[] = [];
+const backBandListeners = new Set<() => void>();
+
+function notifyBackBandListeners(): void {
+  backBandListeners.forEach((listener) => {
+    listener();
+  });
+}
+
 export function StorefrontGlobalBackLink() {
   const { t } = useI18n();
   const router = useRouter();
   const pathname = usePathname();
+  const show = shouldShowGlobalBackLink(pathname);
+  const [isDuplicate, setIsDuplicate] = useState(false);
+  const instanceIdRef = useRef<symbol | null>(null);
+  if (instanceIdRef.current === null) {
+    instanceIdRef.current = Symbol("gc-global-back-band");
+  }
 
-  if (!shouldShowGlobalBackLink(pathname)) return null;
+  /**
+   * Guarda de unicidad: esta instancia se registra al montarse y solo se
+   * pinta si es la primera del registro. No toca la lógica del botón
+   * (historial interno ni ruta de respaldo): solo decide si ESTA copia
+   * sobra porque ya hay otra banda viva del otro árbol.
+   */
+  useEffect(() => {
+    if (!show) return;
+    const instanceId = instanceIdRef.current as symbol;
+    mountedBackBandInstances.push(instanceId);
+    const recompute = () => {
+      setIsDuplicate(mountedBackBandInstances[0] !== instanceId);
+    };
+    backBandListeners.add(recompute);
+    recompute();
+    notifyBackBandListeners();
+    return () => {
+      const index = mountedBackBandInstances.indexOf(instanceId);
+      if (index >= 0) mountedBackBandInstances.splice(index, 1);
+      backBandListeners.delete(recompute);
+      notifyBackBandListeners();
+    };
+  }, [show]);
+
+  if (!show || isDuplicate) return null;
 
   /**
    * Sin historial interno, el respaldo es el padre lógico de la vista
@@ -104,6 +155,7 @@ export function StorefrontGlobalBackLink() {
 
   return (
     <div
+      data-gc-global-back-band=""
       className={cn(
         "gc-m-unstick sticky z-40 h-[var(--site-back-band-height)] border-b border-border/60 bg-card/85 backdrop-blur-md",
         pathname && hasMarketingHeader(pathname)
