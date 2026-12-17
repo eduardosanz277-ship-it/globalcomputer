@@ -1028,6 +1028,8 @@ export const es = {
         "Envío gratis en pedidos de compañía de $1,000 o más; en Miami también puedes recoger en tienda",
       businessFreeShippingHint:
         "Te faltan {amount} para el envío gratis",
+      retailFreeShippingHint:
+        "Te faltan {amount} para el envío gratis",
       downloadQuote: "Descargar cotización",
       downloadQuotePending: "Generando PDF…",
       toastQuotePdfError: "No se pudo generar la cotización en PDF.",

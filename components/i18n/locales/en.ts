@@ -1019,6 +1019,8 @@ export const en = {
         "Free shipping on company orders of $1,000 or more; in Miami you can also pick up in store",
       businessFreeShippingHint:
         "You're {amount} away from free shipping",
+      retailFreeShippingHint:
+        "You're {amount} away from free shipping",
       downloadQuote: "Download quote",
       downloadQuotePending: "Generating PDF…",
       toastQuotePdfError: "The PDF quote could not be generated.",

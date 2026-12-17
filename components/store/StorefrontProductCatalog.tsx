@@ -1201,7 +1201,29 @@ function StorefrontProductCatalogInner({
     return n;
   }, [current, priceMin, priceMax]);
 
+  /**
+   * «Limpiar filtros» limpia SOLO los filtros: conserva el orden elegido,
+   * el texto buscado y el tamaño de página. Antes navegaba a la consulta
+   * por defecto entera y el orden volvía a «Destacados» sin avisar, aunque
+   * el cliente solo quería quitar un filtro (UX ronda 21, 2026-12-17).
+   */
   const clearFilters = () => {
+    setPriceDraft(null);
+    navigate({
+      ...current,
+      brandIds: [],
+      categoryIds: [],
+      specificIds: [],
+      priceMin: "",
+      priceMax: "",
+      stock: [],
+      discountOnly: false,
+      page: 0,
+    });
+  };
+
+  /** Escape del estado vacío: ver todo el catálogo, sin búsqueda ni filtros. */
+  const clearAllCatalog = () => {
     setPriceDraft(null);
     navigate({ ...STOREFRONT_CATALOG_DEFAULT_QUERY, pageSize: current.pageSize });
   };
@@ -1768,7 +1790,7 @@ function StorefrontProductCatalogInner({
             <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
-                onClick={clearFilters}
+                onClick={clearAllCatalog}
                 className="font-semibold text-black underline underline-offset-2 hover:text-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-2"
               >
                 {t("storefront.catalog.emptyFilteredClear")}
@@ -1786,7 +1808,7 @@ function StorefrontProductCatalogInner({
             {t("storefront.catalog.emptyFiltered")}{" "}
             <button
               type="button"
-              onClick={clearFilters}
+              onClick={clearAllCatalog}
               className="font-semibold text-black underline underline-offset-2 hover:text-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-2"
             >
               {t("storefront.catalog.emptyFilteredClear")}

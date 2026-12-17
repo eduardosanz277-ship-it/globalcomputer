@@ -221,11 +221,27 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
       return;
     }
     if (prevStepRef.current === step) return;
+    const goingBack = step < prevStepRef.current;
     prevStepRef.current = step;
-    wizardTopRef.current?.scrollIntoView({
-      block: "start",
-      behavior: "auto",
-    });
+    const toTop = () =>
+      wizardTopRef.current?.scrollIntoView({
+        block: "start",
+        behavior: "auto",
+      });
+    toTop();
+    if (!goingBack) return;
+    // Al retroceder, el paso se adopta por `popstate` y la restauración
+    // de scroll del navegador reaplica DESPUÉS la posición guardada de
+    // esa entrada del historial, pisando el `scrollIntoView` inmediato:
+    // el cliente aterrizaba al pie de la tarjeta (UX rondas 20-21,
+    // 2026-12-16/17). Se reafirma arriba en el frame siguiente y tras
+    // un respiro corto, que es cuando la restauración ya ocurrió.
+    const raf = window.requestAnimationFrame(toTop);
+    const timer = window.setTimeout(toTop, 80);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
   }, [hydrated, step]);
 
   useEffect(() => {

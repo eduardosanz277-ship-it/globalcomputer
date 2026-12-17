@@ -15,7 +15,10 @@ import {
 } from "@/lib/store-cart";
 import type { StorefrontPriceTier } from "@/lib/storefront-pricing";
 import type { StorefrontProduct } from "@/modules/catalog/storefront-product.shared";
-import { BUSINESS_FREE_SHIPPING_MIN_SUBTOTAL } from "@/modules/shipping/shipping.calculator";
+import {
+  BUSINESS_FREE_SHIPPING_MIN_SUBTOTAL,
+  RETAIL_FREE_SHIPPING_MIN_SUBTOTAL,
+} from "@/modules/shipping/shipping.calculator";
 import type { ShippingQuote } from "@/modules/shipping/shipping.types";
 import { cn } from "@/utils/cn";
 import { FileDown, Gift, Info, Loader2, MessageCircle, Store, Truck } from "lucide-react";
@@ -306,6 +309,18 @@ export function StoreCartOrderSummary({
     !shippingQuote.freeShippingApplied
       ? Math.max(0, BUSINESS_FREE_SHIPPING_MIN_SUBTOTAL - subtotal)
       : 0;
+  /**
+   * Lo que le falta al CLIENTE FINAL para llegar al envío gratis (desde
+   * $149): la misma nota motivadora que ya tenía la compañía. Sin ella el
+   * cliente veía el cobro de envío sin saber cuánto le faltaba para no
+   * pagarlo (UX ronda 21, 2026-12-17).
+   */
+  const retailFreeShippingRemaining =
+    tier === "client" &&
+    shippingQuote?.status === "ok" &&
+    !shippingQuote.freeShippingApplied
+      ? Math.max(0, RETAIL_FREE_SHIPPING_MIN_SUBTOTAL - subtotal)
+      : 0;
   const checkoutDisabled =
     loading ||
     items.length === 0 ||
@@ -548,6 +563,21 @@ export function StoreCartOrderSummary({
             {t("storefront.cart.businessFreeShippingHint").replace(
               "{amount}",
               formatUsd(businessFreeShippingRemaining),
+            )}
+          </span>
+        </div>
+      ) : null}
+
+      {retailFreeShippingRemaining > 0 ? (
+        <div className="flex items-start gap-2 rounded-xl border border-[#357fd2]/30 bg-[#357fd2]/[0.07] px-2.5 py-2 text-sm font-medium text-[#2f6db3]">
+          <Truck
+            className="mt-0.5 h-5 w-5 shrink-0 text-[#357fd2]"
+            aria-hidden
+          />
+          <span>
+            {t("storefront.cart.retailFreeShippingHint").replace(
+              "{amount}",
+              formatUsd(retailFreeShippingRemaining),
             )}
           </span>
         </div>
