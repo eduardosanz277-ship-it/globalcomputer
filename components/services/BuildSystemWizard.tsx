@@ -203,6 +203,30 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
   // asistente, con las respuestas intactas, y solo en el paso 1 el
   // atrás sale de la página como siempre.
   const [hydrated, setHydrated] = useState(false);
+  const wizardTopRef = useRef<HTMLDivElement>(null);
+  const prevStepRef = useRef<number | null>(null);
+
+  // Cada cambio de paso empieza ARRIBA del asistente (ronda 19 de
+  // UX, 2026-12-16, sesión con navegador real): al pasar de un paso
+  // bajado (p. ej. Detalles, scrolleado hasta el bloque de alarma)
+  // al siguiente, la vista conservaba el scroll heredado y el
+  // cliente aterrizaba en el FOOTER sin ver la pregunta nueva, o con
+  // el título cortado bajo las barras pegajosas. Al montar no se
+  // toca el scroll (la llegada a la página es del navegador); solo
+  // los cambios de paso posteriores a la hidratación suben.
+  useEffect(() => {
+    if (!hydrated) return;
+    if (prevStepRef.current === null) {
+      prevStepRef.current = step;
+      return;
+    }
+    if (prevStepRef.current === step) return;
+    prevStepRef.current = step;
+    wizardTopRef.current?.scrollIntoView({
+      block: "start",
+      behavior: "auto",
+    });
+  }, [hydrated, step]);
 
   useEffect(() => {
     let restoredStep = 0;
@@ -352,8 +376,16 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
   const zoneLabel = useMemo(() => {
     const found = SERVICE_AREA_ZONES.find((z) => z.value === zone);
     if (!found) return "";
-    return en ? found.labelEn : found.labelEs;
-  }, [zone, en]);
+    const label = en ? found.labelEn : found.labelEs;
+    // La zona «outside» guarda su etiqueta en el diccionario (sus
+    // labelEs/labelEn van vacíos a propósito): sin este rescate el
+    // resumen pintaba «Orlando ()» con paréntesis vacíos (ronda 19
+    // de UX, 2026-12-16).
+    if (!label && found.value === "outside") {
+      return t("servicePage.build.step4.outside");
+    }
+    return label;
+  }, [zone, en, t]);
 
   const toggleNeed = (value: NeedValue) => {
     setNeedsError(false);
@@ -808,7 +840,10 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
   );
 
   return (
-    <div className="rounded-2xl border border-border/60 bg-card p-5 shadow-soft sm:p-8">
+    <div
+      ref={wizardTopRef}
+      className="scroll-mt-[calc(var(--site-header-height)+8px)] rounded-2xl border border-border/60 bg-card p-5 shadow-soft sm:scroll-mt-[calc(var(--site-header-height)+var(--site-back-band-height)+8px)] sm:p-8"
+    >
       {/* Progreso */}
       <div className="flex items-center justify-between gap-4">
         <p

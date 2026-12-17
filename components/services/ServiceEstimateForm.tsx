@@ -118,6 +118,75 @@ export function ServiceEstimateForm({
   const [turnstileEpoch, setTurnstileEpoch] = useState(0);
   const [turnstileFailed, setTurnstileFailed] = useState(false);
   const [turnstileNotice, setTurnstileNotice] = useState(false);
+
+  // Borrador persistente (ronda 19 de UX, 2026-12-16, sesión con
+  // navegador real): el cliente escribía nombre y teléfono, tocaba
+  // atrás del navegador y al volver el formulario estaba VACÍO; el
+  // asistente ya guardaba su borrador en sessionStorage y este
+  // formulario no. Ahora el borrador vive en sessionStorage por
+  // servicio, se restaura al montar y se borra solo al enviar.
+  const draftKey = `gc-estimate-draft-${defaultService}`;
+  const draftRestoredRef = useRef(false);
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem(draftKey);
+      if (raw) {
+        const draft = JSON.parse(raw) as Record<string, unknown>;
+        if (typeof draft.name === "string") setName(draft.name);
+        if (typeof draft.phone === "string") setPhone(draft.phone);
+        if (typeof draft.email === "string") setEmail(draft.email);
+        if (typeof draft.city === "string") setCity(draft.city);
+        if (typeof draft.message === "string") setMessage(draft.message);
+        if (draft.propertyType === "comercial" || draft.propertyType === "residencial") {
+          setPropertyType(draft.propertyType);
+        }
+        if (typeof draft.smsConsent === "boolean") setSmsConsent(draft.smsConsent);
+        if (draft.cameraDetail && typeof draft.cameraDetail === "object") {
+          setCameraDetail({ ...EMPTY_CAMERA_DETAIL, ...(draft.cameraDetail as Partial<CameraDetail>) });
+        }
+        if (draft.alarmDetail && typeof draft.alarmDetail === "object") {
+          setAlarmDetail({ ...EMPTY_ALARM_DETAIL, ...(draft.alarmDetail as Partial<AlarmDetail>) });
+        }
+        if (draft.accessDetail && typeof draft.accessDetail === "object") {
+          setAccessDetail({ ...EMPTY_ACCESS_DETAIL, ...(draft.accessDetail as Partial<AccessDetail>) });
+        }
+        if (draft.audioDetail && typeof draft.audioDetail === "object") {
+          setAudioDetail({ ...EMPTY_AUDIO_DETAIL, ...(draft.audioDetail as Partial<AudioSystemDetail>) });
+        }
+      }
+    } catch {
+      // sessionStorage no disponible: el formulario sigue en memoria.
+    }
+    draftRestoredRef.current = true;
+    // Solo al montar, con la clave del servicio de esta página.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!draftRestoredRef.current || sent) return;
+    try {
+      window.sessionStorage.setItem(
+        draftKey,
+        JSON.stringify({
+          name, phone, email, city, message, propertyType, smsConsent,
+          cameraDetail, alarmDetail, accessDetail, audioDetail,
+        }),
+      );
+    } catch {
+      // Sin almacenamiento no hay borrador; el formulario sigue usable.
+    }
+  }, [
+    name, phone, email, city, message, propertyType, smsConsent,
+    cameraDetail, alarmDetail, accessDetail, audioDetail, draftKey, sent,
+  ]);
+  useEffect(() => {
+    if (!sent) return;
+    try {
+      window.sessionStorage.removeItem(draftKey);
+    } catch {
+      // Nada que limpiar si el almacenamiento no está disponible.
+    }
+  }, [sent, draftKey]);
+
   const sendRequestedRef = useRef(false);
   const turnstileBoxRef = useRef<HTMLDivElement>(null);
 

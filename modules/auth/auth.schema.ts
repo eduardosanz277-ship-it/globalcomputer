@@ -89,26 +89,51 @@ export function countPhoneDigits(value: string): number {
   return value.replace(/\D+/g, "").length;
 }
 
-/** Conserva el formato escrito y descarta dígitos por encima del máximo. */
+/**
+ * Conserva el formato escrito y descarta dígitos por encima del máximo.
+ * Si el número trae el 1 de país delante (11 dígitos empezando en 1),
+ * el dígito que sobra es ESE 1 inicial, nunca el último: la versión
+ * anterior conservaba los 10 primeros y convertía 17865550123 en
+ * 1786555012, un número equivocado en silencio (caza de la ronda 19
+ * de UX, 2026-12-16, en el formulario de contacto).
+ */
 export function limitUsPhoneDigits(
   value: string,
   maxDigits = US_PHONE_DIGIT_COUNT,
 ): string {
+  const digits = value.replace(/\D+/g, "");
+  const dropLeadingOne =
+    digits.length === maxDigits + 1 && digits.startsWith("1");
   let seen = 0;
+  let dropped = false;
   let out = "";
   for (const ch of value) {
+    // El «+» del prefijo internacional se va con el 1 que sobra:
+    // «+1 (786)…» queda «(786)…», no «+ (786)…».
+    if (dropLeadingOne && !dropped && seen === 0 && ch === "+") {
+      continue;
+    }
     if (ch >= "0" && ch <= "9") {
+      if (dropLeadingOne && !dropped && ch === "1") {
+        dropped = true;
+        continue;
+      }
       if (seen >= maxDigits) continue;
       seen += 1;
     }
     out += ch;
   }
-  return out;
+  return dropLeadingOne ? out.trimStart() : out;
 }
 
-/** NANP: exactamente 10 dígitos. Ignora espacios y símbolos. */
+/**
+ * NANP: 10 dígitos, o 11 si el primero es el 1 de país (la gente lo
+ * escribe así: 1786…). Ignora espacios y símbolos.
+ */
 export function isValidUsPhoneNumber(value: string): boolean {
-  return countPhoneDigits(value) === US_PHONE_DIGIT_COUNT;
+  const digits = value.replace(/\D+/g, "");
+  if (digits.length === US_PHONE_DIGIT_COUNT) return true;
+  return digits.length === US_PHONE_DIGIT_COUNT + 1 && digits.startsWith("1");
 }
 
 /** Solo dígitos y formato visual (+, -, espacios, paréntesis); limpia el resto. */
