@@ -8,6 +8,7 @@ import {
   Loader2,
   LogIn,
   Search,
+  ShoppingBag,
   UserPlus,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -46,6 +47,40 @@ type StaffOrder = {
   staffName: string | null;
   staffEmail: string | null;
   kind: "pickup" | "payment_link" | "order";
+};
+
+type UnifiedOrder = {
+  key: string;
+  source: "shopify" | "web";
+  orderNumber: string;
+  shopifyOrderId: string | null;
+  shopifyAdminUrl: string | null;
+  buyerType: "business" | "client" | "guest";
+  customerName: string;
+  customerEmail: string | null;
+  createdAt: string;
+  items: { title: string; quantity: number }[];
+  total: number;
+  currency: string;
+  paymentStatus:
+    | "paid"
+    | "authorized"
+    | "pending"
+    | "partially_paid"
+    | "refunded"
+    | "voided";
+  paymentStatusRaw: string;
+  orderStatus: string | null;
+  createdByStaffEmail: string | null;
+};
+
+type OrdersResult = {
+  orders: UnifiedOrder[];
+  total: number;
+  page: number;
+  pageCount: number;
+  shopifyAvailable: boolean;
+  shopifyError: string | null;
 };
 
 const TEXTS = {
@@ -94,6 +129,39 @@ const TEXTS = {
     kindOrder: "Orden",
     byStaff: "Creada por",
     forClient: "Para",
+    allOrdersTitle: "Todas las órdenes de la tienda",
+    allOrdersHint: "Cada orden puesta en la tienda: compañías, clientes finales con cuenta y clientes sin cuenta (invitados de Shopify). Solo lectura: la captura del cobro se hace en Shopify.",
+    allOrdersSearchPlaceholder: "Buscar por orden, cliente, correo o producto",
+    allOrdersSearchButton: "Buscar",
+    buyerAll: "Todo comprador",
+    buyerBusiness: "Compañías",
+    buyerClient: "Clientes finales",
+    buyerGuest: "Sin cuenta (invitado)",
+    payAll: "Todo pago",
+    payPaid: "Pagadas",
+    payAuthorized: "Retenidas por capturar",
+    payPending: "Pendientes de pago",
+    payPartiallyPaid: "Pago parcial",
+    payRefunded: "Reembolsadas",
+    payVoided: "Anuladas",
+    payAuthorizedShort: "Retenido · por capturar",
+    payPendingShort: "Pendiente de pago",
+    payPartiallyPaidShort: "Pago parcial",
+    payRefundedShort: "Reembolsada",
+    payVoidedShort: "Anulada",
+    payPaidShort: "Pagada",
+    sourceShopify: "Shopify",
+    sourceWeb: "Web",
+    viewInShopify: "Ver en Shopify",
+    allOrdersEmpty: "No hay órdenes con esos criterios.",
+    allOrdersLoading: "Cargando órdenes…",
+    shopifyUnavailable: "Las órdenes de Shopify no se pudieron cargar en esta visita, así que solo ves las registradas en la web.",
+    pageOf: "Página",
+    ofPages: "de",
+    ordersCount: "órdenes",
+    prevPage: "Anterior",
+    nextPage: "Siguiente",
+    mountedBy: "Montada por",
     genericError: "Algo falló. Inténtalo de nuevo.",
   },
   en: {
@@ -141,6 +209,39 @@ const TEXTS = {
     kindOrder: "Order",
     byStaff: "Created by",
     forClient: "For",
+    allOrdersTitle: "Every order in the store",
+    allOrdersHint: "Every order placed in the store: businesses, end customers with an account and guests with no account (Shopify guests). Read-only: payment capture happens in Shopify.",
+    allOrdersSearchPlaceholder: "Search by order, customer, email or product",
+    allOrdersSearchButton: "Search",
+    buyerAll: "All buyers",
+    buyerBusiness: "Businesses",
+    buyerClient: "End customers",
+    buyerGuest: "No account (guest)",
+    payAll: "All payments",
+    payPaid: "Paid",
+    payAuthorized: "Authorized, awaiting capture",
+    payPending: "Payment pending",
+    payPartiallyPaid: "Partially paid",
+    payRefunded: "Refunded",
+    payVoided: "Voided",
+    payAuthorizedShort: "Authorized · to capture",
+    payPendingShort: "Payment pending",
+    payPartiallyPaidShort: "Partially paid",
+    payRefundedShort: "Refunded",
+    payVoidedShort: "Voided",
+    payPaidShort: "Paid",
+    sourceShopify: "Shopify",
+    sourceWeb: "Web",
+    viewInShopify: "View in Shopify",
+    allOrdersEmpty: "No orders match those criteria.",
+    allOrdersLoading: "Loading orders…",
+    shopifyUnavailable: "Shopify orders could not be loaded on this visit, so you only see the orders recorded on the web.",
+    pageOf: "Page",
+    ofPages: "of",
+    ordersCount: "orders",
+    prevPage: "Previous",
+    nextPage: "Next",
+    mountedBy: "Built by",
     genericError: "Something went wrong. Please try again.",
   },
 } as const;
@@ -160,6 +261,19 @@ function formatUsd(n: number): string {
   return n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 }
 
+function formatDateTime(iso: string | null, locale: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString(locale === "en" ? "en-US" : "es-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 export function StaffConsole() {
   const { locale } = useI18n();
   const t = TEXTS[locale === "en" ? "en" : "es"];
@@ -175,6 +289,37 @@ export function StaffConsole() {
 
   const [pending, setPending] = useState<ClientSummary[]>([]);
   const [audit, setAudit] = useState<StaffOrder[]>([]);
+
+  const [ordersData, setOrdersData] = useState<OrdersResult | null>(null);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [ordersQuery, setOrdersQuery] = useState("");
+  const [buyerFilter, setBuyerFilter] = useState("all");
+  const [paymentFilter, setPaymentFilter] = useState("all");
+
+  const loadOrders = useCallback(
+    async (page: number, q: string, buyer: string, payment: string) => {
+      setOrdersLoading(true);
+      try {
+        const params = new URLSearchParams({ page: String(page) });
+        if (q.trim().length >= 2) params.set("q", q.trim());
+        if (buyer !== "all") params.set("buyer", buyer);
+        if (payment !== "all") params.set("payment", payment);
+        const res = await fetch(`/api/staff/all-orders?${params.toString()}`);
+        if (res.ok) {
+          setOrdersData((await res.json()) as OrdersResult);
+        }
+      } catch {
+        // Se reintenta en la próxima visita o al cambiar de página.
+      } finally {
+        setOrdersLoading(false);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    void loadOrders(1, "", "all", "all");
+  }, [loadOrders]);
 
   const [tab, setTab] = useState<"client" | "business">("client");
   const [form, setForm] = useState({ name: "", email: "", phone: "", ein: "" });
@@ -311,6 +456,29 @@ export function StaffConsole() {
     }
   }
 
+  function buyerLabel(o: UnifiedOrder): string {
+    if (o.buyerType === "business") return t.buyerBusiness;
+    if (o.buyerType === "client") return t.buyerClient;
+    return t.buyerGuest;
+  }
+
+  function paymentLabel(o: UnifiedOrder): string {
+    switch (o.paymentStatus) {
+      case "paid":
+        return t.payPaidShort;
+      case "authorized":
+        return t.payAuthorizedShort;
+      case "partially_paid":
+        return t.payPartiallyPaidShort;
+      case "refunded":
+        return t.payRefundedShort;
+      case "voided":
+        return t.payVoidedShort;
+      default:
+        return t.payPendingShort;
+    }
+  }
+
   function roleBadge(c: ClientSummary): string {
     if (c.role === "CLIENT") return t.client;
     const status =
@@ -331,6 +499,196 @@ export function StaffConsole() {
 
   return (
     <div className="flex flex-col gap-5">
+      {/* Todas las órdenes de la tienda */}
+      <section className={sectionClass}>
+        <h2 className={sectionTitle}>
+          <ShoppingBag className="h-5 w-5 text-primary" aria-hidden />
+          {t.allOrdersTitle}
+        </h2>
+        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{t.allOrdersHint}</p>
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+          <input
+            value={ordersQuery}
+            onChange={(e) => setOrdersQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                void loadOrders(1, ordersQuery, buyerFilter, paymentFilter);
+              }
+            }}
+            placeholder={t.allOrdersSearchPlaceholder}
+            className={inputClass}
+            type="search"
+          />
+          <button
+            type="button"
+            onClick={() => void loadOrders(1, ordersQuery, buyerFilter, paymentFilter)}
+            disabled={ordersLoading}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
+          >
+            {ordersLoading ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            ) : (
+              <Search className="h-4 w-4" aria-hidden />
+            )}
+            {t.allOrdersSearchButton}
+          </button>
+        </div>
+        <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+          <select
+            value={buyerFilter}
+            onChange={(e) => {
+              setBuyerFilter(e.target.value);
+              void loadOrders(1, ordersQuery, e.target.value, paymentFilter);
+            }}
+            className={inputClass}
+            aria-label={t.buyerAll}
+          >
+            <option value="all">{t.buyerAll}</option>
+            <option value="business">{t.buyerBusiness}</option>
+            <option value="client">{t.buyerClient}</option>
+            <option value="guest">{t.buyerGuest}</option>
+          </select>
+          <select
+            value={paymentFilter}
+            onChange={(e) => {
+              setPaymentFilter(e.target.value);
+              void loadOrders(1, ordersQuery, buyerFilter, e.target.value);
+            }}
+            className={inputClass}
+            aria-label={t.payAll}
+          >
+            <option value="all">{t.payAll}</option>
+            <option value="paid">{t.payPaid}</option>
+            <option value="authorized">{t.payAuthorized}</option>
+            <option value="pending">{t.payPending}</option>
+            <option value="partially_paid">{t.payPartiallyPaid}</option>
+            <option value="refunded">{t.payRefunded}</option>
+            <option value="voided">{t.payVoided}</option>
+          </select>
+        </div>
+        {ordersData && !ordersData.shopifyAvailable ? (
+          <p className="mt-3 rounded-lg bg-amber-500/10 px-3 py-2 text-sm font-medium text-amber-700 dark:text-amber-400">
+            {t.shopifyUnavailable}
+            {ordersData.shopifyError ? ` ${ordersData.shopifyError}` : ""}
+          </p>
+        ) : null}
+        {ordersLoading && !ordersData ? (
+          <p className="mt-3 text-sm text-muted-foreground">{t.allOrdersLoading}</p>
+        ) : null}
+        {ordersData && ordersData.orders.length === 0 ? (
+          <p className="mt-3 text-sm text-muted-foreground">{t.allOrdersEmpty}</p>
+        ) : null}
+        {ordersData && ordersData.orders.length > 0 ? (
+          <>
+            <div className="mt-3 flex flex-col gap-2">
+              {ordersData.orders.map((o) => (
+                <div
+                  key={o.key}
+                  className="rounded-xl border border-border bg-background px-4 py-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-foreground">
+                      #{o.orderNumber}{" "}
+                      <span className="ml-1 rounded-md bg-primary/10 px-1.5 py-0.5 text-[11px] font-bold text-primary">
+                        {o.source === "shopify" ? t.sourceShopify : t.sourceWeb}
+                      </span>{" "}
+                      <span className="ml-1 rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-bold text-muted-foreground">
+                        {buyerLabel(o)}
+                      </span>{" "}
+                      <span
+                        className={
+                          o.paymentStatus === "authorized"
+                            ? "ml-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-400"
+                            : o.paymentStatus === "paid"
+                              ? "ml-1 rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-400"
+                              : "ml-1 rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-bold text-muted-foreground"
+                        }
+                      >
+                        {paymentLabel(o)}
+                      </span>
+                    </p>
+                    <p className="text-sm font-bold text-foreground">
+                      {formatUsd(o.total)}
+                    </p>
+                  </div>
+                  <p className="mt-0.5 truncate text-[13px] text-muted-foreground">
+                    {o.customerName || o.customerEmail || "—"}
+                    {o.customerEmail && o.customerName ? ` · ${o.customerEmail}` : ""}
+                    {" · "}
+                    {formatDateTime(o.createdAt, locale)}
+                  </p>
+                  {o.items.length > 0 ? (
+                    <p className="mt-0.5 text-[13px] text-muted-foreground">
+                      {o.items
+                        .slice(0, 4)
+                        .map((i) => `${i.title} ×${i.quantity}`)
+                        .join(" · ")}
+                      {o.items.length > 4 ? ` · +${o.items.length - 4}` : ""}
+                    </p>
+                  ) : null}
+                  <p className="mt-0.5 flex flex-wrap gap-x-3 text-[12px] text-muted-foreground">
+                    {o.createdByStaffEmail ? (
+                      <span>
+                        {t.mountedBy}: {o.createdByStaffEmail}
+                      </span>
+                    ) : null}
+                    {o.shopifyAdminUrl ? (
+                      <a
+                        href={o.shopifyAdminUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-semibold text-primary hover:underline"
+                      >
+                        {t.viewInShopify}
+                        {o.shopifyOrderId ? ` #${o.shopifyOrderId}` : ""}
+                      </a>
+                    ) : null}
+                  </p>
+                </div>
+              ))}
+            </div>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[13px] text-muted-foreground">
+                {t.pageOf} {ordersData.page} {t.ofPages} {ordersData.pageCount} ·{" "}
+                {ordersData.total} {t.ordersCount}
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={ordersLoading || ordersData.page <= 1}
+                  onClick={() =>
+                    void loadOrders(
+                      ordersData.page - 1,
+                      ordersQuery,
+                      buyerFilter,
+                      paymentFilter,
+                    )
+                  }
+                  className="rounded-lg border border-border px-3 py-2 text-[13px] font-semibold text-foreground transition hover:bg-muted/60 disabled:opacity-50"
+                >
+                  {t.prevPage}
+                </button>
+                <button
+                  type="button"
+                  disabled={ordersLoading || ordersData.page >= ordersData.pageCount}
+                  onClick={() =>
+                    void loadOrders(
+                      ordersData.page + 1,
+                      ordersQuery,
+                      buyerFilter,
+                      paymentFilter,
+                    )
+                  }
+                  className="rounded-lg border border-border px-3 py-2 text-[13px] font-semibold text-foreground transition hover:bg-muted/60 disabled:opacity-50"
+                >
+                  {t.nextPage}
+                </button>
+              </div>
+            </div>
+          </>
+        ) : null}
+      </section>
+
       {/* Buscar y entrar a una cuenta */}
       <section className={sectionClass}>
         <h2 className={sectionTitle}>
