@@ -40,6 +40,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { StoreQuantityStepper } from "@/components/store/StoreQuantityStepper";
+import { CompareToggle } from "@/components/store/CompareToggle";
 import { JudgemeReviewsSection } from "@/components/store/JudgemeReviewsSection";
 import type { JudgemeProductReviews } from "@/lib/judgeme/types";
 import { ProductTrustBar } from "@/components/store/ProductTrustBar";
@@ -1621,6 +1622,15 @@ export function StorefrontProductDetailView({
                   : t("storefront.card.outOfStock")}
               </ButtonPending>
             </div>
+
+            {/* Comparar el producto principal (corrección UX 2026-12-17:
+                la ficha solo ofrecía «Comparar» en las tarjetas de
+                similares y recientes, nunca en el producto que el
+                cliente está viendo). */}
+            <CompareToggle
+              productId={product.id}
+              className="mt-3 text-sm"
+            />
 
             <ProductPaymentHoldNotice className="mt-3" />
             <ProductDeliveryEstimate className="mt-2" />

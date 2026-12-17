@@ -71,11 +71,25 @@ export function clearCompareSelection(): void {
   writeCompareSelection([]);
 }
 
-/** Selección viva: se hidrata en el cliente y sigue cambios y otras pestañas. */
-export function useCompareSelection(): string[] {
+/**
+ * Selección viva con estado de hidratación: `ready` pasa a true cuando
+ * la selección ya se leyó de localStorage. Sin esta señal, un consumidor
+ * no puede distinguir «todavía no sé la selección» de «la selección
+ * está vacía» (falso vacío del comparador al abrir, corrección UX
+ * 2026-12-17: /compare declaraba vacío durante 1-2 s con productos
+ * marcados porque el primer render parte de []).
+ */
+export function useCompareSelectionState(): {
+  ids: string[];
+  ready: boolean;
+} {
   const [ids, setIds] = useState<string[]>([]);
+  const [ready, setReady] = useState(false);
   useEffect(() => {
-    const sync = () => setIds(readCompareSelection());
+    const sync = () => {
+      setIds(readCompareSelection());
+      setReady(true);
+    };
     sync();
     window.addEventListener(GC_COMPARE_CHANGED_EVENT, sync);
     window.addEventListener("storage", sync);
@@ -84,5 +98,10 @@ export function useCompareSelection(): string[] {
       window.removeEventListener("storage", sync);
     };
   }, []);
-  return ids;
+  return { ids, ready };
+}
+
+/** Selección viva: se hidrata en el cliente y sigue cambios y otras pestañas. */
+export function useCompareSelection(): string[] {
+  return useCompareSelectionState().ids;
 }

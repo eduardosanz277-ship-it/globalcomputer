@@ -19,11 +19,7 @@ import {
 } from "@/modules/catalog/storefront-product.shared";
 import { useI18n } from "@/components/i18n/I18nProvider";
 import { JudgemeStars } from "@/components/store/JudgemeStars";
-import {
-  GC_COMPARE_MAX,
-  toggleCompareProduct,
-  useCompareSelection,
-} from "@/lib/store-compare";
+import { CompareToggle } from "@/components/store/CompareToggle";
 import { formatClientError } from "@/lib/errors/format-client-error";
 import { buildStorefrontProductHref } from "@/lib/storefront-product-nav";
 import { cn } from "@/utils/cn";
@@ -67,37 +63,6 @@ function AddToCartGlyphIcon({
         <Plus className="h-2 w-2 !text-primary" strokeWidth={3} />
       </span>
     </span>
-  );
-}
-
-/**
- * Casilla «Comparar» de la tarjeta (comparador, mejora 2026-12-12): es
- * un control de selección, no un botón de acción, y se presenta como lo
- * que es. La selección vive en localStorage (lib/store-compare) y la
- * bandeja flotante lleva a la vista de comparación.
- */
-function CompareToggle({ productId }: { productId: string }) {
-  const { t } = useI18n();
-  const selection = useCompareSelection();
-  const selected = selection.includes(productId);
-  const full = !selected && selection.length >= GC_COMPARE_MAX;
-  return (
-    <label
-      className={cn(
-        "mt-2 inline-flex w-fit cursor-pointer items-center gap-1.5 text-[12px] font-medium text-muted-foreground transition hover:text-foreground",
-        full && "cursor-not-allowed opacity-50",
-      )}
-      title={full ? t("storefront.compare.toggleFullTitle") : undefined}
-    >
-      <input
-        type="checkbox"
-        className="h-4 w-4 shrink-0 cursor-pointer accent-[#357fd2] disabled:cursor-not-allowed"
-        checked={selected}
-        disabled={full}
-        onChange={() => toggleCompareProduct(productId)}
-      />
-      {t("storefront.compare.toggle")}
-    </label>
   );
 }
 

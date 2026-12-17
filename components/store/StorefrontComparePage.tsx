@@ -3,8 +3,9 @@
 import { useI18n } from "@/components/i18n/I18nProvider";
 import { parseSpecificationRows } from "@/lib/product-specs";
 import {
+  clearCompareSelection,
   removeCompareProduct,
-  useCompareSelection,
+  useCompareSelectionState,
 } from "@/lib/store-compare";
 import { stockBadgeClass } from "@/lib/storefront-stock";
 import type { StorefrontCompareProduct } from "@/modules/catalog/storefront-products.service";
@@ -30,7 +31,8 @@ function formatUsd(price: number): string {
  */
 export function StorefrontComparePage() {
   const { locale, t } = useI18n();
-  const selection = useCompareSelection();
+  const { ids: selection, ready: selectionReady } =
+    useCompareSelectionState();
   const selectionKey = selection.join(",");
   const [products, setProducts] = useState<StorefrontCompareProduct[] | null>(
     null,
@@ -38,19 +40,33 @@ export function StorefrontComparePage() {
   const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
+    // Sin hidratación no se decide nada: la selección parte de [] en el
+    // primer render y declarar vacío ahí era el falso vacío al abrir
+    // (corrección UX 2026-12-17).
+    if (!selectionReady) return;
     if (selection.length === 0) {
       setProducts([]);
       return;
     }
     let cancelled = false;
     setLoadError(false);
+    // Mientras se piden los datos se muestra «cargando», nunca el
+    // estado vacío ni la tabla anterior.
+    setProducts(null);
     fetch(`/api/comparar/productos?ids=${encodeURIComponent(selectionKey)}`)
       .then(async (res) => {
         if (!res.ok) throw new Error("compare fetch failed");
         const data = (await res.json()) as {
           products: StorefrontCompareProduct[];
         };
-        if (!cancelled) setProducts(data.products ?? []);
+        if (!cancelled) {
+          const loaded = data.products ?? [];
+          // La selección guardada apunta a productos que ya no existen
+          // o están inactivos: se limpia para que el vacío sea honesto
+          // y no reaparezca en cada visita.
+          if (loaded.length === 0) clearCompareSelection();
+          setProducts(loaded);
+        }
       })
       .catch(() => {
         if (!cancelled) {
@@ -63,7 +79,7 @@ export function StorefrontComparePage() {
     };
     // La selección manda: se vuelve a pedir cuando cambia la lista.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectionKey]);
+  }, [selectionKey, selectionReady]);
 
   const columns = useMemo(() => {
     if (!products) return [];
@@ -107,7 +123,7 @@ export function StorefrontComparePage() {
         {t("storefront.compare.title")}
       </h1>
 
-      {products === null ? (
+      {!selectionReady || products === null ? (
         <p className="mt-8 text-sm text-muted-foreground">
           {t("storefront.compare.loading")}
         </p>
