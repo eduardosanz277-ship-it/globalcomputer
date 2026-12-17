@@ -10,6 +10,7 @@ import {
   Search,
   ShoppingBag,
   UserPlus,
+  Users,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -85,9 +86,14 @@ type OrdersResult = {
 
 const TEXTS = {
   es: {
-    searchTitle: "Buscar un cliente",
-    searchHint: "Por nombre, teléfono, correo o EIN. Al entrar a su cuenta, la tienda trabaja con sus precios y todo queda en su historial.",
-    searchPlaceholder: "Nombre, teléfono o correo del cliente",
+    businessAccountsTitle: "Cuentas de compañías",
+    businessAccountsHint: "Las compañías con cuenta en la tienda, con su estado. Busca por nombre de la empresa, teléfono, correo o EIN. Al entrar a su cuenta quedas dentro de la cuenta completa, con sus precios de compañía, y desde ahí montas su orden.",
+    personalAccountsTitle: "Cuentas personales",
+    personalAccountsHint: "Los clientes finales con cuenta en la tienda. Busca por nombre, teléfono o correo. Al entrar a su cuenta quedas dentro de la cuenta completa, con sus precios, y desde ahí montas su orden.",
+    searchPlaceholderBusiness: "Nombre de la empresa, teléfono, correo o EIN",
+    searchPlaceholderPersonal: "Nombre, teléfono o correo del cliente",
+    recentAccounts: "Cuentas recientes",
+    searchResults: "Resultados de la búsqueda",
     searchButton: "Buscar",
     searching: "Buscando…",
     noResults: "Sin resultados para esa búsqueda.",
@@ -165,9 +171,14 @@ const TEXTS = {
     genericError: "Algo falló. Inténtalo de nuevo.",
   },
   en: {
-    searchTitle: "Find a client",
-    searchHint: "By name, phone, email or EIN. When you enter their account, the store works with their prices and everything lands in their history.",
-    searchPlaceholder: "Client name, phone or email",
+    businessAccountsTitle: "Business accounts",
+    businessAccountsHint: "Businesses with an account in the store, with their status. Search by business name, phone, email or EIN. Entering their account puts you inside the full account, with their business prices, and from there you build their order.",
+    personalAccountsTitle: "Personal accounts",
+    personalAccountsHint: "End customers with an account in the store. Search by name, phone or email. Entering their account puts you inside the full account, with their prices, and from there you build their order.",
+    searchPlaceholderBusiness: "Business name, phone, email or EIN",
+    searchPlaceholderPersonal: "Client name, phone or email",
+    recentAccounts: "Recent accounts",
+    searchResults: "Search results",
     searchButton: "Search",
     searching: "Searching…",
     noResults: "No results for that search.",
@@ -274,18 +285,272 @@ function formatDateTime(iso: string | null, locale: string): string {
   });
 }
 
-export function StaffConsole() {
+
+/**
+ * Sección de cuentas por tipo (compañías o personales): directorio con
+ * las cuentas más recientes al abrir y buscador propio. Desde cada
+ * cuenta se ven sus órdenes y se ENTRA a la cuenta completa con el
+ * mecanismo «actuar por» de siempre: el personal queda dentro de la
+ * cuenta entera (su panel, pedidos, direcciones y datos, con sus
+ * precios) y montar la orden es una acción más dentro de ella.
+ */
+function StaffAccountsSection({ kind }: { kind: "business" | "personal" }) {
   const { locale } = useI18n();
   const t = TEXTS[locale === "en" ? "en" : "es"];
   const router = useRouter();
+  const roleParam = kind === "business" ? "business" : "client";
 
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [results, setResults] = useState<ClientSummary[] | null>(null);
+  const [directory, setDirectory] = useState<ClientSummary[] | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [enteringId, setEnteringId] = useState<string | null>(null);
   const [detail, setDetail] = useState<ClientDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState<string | null>(null);
+
+  // Directorio al abrir: las cuentas más recientes de este tipo, sin
+  // tener que buscar primero. La búsqueda reemplaza la lista.
+  useEffect(() => {
+    void (async () => {
+      try {
+        const res = await fetch(`/api/staff/clients?role=${roleParam}`);
+        if (res.ok) {
+          const data = (await res.json()) as { clients?: ClientSummary[] };
+          setDirectory(data.clients ?? []);
+        }
+      } catch {
+        // El directorio se reintenta en la próxima visita.
+      }
+    })();
+  }, [roleParam]);
+
+  async function runSearch() {
+    if (searching || query.trim().length < 2) return;
+    setSearching(true);
+    setSearchError(null);
+    setDetail(null);
+    try {
+      const res = await fetch(
+        `/api/staff/clients?role=${roleParam}&q=${encodeURIComponent(query.trim())}`,
+      );
+      const data = (await res.json()) as {
+        clients?: ClientSummary[];
+        error?: string;
+      };
+      if (!res.ok) throw new Error(data.error ?? t.genericError);
+      setResults(data.clients ?? []);
+    } catch (e) {
+      setSearchError(e instanceof Error ? e.message : t.genericError);
+      setResults([]);
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  async function toggleDetail(client: ClientSummary) {
+    if (detail?.client.id === client.id) {
+      setDetail(null);
+      return;
+    }
+    setDetailLoading(client.id);
+    try {
+      const res = await fetch(`/api/staff/clients?id=${client.id}`);
+      const data = (await res.json()) as ClientDetail & { error?: string };
+      if (!res.ok) throw new Error(data.error ?? t.genericError);
+      setDetail(data);
+    } catch {
+      setDetail(null);
+    } finally {
+      setDetailLoading(null);
+    }
+  }
+
+  async function enterAccount(client: ClientSummary) {
+    if (enteringId) return;
+    setEnteringId(client.id);
+    try {
+      const res = await fetch("/api/staff/act-as", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: client.id }),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(data?.error ?? t.genericError);
+      }
+      router.push("/");
+      router.refresh();
+    } catch (e) {
+      setSearchError(e instanceof Error ? e.message : t.genericError);
+      setEnteringId(null);
+    }
+  }
+
+  function roleBadge(c: ClientSummary): string {
+    if (c.role === "CLIENT") return t.client;
+    const status =
+      c.businessRegistrationStatus === "approved"
+        ? t.approved
+        : c.businessRegistrationStatus === "rejected"
+          ? t.rejected
+          : t.pendingStatus;
+    return `${t.business} · ${status}`;
+  }
+
+  const inputClass =
+    "w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/25";
+  const sectionClass =
+    "rounded-2xl border border-border bg-card px-4 py-5 shadow-sm sm:px-6";
+  const sectionTitle =
+    "flex items-center gap-2 text-lg font-bold text-foreground";
+  const accounts = results ?? directory ?? [];
+
+  return (
+    <section className={sectionClass}>
+      <h2 className={sectionTitle}>
+        {kind === "business" ? (
+          <Building2 className="h-5 w-5 text-primary" aria-hidden />
+        ) : (
+          <Users className="h-5 w-5 text-primary" aria-hidden />
+        )}
+        {kind === "business" ? t.businessAccountsTitle : t.personalAccountsTitle}
+      </h2>
+      <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+        {kind === "business" ? t.businessAccountsHint : t.personalAccountsHint}
+      </p>
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+        <input
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            if (e.target.value.trim() === "") setResults(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") void runSearch();
+          }}
+          placeholder={
+            kind === "business"
+              ? t.searchPlaceholderBusiness
+              : t.searchPlaceholderPersonal
+          }
+          className={inputClass}
+          type="search"
+        />
+        <button
+          type="button"
+          onClick={() => void runSearch()}
+          disabled={searching || query.trim().length < 2}
+          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
+        >
+          {searching ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+          ) : (
+            <Search className="h-4 w-4" aria-hidden />
+          )}
+          {searching ? t.searching : t.searchButton}
+        </button>
+      </div>
+      {searchError ? (
+        <p className="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive">
+          {searchError}
+        </p>
+      ) : null}
+      {results !== null && results.length === 0 && !searchError ? (
+        <p className="mt-3 text-sm text-muted-foreground">{t.noResults}</p>
+      ) : null}
+      {accounts.length > 0 ? (
+        <p className="mt-4 text-[13px] font-semibold uppercase tracking-wide text-muted-foreground">
+          {results !== null ? t.searchResults : t.recentAccounts}
+        </p>
+      ) : null}
+      <div className="mt-3 flex flex-col gap-2">
+        {accounts.map((c) => (
+          <div
+            key={c.id}
+            className="rounded-xl border border-border bg-background px-4 py-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-foreground">
+                  {c.fullName || c.email}
+                </p>
+                <p className="truncate text-[13px] text-muted-foreground">
+                  {c.email}
+                  {c.phone ? ` · ${c.phone}` : ""}
+                </p>
+                <p className="mt-0.5 text-[12px] font-medium text-primary">
+                  {roleBadge(c)}
+                  {c.employerIdentificationNumber
+                    ? ` · EIN ${c.employerIdentificationNumber}`
+                    : ""}
+                </p>
+              </div>
+              <div className="flex shrink-0 gap-2">
+                <button
+                  type="button"
+                  onClick={() => void toggleDetail(c)}
+                  className="rounded-lg border border-border px-3 py-2 text-[13px] font-semibold text-foreground transition hover:bg-muted/60"
+                >
+                  {detail?.client.id === c.id ? t.hideOrders : t.viewOrders}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void enterAccount(c)}
+                  disabled={enteringId !== null}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-[13px] font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
+                >
+                  {enteringId === c.id ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                  ) : (
+                    <LogIn className="h-3.5 w-3.5" aria-hidden />
+                  )}
+                  {enteringId === c.id ? t.entering : t.enter}
+                </button>
+              </div>
+            </div>
+            {detailLoading === c.id ? (
+              <p className="mt-2 text-[13px] text-muted-foreground">…</p>
+            ) : null}
+            {detail?.client.id === c.id ? (
+              <div className="mt-3 border-t border-border pt-3">
+                <p className="text-[13px] font-semibold text-foreground">
+                  {t.recentOrders}
+                </p>
+                {detail.recentOrders.length === 0 ? (
+                  <p className="mt-1 text-[13px] text-muted-foreground">{t.noOrders}</p>
+                ) : (
+                  <ul className="mt-1.5 flex flex-col gap-1">
+                    {detail.recentOrders.map((o) => (
+                      <li
+                        key={o.id}
+                        className="flex flex-wrap justify-between gap-x-3 text-[13px] text-muted-foreground"
+                      >
+                        <span>
+                          #{o.orderNumber} · {o.status} ·{" "}
+                          {formatDate(o.createdAt, locale)}
+                        </span>
+                        <span className="font-semibold text-foreground">
+                          {formatUsd(o.total)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ) : null}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function StaffConsole() {
+  const { locale } = useI18n();
+  const t = TEXTS[locale === "en" ? "en" : "es"];
 
   const [pending, setPending] = useState<ClientSummary[]>([]);
   const [audit, setAudit] = useState<StaffOrder[]>([]);
@@ -343,70 +608,6 @@ export function StaffConsole() {
   useEffect(() => {
     void loadLists();
   }, [loadLists]);
-
-  async function runSearch() {
-    if (searching || query.trim().length < 2) return;
-    setSearching(true);
-    setSearchError(null);
-    setDetail(null);
-    try {
-      const res = await fetch(
-        `/api/staff/clients?q=${encodeURIComponent(query.trim())}`,
-      );
-      const data = (await res.json()) as {
-        clients?: ClientSummary[];
-        error?: string;
-      };
-      if (!res.ok) throw new Error(data.error ?? t.genericError);
-      setResults(data.clients ?? []);
-    } catch (e) {
-      setSearchError(e instanceof Error ? e.message : t.genericError);
-      setResults([]);
-    } finally {
-      setSearching(false);
-    }
-  }
-
-  async function toggleDetail(client: ClientSummary) {
-    if (detail?.client.id === client.id) {
-      setDetail(null);
-      return;
-    }
-    setDetailLoading(client.id);
-    try {
-      const res = await fetch(`/api/staff/clients?id=${client.id}`);
-      const data = (await res.json()) as ClientDetail & { error?: string };
-      if (!res.ok) throw new Error(data.error ?? t.genericError);
-      setDetail(data);
-    } catch {
-      setDetail(null);
-    } finally {
-      setDetailLoading(null);
-    }
-  }
-
-  async function enterAccount(client: ClientSummary) {
-    if (enteringId) return;
-    setEnteringId(client.id);
-    try {
-      const res = await fetch("/api/staff/act-as", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId: client.id }),
-      });
-      if (!res.ok) {
-        const data = (await res.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        throw new Error(data?.error ?? t.genericError);
-      }
-      router.push("/");
-      router.refresh();
-    } catch (e) {
-      setSearchError(e instanceof Error ? e.message : t.genericError);
-      setEnteringId(null);
-    }
-  }
 
   async function createAccount() {
     if (creating) return;
@@ -479,17 +680,6 @@ export function StaffConsole() {
     }
   }
 
-  function roleBadge(c: ClientSummary): string {
-    if (c.role === "CLIENT") return t.client;
-    const status =
-      c.businessRegistrationStatus === "approved"
-        ? t.approved
-        : c.businessRegistrationStatus === "rejected"
-          ? t.rejected
-          : t.pendingStatus;
-    return `${t.business} · ${status}`;
-  }
-
   const inputClass =
     "w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/25";
   const sectionClass =
@@ -499,6 +689,10 @@ export function StaffConsole() {
 
   return (
     <div className="flex flex-col gap-5">
+      {/* Cuentas por tipo: compañías y personales */}
+      <StaffAccountsSection kind="business" />
+      <StaffAccountsSection kind="personal" />
+
       {/* Todas las órdenes de la tienda */}
       <section className={sectionClass}>
         <h2 className={sectionTitle}>
@@ -687,126 +881,6 @@ export function StaffConsole() {
             </div>
           </>
         ) : null}
-      </section>
-
-      {/* Buscar y entrar a una cuenta */}
-      <section className={sectionClass}>
-        <h2 className={sectionTitle}>
-          <Search className="h-5 w-5 text-primary" aria-hidden />
-          {t.searchTitle}
-        </h2>
-        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{t.searchHint}</p>
-        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void runSearch();
-            }}
-            placeholder={t.searchPlaceholder}
-            className={inputClass}
-            type="search"
-          />
-          <button
-            type="button"
-            onClick={() => void runSearch()}
-            disabled={searching || query.trim().length < 2}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
-          >
-            {searching ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-            ) : (
-              <Search className="h-4 w-4" aria-hidden />
-            )}
-            {searching ? t.searching : t.searchButton}
-          </button>
-        </div>
-        {searchError ? (
-          <p className="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive">
-            {searchError}
-          </p>
-        ) : null}
-        {results !== null && results.length === 0 && !searchError ? (
-          <p className="mt-3 text-sm text-muted-foreground">{t.noResults}</p>
-        ) : null}
-        <div className="mt-3 flex flex-col gap-2">
-          {(results ?? []).map((c) => (
-            <div
-              key={c.id}
-              className="rounded-xl border border-border bg-background px-4 py-3"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-foreground">
-                    {c.fullName || c.email}
-                  </p>
-                  <p className="truncate text-[13px] text-muted-foreground">
-                    {c.email}
-                    {c.phone ? ` · ${c.phone}` : ""}
-                  </p>
-                  <p className="mt-0.5 text-[12px] font-medium text-primary">
-                    {roleBadge(c)}
-                    {c.employerIdentificationNumber
-                      ? ` · EIN ${c.employerIdentificationNumber}`
-                      : ""}
-                  </p>
-                </div>
-                <div className="flex shrink-0 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void toggleDetail(c)}
-                    className="rounded-lg border border-border px-3 py-2 text-[13px] font-semibold text-foreground transition hover:bg-muted/60"
-                  >
-                    {detail?.client.id === c.id ? t.hideOrders : t.viewOrders}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void enterAccount(c)}
-                    disabled={enteringId !== null}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-[13px] font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
-                  >
-                    {enteringId === c.id ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-                    ) : (
-                      <LogIn className="h-3.5 w-3.5" aria-hidden />
-                    )}
-                    {enteringId === c.id ? t.entering : t.enter}
-                  </button>
-                </div>
-              </div>
-              {detailLoading === c.id ? (
-                <p className="mt-2 text-[13px] text-muted-foreground">…</p>
-              ) : null}
-              {detail?.client.id === c.id ? (
-                <div className="mt-3 border-t border-border pt-3">
-                  <p className="text-[13px] font-semibold text-foreground">
-                    {t.recentOrders}
-                  </p>
-                  {detail.recentOrders.length === 0 ? (
-                    <p className="mt-1 text-[13px] text-muted-foreground">{t.noOrders}</p>
-                  ) : (
-                    <ul className="mt-1.5 flex flex-col gap-1">
-                      {detail.recentOrders.map((o) => (
-                        <li
-                          key={o.id}
-                          className="flex flex-wrap justify-between gap-x-3 text-[13px] text-muted-foreground"
-                        >
-                          <span>
-                            #{o.orderNumber} · {o.status} ·{" "}
-                            {formatDate(o.createdAt, locale)}
-                          </span>
-                          <span className="font-semibold text-foreground">
-                            {formatUsd(o.total)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              ) : null}
-            </div>
-          ))}
-        </div>
       </section>
 
       {/* Crear cuentas */}

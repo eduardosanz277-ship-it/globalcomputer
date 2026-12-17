@@ -244,6 +244,7 @@ export const en = {
     createAccount: "Create account",
     logout: "Sign out",
     adminPanel: "Admin panel",
+    staffConsole: "Staff console",
     backToMainMenu: "Back to main menu",
     expandSubitems: "Show options for {name}",
     collapseSubitems: "Hide options for {name}",

@@ -248,6 +248,7 @@ export const es = {
     createAccount: "Crear cuenta",
     logout: "Cerrar sesión",
     adminPanel: "Panel de administración",
+    staffConsole: "Consola del personal",
     backToMainMenu: "Volver al menú principal",
     expandSubitems: "Ver opciones de {name}",
     collapseSubitems: "Ocultar opciones de {name}",

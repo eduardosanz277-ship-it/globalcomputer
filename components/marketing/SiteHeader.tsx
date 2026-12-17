@@ -55,6 +55,7 @@ import {
   Tags,
   UserRound,
   UserRoundPlus,
+  Users,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -663,6 +664,14 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
   /** En tienda pública, el admin solo ve en el menú usuario: panel + cerrar sesión. */
   const isAdminPublicUser = user?.role === "ADMIN";
 
+  /**
+   * Solo con sesión del personal autorizado: la entrada a su consola en
+   * el menú de la cuenta. Para cualquier otra sesión (cliente, compañía,
+   * invitado) la entrada no se renderiza en absoluto: la consola sigue
+   * sin dejar rastro frente a los clientes.
+   */
+  const isStaffUser = user?.isStaff === true;
+
   const accountMenuMotionClass = cn(
     "transition duration-200 ease-out motion-reduce:translate-y-0 motion-reduce:opacity-100 motion-reduce:transition-none",
     accountMenuPresence.entered
@@ -1089,6 +1098,20 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
                               </p>
                             </div>
                           </div>
+                          {isStaffUser ? (
+                            <Link
+                              href="/staff"
+                              className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted"
+                              onClick={() => setAccountOpen(false)}
+                            >
+                              <Users
+                                className="h-4 w-4 shrink-0"
+                                strokeWidth={2}
+                                aria-hidden
+                              />
+                              {t("header.staffConsole")}
+                            </Link>
+                          ) : null}
                           {isAdminPublicUser ? (
                             <>
                               <Link
@@ -1346,6 +1369,21 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
                                 </p>
                               </div>
                             </div>
+                            {isStaffUser ? (
+                              <Link
+                                href="/staff"
+                                className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted"
+                              role="menuitem"
+                                onClick={() => setAccountOpen(false)}
+                              >
+                                <Users
+                                  className="h-4 w-4 shrink-0"
+                                  strokeWidth={2}
+                                  aria-hidden
+                                />
+                                {t("header.staffConsole")}
+                              </Link>
+                            ) : null}
                             {isAdminPublicUser ? (
                               <>
                                 <Link
@@ -2090,6 +2128,23 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
                                     </div>
                                   </div>
                                 </div>
+                                {isStaffUser ? (
+                                  <Link
+                                    href="/staff"
+                                    onClick={() => setMobileNavOpen(false)}
+                                    className={cn(
+                                      mobileNavRootRowClass,
+                                      navPrimaryLabelClass,
+                                    )}
+                                  >
+                                    <Users
+                                      className={mobileNavRootIconClass}
+                                      strokeWidth={2}
+                                      aria-hidden
+                                    />
+                                    {t("header.staffConsole")}
+                                  </Link>
+                                ) : null}
                                 {isAdminPublicUser ? (
                                   <>
                                     <Link

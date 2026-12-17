@@ -108,20 +108,25 @@ function toClientSummary(
 const PROFILE_SELECT =
   "id, full_name, phone, role, business_registration_status, employer_identification_number, created_at";
 
+export type StaffAccountKind = "CLIENT" | "BUSINESS";
+
 /** Buscar clientes por nombre, teléfono, correo o EIN (uso del personal). */
 export async function searchStaffClients(
   rawQuery: string,
+  kind?: StaffAccountKind,
 ): Promise<StaffClientSummary[]> {
   const query = rawQuery.trim().toLowerCase();
   if (query.length < 2) return [];
   const admin = createSupabaseAdminClient();
+  const profilesQuery = admin
+    .from("profiles")
+    .select(PROFILE_SELECT)
+    .order("created_at", { ascending: false })
+    .limit(2000);
   const [profilesRes, authUsers] = await Promise.all([
-    admin
-      .from("profiles")
-      .select(PROFILE_SELECT)
-      .in("role", ["CLIENT", "BUSINESS"])
-      .order("created_at", { ascending: false })
-      .limit(2000),
+    kind
+      ? profilesQuery.eq("role", kind)
+      : profilesQuery.in("role", ["CLIENT", "BUSINESS"]),
     listAllAuthUsers(),
   ]);
   if (profilesRes.error) throw profilesRes.error;
@@ -145,6 +150,37 @@ export async function searchStaffClients(
     }
   }
   return results;
+}
+
+/**
+ * Directorio de cuentas: las cuentas de compañía y de cliente final más
+ * recientes, sin necesidad de buscar. Es la lista que la consola muestra
+ * al abrir la sección «Cuentas».
+ */
+export async function listStaffAccounts(
+  limit = 30,
+  kind?: StaffAccountKind,
+): Promise<StaffClientSummary[]> {
+  const admin = createSupabaseAdminClient();
+  const profilesQuery = admin
+    .from("profiles")
+    .select(PROFILE_SELECT)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  const [profilesRes, authUsers] = await Promise.all([
+    kind
+      ? profilesQuery.eq("role", kind)
+      : profilesQuery.in("role", ["CLIENT", "BUSINESS"]),
+    listAllAuthUsers(),
+  ]);
+  if (profilesRes.error) throw profilesRes.error;
+  const emailById = new Map(authUsers.map((u) => [u.id, u.email]));
+  const out: StaffClientSummary[] = [];
+  for (const row of profilesRes.data ?? []) {
+    const summary = toClientSummary(row as Record<string, unknown>, emailById);
+    if (summary) out.push(summary);
+  }
+  return out;
 }
 
 /** Valida que una cuenta pueda ser destino del modo «actuar por». */

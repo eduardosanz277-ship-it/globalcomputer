@@ -5,6 +5,7 @@ import { ensureStaffUserService } from "@/modules/auth/auth.service";
 import { registerQuoteClient } from "@/modules/site/register-quote-client.service";
 import {
   getStaffClientDetail,
+  listStaffAccounts,
   searchStaffClients,
   StaffServiceError,
 } from "@/modules/staff/staff.service";
@@ -21,8 +22,10 @@ async function requireStaff() {
 }
 
 /**
- * Buscar clientes (empresa o final) por nombre, teléfono o correo, y
- * ver el detalle de una cuenta (`?id=`). Solo personal.
+ * Directorio y búsqueda de cuentas (compañía o cliente final): sin `q`
+ * (o con menos de 2 letras) devuelve las cuentas más recientes; con
+ * `?q=` busca por nombre, empresa, teléfono, correo o EIN; con `?id=`
+ * devuelve el detalle de una cuenta. Solo personal.
  */
 export async function GET(req: Request) {
   const staff = await requireStaff();
@@ -36,8 +39,18 @@ export async function GET(req: Request) {
       const detail = await getStaffClientDetail(id);
       return NextResponse.json(detail);
     }
-    const q = url.searchParams.get("q") ?? "";
-    const clients = await searchStaffClients(q);
+    const q = (url.searchParams.get("q") ?? "").trim();
+    const roleParam = url.searchParams.get("role");
+    const kind =
+      roleParam === "business"
+        ? "BUSINESS"
+        : roleParam === "client"
+          ? "CLIENT"
+          : undefined;
+    const clients =
+      q.length >= 2
+        ? await searchStaffClients(q, kind)
+        : await listStaffAccounts(30, kind);
     return NextResponse.json({ clients });
   } catch (error) {
     if (error instanceof StaffServiceError) {
