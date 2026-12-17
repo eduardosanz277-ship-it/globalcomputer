@@ -3,8 +3,11 @@ import { MarketingBreadcrumb } from "@/components/marketing/MarketingBreadcrumb"
 import type { MarketingBreadcrumbItem } from "@/components/marketing/MarketingBreadcrumb";
 import { ServiceHeroMobileImage } from "@/components/services/ServiceHeroMobileImage";
 import { resolveServiceHeroContent } from "@/components/services/service-hero-banners";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { inter } from "@/lib/fonts/inter";
+import { Wand2 } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { cn } from "@/utils/cn";
 
 type TextAlign = "left" | "center" | "right";
@@ -41,6 +44,14 @@ type HeroOverlayProps = {
    * clases, sin cambio visual.
    */
   headingTag?: "h1" | "p";
+  /**
+   * La instancia de escritorio usa una estructura distinta: fila sin
+   * wrap con título + botón «Arma tu sistema» en LA MISMA línea y el
+   * subtítulo como bloque debajo (corrección de Jose, 2026-12-16: el
+   * botón va AL LADO del título, no debajo). La de móvil mantiene el
+   * orden título → subtítulo → botón.
+   */
+  variant?: "mobile" | "desktop";
 };
 
 function resolveTextAlign(value?: TextAlign | null): TextAlign {
@@ -59,6 +70,17 @@ function textBlockAlignClass(align: TextAlign): string {
   return "mx-auto max-w-none text-center md:mx-0 md:max-w-[50%] md:text-left lg:max-w-[45%]";
 }
 
+/**
+ * Justificación de la fila título + botón «Arma tu sistema» (orden de
+ * Jose, 2026-12-16: el botón va AL LADO del título de cada servicio):
+ * acompaña a la alineación del bloque de texto; en móvil todo centrado.
+ */
+function titleRowJustifyClass(align: TextAlign): string {
+  if (align === "center") return "justify-center";
+  if (align === "right") return "justify-center md:justify-end";
+  return "justify-center md:justify-start";
+}
+
 function HeroBannerOverlay({
   breadcrumbItems,
   breadcrumbClassName,
@@ -70,6 +92,7 @@ function HeroBannerOverlay({
   usingDefaults = false,
   textAlign,
   headingTag = "h1",
+  variant = "mobile",
 }: HeroOverlayProps) {
   const useSoftHeroText = usingDefaults || textAlign === "center";
   const HeadingTag = headingTag;
@@ -91,28 +114,114 @@ function HeroBannerOverlay({
         className={cn("pointer-events-none min-h-0 flex-1", contentOffsetClass)}
       >
         <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className={cn("w-full", textBlockAlignClass(textAlign))}>
-            <HeadingTag
+          {variant === "desktop" ? (
+            <div className={cn("w-full", textBlockAlignClass(textAlign))}>
+              {/*
+                ESCRITORIO — fila ÚNICA sin wrap (corrección de Jose,
+                2026-12-16): el H1 y el botón «Arma tu sistema» comparten
+                LA MISMA línea, botón inmediatamente a la derecha del
+                título. El H1 lleva min-w-0 (puede encoger y usar el
+                espacio restante si el título es largo) y el botón
+                shrink-0, así nada puede empujar el botón a otra línea.
+                El subtítulo NO vive en esta fila: es un bloque hermano
+                debajo, ocupando su propia línea. El contenedor del
+                overlay es pointer-events-none, por eso el enlace lleva
+                pointer-events-auto.
+              */}
+              <div
+                className={cn(
+                  "flex flex-nowrap items-center gap-x-4",
+                  titleRowJustifyClass(textAlign),
+                )}
+              >
+                <HeadingTag
+                  className={cn(
+                    inter.className,
+                    "min-w-0 text-[24px] font-bold leading-tight tracking-[0.006em] sm:text-[28px] lg:text-[35px] lg:leading-[2.5rem]",
+                    useSoftHeroText ? "text-[#383a3e]" : "text-foreground",
+                  )}
+                >
+                  <LocalizedText es={serviceName} en={serviceNameEn} />
+                </HeadingTag>
+                <Link
+                  href="/services/arma-tu-sistema"
+                  className={cn(
+                    buttonVariants({ size: "lg" }),
+                    inter.className,
+                    "pointer-events-auto inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-soft transition hover:bg-primary/85 lg:h-12 lg:px-6 lg:text-[15px]",
+                  )}
+                >
+                  <Wand2
+                    className="h-5 w-5 shrink-0"
+                    strokeWidth={2}
+                    aria-hidden
+                  />
+                  <LocalizedText es="Arma tu sistema" en="Build your system" />
+                </Link>
+              </div>
+              {summaryEs || summaryEn ? (
+                <p
+                  className={cn(
+                    inter.className,
+                    "mt-3 w-full text-[15px] font-medium leading-relaxed sm:text-base lg:mt-3.5 lg:text-[1.2rem] lg:leading-[1.7rem]",
+                    useSoftHeroText ? "text-[#383a3e]" : "text-foreground",
+                  )}
+                >
+                  <LocalizedText es={summaryEs} en={summaryEn} />
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <div
               className={cn(
-                inter.className,
-                "text-[24px] font-bold leading-tight tracking-[0.006em] sm:text-[28px] lg:text-[35px] lg:leading-[2.5rem]",
-                useSoftHeroText ? "text-[#383a3e]" : "text-foreground",
+                "flex w-full flex-wrap items-center gap-x-4 gap-y-3 lg:gap-y-3.5",
+                textBlockAlignClass(textAlign),
+                titleRowJustifyClass(textAlign),
               )}
             >
-              <LocalizedText es={serviceName} en={serviceNameEn} />
-            </HeadingTag>
-            {summaryEs || summaryEn ? (
-              <p
+              <HeadingTag
                 className={cn(
                   inter.className,
-                  "mt-3 text-[15px] font-medium leading-relaxed sm:text-base lg:mt-3.5 lg:text-[1.2rem] lg:leading-[1.7rem]",
+                  "order-1 text-[24px] font-bold leading-tight tracking-[0.006em] sm:text-[28px] lg:text-[35px] lg:leading-[2.5rem]",
                   useSoftHeroText ? "text-[#383a3e]" : "text-foreground",
                 )}
               >
-                <LocalizedText es={summaryEs} en={summaryEn} />
-              </p>
-            ) : null}
-          </div>
+                <LocalizedText es={serviceName} en={serviceNameEn} />
+              </HeadingTag>
+              {/*
+                MÓVIL — botón «Arma tu sistema» junto al título (orden de
+                Jose, 2026-12-16): baja debajo del subtítulo (order-3),
+                nunca encimado. Se suma a las demás entradas existentes
+                (junto a la foto, barra fija, menú).
+              */}
+              <Link
+                href="/services/arma-tu-sistema"
+                className={cn(
+                  buttonVariants({ size: "lg" }),
+                  inter.className,
+                  "pointer-events-auto order-3 inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-soft transition hover:bg-primary/85 lg:h-12 lg:px-6 lg:text-[15px]",
+                )}
+              >
+                <Wand2
+                  className="h-5 w-5 shrink-0"
+                  strokeWidth={2}
+                  aria-hidden
+                />
+                <LocalizedText es="Arma tu sistema" en="Build your system" />
+              </Link>
+              {summaryEs || summaryEn ? (
+                <p
+                  className={cn(
+                    inter.className,
+                    "order-2 w-full text-[15px] font-medium leading-relaxed sm:text-base lg:text-[1.2rem] lg:leading-[1.7rem]",
+                    useSoftHeroText ? "text-[#383a3e]" : "text-foreground",
+                  )}
+                >
+                  <LocalizedText es={summaryEs} en={summaryEn} />
+                </p>
+              ) : null}
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -206,6 +315,7 @@ export function ServiceHeroBanner({
           usingDefaults={content.usingDefaults}
           textAlign={resolvedAlign}
           headingTag="p"
+          variant="desktop"
         />
       </div>
     </section>

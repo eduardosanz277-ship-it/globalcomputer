@@ -5,6 +5,7 @@ import { MarketingBreadcrumb } from "@/components/marketing/MarketingBreadcrumb"
 import { HomeSectionHeading } from "@/components/marketing/HomeSectionHeading";
 import { ServiceCardLink } from "@/components/marketing/ServiceCardLink";
 import { ServicesListingAdvisorCta } from "@/components/marketing/ServicesListingAdvisorCta";
+import { BuildSystemCta } from "@/components/services/BuildSystemCta";
 import { ServicePoliciesBlock } from "@/components/marketing/ServicePoliciesBlock";
 import {
   resolvePrimaryServiceImage,
@@ -93,6 +94,7 @@ export default async function ServicesPage() {
           ))}
         </div>
       </div>
+      <BuildSystemCta />
       <ServicePoliciesBlock />
       <ServicesListingAdvisorCta
         phoneDisplay={contact.phoneDisplay}

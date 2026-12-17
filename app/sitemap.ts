@@ -39,6 +39,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: url("/brands"), changeFrequency: "weekly", priority: 0.7 },
     { url: url("/categories"), changeFrequency: "weekly", priority: 0.7 },
     { url: url("/services"), changeFrequency: "weekly", priority: 0.6 },
+    {
+      url: url("/services/arma-tu-sistema"),
+      changeFrequency: "weekly",
+      priority: 0.6,
+    },
     { url: url("/contact"), changeFrequency: "monthly", priority: 0.5 },
     { url: url("/privacy"), changeFrequency: "yearly", priority: 0.3 },
     { url: url("/terms"), changeFrequency: "yearly", priority: 0.3 },

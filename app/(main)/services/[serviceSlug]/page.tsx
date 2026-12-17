@@ -1,10 +1,17 @@
 import { LocalizedText } from "@/components/i18n/LocalizedText";
 import { resolveServiceGalleryImages } from "@/components/marketing/service-card-shared";
+import { BuildSystemCta } from "@/components/services/BuildSystemCta";
 import { ServiceAdvisorCta } from "@/components/services/ServiceAdvisorCta";
 import { ServiceDescriptionContent } from "@/components/services/ServiceDescriptionContent";
+import { ServiceEstimateForm } from "@/components/services/ServiceEstimateForm";
 import { ServiceGallery } from "@/components/services/ServiceGallery";
+import { ServiceHeroActions } from "@/components/services/ServiceHeroActions";
+import { ServiceStickyBar } from "@/components/services/ServiceStickyBar";
 import { ServiceHeroBanner } from "@/components/services/ServiceHeroBanner";
+import { ServiceMainPhoto } from "@/components/services/ServiceMainPhoto";
 import { ServiceOtherServicesSection } from "@/components/services/ServiceOtherServicesSection";
+import { ServiceProcessSection } from "@/components/services/ServiceProcessSection";
+import { serviceValueForSlug } from "@/components/services/service-lead";
 import { ServicePoliciesBlock } from "@/components/marketing/ServicePoliciesBlock";
 import { getPublicSiteContact } from "@/lib/site-contact.server";
 import { inter } from "@/lib/fonts/inter";
@@ -151,6 +158,12 @@ export default async function ServiceSlugPage({ params }: Props) {
           descriptionEn={service.description_en}
           className="max-lg:rounded-b-2xl max-lg:border-b max-lg:shadow-sm"
         />
+        <ServiceMainPhoto
+          imageUrl={resolvePrimaryServiceImage(service.images)}
+          serviceName={service.name}
+          serviceNameEn={service.name_en}
+        />
+        <ServiceHeroActions />
         {hasGallery ? (
           <ServiceGallery
             images={galleryImages}
@@ -158,12 +171,14 @@ export default async function ServiceSlugPage({ params }: Props) {
             serviceNameEn={service.name_en}
           />
         ) : null}
+        <ServiceProcessSection />
+        <ServiceEstimateForm
+          defaultService={serviceValueForSlug(service.slug)}
+          serviceName={service.name}
+          serviceNameEn={service.name_en}
+        />
         <ServiceAdvisorCta
-          className={
-            hasGallery
-              ? "mt-2 px-4 sm:px-6 lg:mt-6 lg:px-0"
-              : "mt-4 px-4 sm:px-6 lg:mt-6 lg:px-0"
-          }
+          className="mt-2 px-4 sm:px-6 lg:mt-6 lg:px-0"
           serviceName={service.name}
           serviceNameEn={service.name_en}
           phoneDisplay={contact.phoneDisplay}
@@ -171,7 +186,9 @@ export default async function ServiceSlugPage({ params }: Props) {
         />
       </div>
       <ServicePoliciesBlock />
+      <BuildSystemCta />
       <ServiceOtherServicesSection services={otherServices} />
+      <ServiceStickyBar />
     </main>
   );
 }

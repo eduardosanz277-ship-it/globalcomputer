@@ -1747,6 +1747,21 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
                         <NavMegaMenuLoading />
                       ) : (
                         <ul className="grid gap-1.5 p-1.5">
+                          <li>
+                            <Link
+                              href="/services/arma-tu-sistema"
+                              onClick={armDesktopNavStripSuppress}
+                              className={navMegaLeafCardClass}
+                            >
+                              <span className="truncate">
+                                {t("header.nav.buildSystem")}
+                              </span>
+                              <ChevronRight
+                                className="h-4 w-4 shrink-0 text-primary"
+                                aria-hidden
+                              />
+                            </Link>
+                          </li>
                           {navData!.services.map((service) => (
                             <li key={service.id}>
                               <Link
@@ -2560,22 +2575,37 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
                                   </span>
                                 </div>
                               ) : (
-                                (navData?.services ?? []).map((service) => (
+                                <>
                                   <Link
-                                    key={service.id}
-                                    href={catalogServiceUrl(service)}
+                                    href="/services/arma-tu-sistema"
                                     onClick={() => setMobileNavOpen(false)}
                                     className={mobileNavLeafCardClass}
                                   >
                                     <span className="min-w-0">
-                                      {localizeName(service)}
+                                      {t("header.nav.buildSystem")}
                                     </span>
                                     <ChevronRight
                                       className="h-4 w-4 shrink-0 text-primary"
                                       aria-hidden
                                     />
                                   </Link>
-                                ))
+                                  {(navData?.services ?? []).map((service) => (
+                                    <Link
+                                      key={service.id}
+                                      href={catalogServiceUrl(service)}
+                                      onClick={() => setMobileNavOpen(false)}
+                                      className={mobileNavLeafCardClass}
+                                    >
+                                      <span className="min-w-0">
+                                        {localizeName(service)}
+                                      </span>
+                                      <ChevronRight
+                                        className="h-4 w-4 shrink-0 text-primary"
+                                        aria-hidden
+                                      />
+                                    </Link>
+                                  ))}
+                                </>
                               )}
                             </div>
                           </>

@@ -22,11 +22,19 @@ import {
   resolveServiceGalleryImages,
   type ServiceRow,
 } from "@/components/marketing/service-card-shared";
+import { BuildSystemCta } from "@/components/services/BuildSystemCta";
+import { BuildSystemWizard } from "@/components/services/BuildSystemWizard";
 import { ServiceAdvisorCta } from "@/components/services/ServiceAdvisorCta";
 import { ServiceDescriptionContent } from "@/components/services/ServiceDescriptionContent";
+import { ServiceEstimateForm } from "@/components/services/ServiceEstimateForm";
 import { ServiceGallery } from "@/components/services/ServiceGallery";
+import { ServiceHeroActions } from "@/components/services/ServiceHeroActions";
+import { ServiceStickyBar } from "@/components/services/ServiceStickyBar";
 import { ServiceHeroBanner } from "@/components/services/ServiceHeroBanner";
+import { ServiceMainPhoto } from "@/components/services/ServiceMainPhoto";
 import { ServiceOtherServicesSection } from "@/components/services/ServiceOtherServicesSection";
+import { ServiceProcessSection } from "@/components/services/ServiceProcessSection";
+import { serviceValueForSlug } from "@/components/services/service-lead";
 import { ContactPageClient } from "@/components/site/ContactPageClient";
 import { assertRemoteOk } from "@/lib/errors/rsc-network-error";
 import { getPublicSiteContact } from "@/lib/site-contact.server";
@@ -230,6 +238,7 @@ export async function ServicesPublic() {
           ))}
         </div>
       </div>
+      <BuildSystemCta />
       <ServicePoliciesBlock />
       <ServicesListingAdvisorCta
         phoneDisplay={contact.phoneDisplay}
@@ -372,6 +381,12 @@ export async function ServiceDetailPublic({
           descriptionEn={service.description_en}
           className="max-lg:rounded-b-2xl max-lg:border-b max-lg:shadow-sm"
         />
+        <ServiceMainPhoto
+          imageUrl={resolvePrimaryServiceImage(service.images)}
+          serviceName={service.name}
+          serviceNameEn={service.name_en}
+        />
+        <ServiceHeroActions />
         {hasGallery ? (
           <ServiceGallery
             images={galleryImages}
@@ -379,12 +394,14 @@ export async function ServiceDetailPublic({
             serviceNameEn={service.name_en}
           />
         ) : null}
+        <ServiceProcessSection />
+        <ServiceEstimateForm
+          defaultService={serviceValueForSlug(service.slug)}
+          serviceName={service.name}
+          serviceNameEn={service.name_en}
+        />
         <ServiceAdvisorCta
-          className={
-            hasGallery
-              ? "mt-2 px-4 sm:px-6 lg:mt-6 lg:px-0"
-              : "mt-4 px-4 sm:px-6 lg:mt-6 lg:px-0"
-          }
+          className="mt-2 px-4 sm:px-6 lg:mt-6 lg:px-0"
           serviceName={service.name}
           serviceNameEn={service.name_en}
           phoneDisplay={contact.phoneDisplay}
@@ -392,7 +409,77 @@ export async function ServiceDetailPublic({
         />
       </div>
       <ServicePoliciesBlock />
+      <BuildSystemCta />
       <ServiceOtherServicesSection services={otherServices} />
+      <ServiceStickyBar />
+    </main>
+  );
+}
+
+/* ------------------------- Arma tu sistema ------------------------------ */
+
+export function pubBuildSystemMetadata(locale: Locale): Metadata {
+  const en = locale === "en";
+  return {
+    title: en ? "Build your system" : "Arma tu sistema",
+    description: en
+      ? "Answer a few quick questions and get a free on-site estimate for your alarm, camera or access control system in Florida."
+      : "Responde unas preguntas rápidas y recibe un estimado en sitio gratis para tu sistema de alarmas, cámaras o control de acceso en Florida.",
+    alternates: { canonical: "/services/arma-tu-sistema" },
+  };
+}
+
+export async function BuildSystemPublic() {
+  const contact = await getPublicSiteContact();
+
+  return (
+    <main className="min-h-[60vh] bg-gradient-to-b from-muted/25 to-background">
+      <div className="border-b border-border/60 bg-card/40">
+        <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6 md:pt-6 md:pb-4 lg:px-8">
+          <MarketingBreadcrumb
+            items={[
+              { label: <LocalizedText es="Inicio" en="Home" />, href: "/" },
+              {
+                label: <LocalizedText es="Servicios" en="Services" />,
+                href: "/services",
+              },
+              {
+                label: (
+                  <LocalizedText es="Arma tu sistema" en="Build your system" />
+                ),
+              },
+            ]}
+            className={inter.className}
+          />
+          <div className="mt-4">
+            <HomeSectionHeading
+              headingLevel="h1"
+              className="max-w-none"
+              align="left"
+              title={
+                <LocalizedText es="Arma tu sistema" en="Build your system" />
+              }
+              description={
+                <LocalizedText
+                  es="Cuéntanos qué quieres proteger y cómo es tu espacio. Con tus respuestas preparamos tu estimado en sitio, gratis y sin compromiso."
+                  en="Tell us what you want to protect and what your space is like. With your answers we prepare your on-site estimate, free and with no obligation."
+                />
+              }
+              titleClassName={`${inter.className} text-[28px] font-bold tracking-[0.006em] text-foreground sm:text-[32px]`}
+              descriptionClassName={`${inter.className} mt-1 w-full max-w-none text-[15px] font-normal text-muted-foreground sm:text-base`}
+            />
+          </div>
+        </div>
+      </div>
+      <div className="mx-auto mt-6 max-w-3xl px-4 pb-4 sm:px-6 lg:px-8">
+        <BuildSystemWizard
+          phoneDisplay={contact.phoneDisplay}
+          phoneTel={contact.phoneTel}
+        />
+      </div>
+      <div className="mx-auto max-w-7xl pb-12 lg:px-8">
+        <ServiceProcessSection />
+      </div>
     </main>
   );
 }

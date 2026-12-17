@@ -1,0 +1,843 @@
+"use client";
+
+import { useMemo, useRef, useState } from "react";
+import type { TurnstileInstance } from "@marsidev/react-turnstile";
+import {
+  ArrowLeft,
+  ArrowRight,
+  BellRing,
+  Building2,
+  Check,
+  CheckCircle2,
+  Home,
+  KeyRound,
+  Loader2,
+  MapPin,
+  PhoneCall,
+  SendHorizontal,
+  ShoppingBag,
+  Video,
+} from "lucide-react";
+import Link from "next/link";
+import { toast } from "react-toastify";
+import { useI18n } from "@/components/i18n/I18nProvider";
+import { TurnstileFit } from "@/components/site/TurnstileFit";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { measureOpenAiLeadCreated } from "@/lib/analytics/openai-pixel";
+import { inter } from "@/lib/fonts/inter";
+import { cn } from "@/utils/cn";
+import type {
+  ContactPropertyTypeValue,
+  ContactServiceValue,
+} from "@/modules/site/contact-requests.schema";
+import {
+  SERVICE_AREA_ZONES,
+  isValidLeadEmail,
+  isValidLeadName,
+  isValidLeadPhone,
+  stripUnsafeChars,
+  submitServiceLead,
+  type ServiceAreaZoneValue,
+} from "@/components/services/service-lead";
+import {
+  AccessDetailFields,
+  AlarmDetailFields,
+  CameraDetailFields,
+} from "@/components/services/ServiceDetailFields";
+import {
+  EMPTY_ACCESS_DETAIL,
+  EMPTY_ALARM_DETAIL,
+  EMPTY_CAMERA_DETAIL,
+  composeAccessDetailLine,
+  composeAlarmDetailLine,
+  composeCameraDetailLine,
+  type AccessDetail,
+  type AlarmDetail,
+  type CameraDetail,
+} from "@/components/services/service-detail-options";
+
+const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
+
+const INPUT_CLASS = cn(
+  "h-11 w-full rounded-xl border border-border/80 bg-white px-3 py-2.5 text-sm shadow-sm transition",
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-0",
+  "placeholder:text-muted-foreground/70",
+);
+const TEXTAREA_CLASS = cn(
+  "min-h-[96px] w-full resize-y rounded-xl border border-border/80 bg-white px-3 py-2.5 text-sm shadow-sm transition",
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
+  "placeholder:text-muted-foreground/70",
+);
+const ERROR_CLASS = "border-destructive focus-visible:ring-destructive/30";
+
+type NeedValue = "alarmas" | "camaras" | "control-acceso";
+
+const TOTAL_STEPS = 6;
+
+type Props = {
+  phoneDisplay?: string;
+  phoneTel?: string;
+};
+
+export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
+  const { locale, t } = useI18n();
+  const en = locale === "en";
+
+  const [step, setStep] = useState(0);
+  const [propertyType, setPropertyType] =
+    useState<ContactPropertyTypeValue | null>(null);
+  const [needs, setNeeds] = useState<NeedValue[]>([]);
+  const [cameraDetail, setCameraDetail] =
+    useState<CameraDetail>(EMPTY_CAMERA_DETAIL);
+  const [alarmDetail, setAlarmDetail] =
+    useState<AlarmDetail>(EMPTY_ALARM_DETAIL);
+  const [accessDetail, setAccessDetail] =
+    useState<AccessDetail>(EMPTY_ACCESS_DETAIL);
+  const [notes, setNotes] = useState("");
+  const [zone, setZone] = useState<ServiceAreaZoneValue | "">("");
+  const [city, setCity] = useState("");
+  const [outOfArea, setOutOfArea] = useState(false);
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [smsConsent, setSmsConsent] = useState(false);
+  const [contactErrors, setContactErrors] = useState<
+    Partial<Record<"name" | "phone" | "email", string>>
+  >({});
+  const [needsError, setNeedsError] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileInstance>(null);
+
+  const zoneLabel = useMemo(() => {
+    const found = SERVICE_AREA_ZONES.find((z) => z.value === zone);
+    if (!found) return "";
+    return en ? found.labelEn : found.labelEs;
+  }, [zone, en]);
+
+  const toggleNeed = (value: NeedValue) => {
+    setNeedsError(false);
+    setNeeds((prev) =>
+      prev.includes(value)
+        ? prev.filter((n) => n !== value)
+        : [...prev, value],
+    );
+  };
+
+  const canContinue = (): boolean => {
+    switch (step) {
+      case 0:
+        return propertyType !== null;
+      case 1:
+        return needs.length > 0;
+      case 2:
+        // El detalle es opcional: nunca frena el avance del asistente.
+        return true;
+      case 3:
+        // La zona basta (Jose, 2026-12-16 19:00): la ciudad es opcional
+        // y solo se pide si es otra ciudad fuera de las zonas.
+        return zone !== "";
+      case 4:
+        return true; // se valida al continuar
+      default:
+        return true;
+    }
+  };
+
+  const validateContact = (): boolean => {
+    const next: typeof contactErrors = {};
+    if (!name.trim()) {
+      next.name = t("servicePage.estimate.errors.nameRequired");
+    } else if (!isValidLeadName(name)) {
+      next.name = t("servicePage.estimate.errors.nameInvalid");
+    }
+    if (!phone.trim()) {
+      next.phone = t("servicePage.estimate.errors.phoneRequired");
+    } else if (!isValidLeadPhone(phone)) {
+      next.phone = t("servicePage.estimate.errors.phoneInvalid");
+    }
+    if (!email.trim()) {
+      next.email = t("servicePage.estimate.errors.emailRequired");
+    } else if (!isValidLeadEmail(email)) {
+      next.email = t("servicePage.estimate.errors.emailInvalid");
+    }
+    setContactErrors(next);
+    return Object.keys(next).length === 0;
+  };
+
+  const goNext = () => {
+    if (step === 1 && needs.length === 0) {
+      setNeedsError(true);
+      return;
+    }
+    if (step === 3 && zone === "outside") {
+      setOutOfArea(true);
+      return;
+    }
+    if (step === 4 && !validateContact()) return;
+    if (!canContinue()) return;
+    setStep((s) => Math.min(s + 1, TOTAL_STEPS - 1));
+  };
+
+  const goBack = () => {
+    if (outOfArea) {
+      setOutOfArea(false);
+      return;
+    }
+    setStep((s) => Math.max(s - 1, 0));
+  };
+
+  const primaryService = (): ContactServiceValue => {
+    if (needs.includes("alarmas")) return "alarmas";
+    if (needs.includes("camaras")) return "camaras";
+    return "control-acceso";
+  };
+
+  const onSend = async () => {
+    if (isSubmitting || sent) return;
+    if (!turnstileToken) {
+      toast.error(t("servicePage.estimate.errors.turnstileFailed"));
+      return;
+    }
+    const needLabelsEs: Record<NeedValue, string> = {
+      alarmas: "Alarmas",
+      camaras: "Cámaras",
+      "control-acceso": "Control de acceso",
+    };
+    const lines = [
+      "Solicitud desde el cotizador Arma tu sistema.",
+      `Tipo de propiedad: ${propertyType === "comercial" ? "Comercial" : "Residencial"}`,
+      `Servicios: ${needs.map((n) => needLabelsEs[n]).join(", ")}`,
+    ];
+    // Líneas de detalle estructuradas: solo lo que el cliente llenó.
+    if (needs.includes("camaras")) {
+      const line = composeCameraDetailLine(cameraDetail, "es");
+      if (line) lines.push(line);
+    }
+    if (needs.includes("alarmas")) {
+      const line = composeAlarmDetailLine(alarmDetail, "es");
+      if (line) lines.push(line);
+    }
+    if (needs.includes("control-acceso")) {
+      const line = composeAccessDetailLine(accessDetail, "es");
+      if (line) lines.push(line);
+    }
+    const zoneEs =
+      SERVICE_AREA_ZONES.find((z) => z.value === zone)?.labelEs ?? "";
+    lines.push(`Zona: ${zoneEs}`);
+    if (city.trim()) {
+      lines.push(`Ciudad: ${stripUnsafeChars(city)}`);
+    }
+    const cleanNotes = stripUnsafeChars(notes);
+    if (cleanNotes) {
+      lines.push(`Mensaje del cliente: ${cleanNotes}`);
+    }
+
+    setIsSubmitting(true);
+    const result = await submitServiceLead(
+      {
+        name,
+        email,
+        phone,
+        subject: en
+          ? "Build your system: free estimate"
+          : "Arma tu sistema: estimado gratis",
+        service: primaryService(),
+        propertyType: propertyType ?? "residencial",
+        message: lines.join("\n"),
+        smsConsent,
+      },
+      turnstileToken,
+    );
+    setIsSubmitting(false);
+
+    if (!result.ok) {
+      turnstileRef.current?.reset();
+      setTurnstileToken(null);
+      if (result.status === 429 || result.code === "RATE_LIMIT") {
+        toast.error(t("servicePage.estimate.errors.rateLimit"));
+      } else if (result.code === "TURNSTILE") {
+        toast.error(t("servicePage.estimate.errors.turnstileFailed"));
+      } else {
+        toast.error(t("servicePage.estimate.errors.generic"));
+      }
+      return;
+    }
+    measureOpenAiLeadCreated();
+    setSent(true);
+    toast.success(t("contactPage.toastSent"));
+  };
+
+  const optionCardClass = (selected: boolean) =>
+    cn(
+      "flex w-full items-start gap-3 rounded-2xl border p-4 text-left transition sm:p-5",
+      selected
+        ? "border-primary bg-primary/[0.06] ring-1 ring-primary/30"
+        : "border-border/70 bg-white hover:border-primary/40 hover:bg-primary/[0.03]",
+    );
+
+  if (sent) {
+    return (
+      <div className="rounded-2xl border border-border/60 bg-card p-6 text-center shadow-soft sm:p-10">
+        <span className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary ring-1 ring-primary/25">
+          <CheckCircle2 className="h-7 w-7" strokeWidth={2} aria-hidden />
+        </span>
+        <h2
+          className={cn(
+            inter.className,
+            "mt-4 text-xl font-bold text-foreground sm:text-2xl",
+          )}
+        >
+          {t("servicePage.build.successTitle")}
+        </h2>
+        <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
+          {t("servicePage.build.successDescription")}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-2xl border border-border/60 bg-card p-5 shadow-soft sm:p-8">
+      {/* Progreso */}
+      <div className="flex items-center justify-between gap-4">
+        <p
+          className={cn(
+            inter.className,
+            "text-xs font-semibold uppercase tracking-[0.1em] text-primary",
+          )}
+        >
+          {t("servicePage.build.stepOf")
+            .replace("{n}", String(step + 1))
+            .replace("{total}", String(TOTAL_STEPS))}
+        </p>
+        <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted sm:max-w-[240px]">
+          <div
+            className="h-full rounded-full bg-primary transition-all duration-300"
+            style={{ width: `${((step + 1) / TOTAL_STEPS) * 100}%` }}
+          />
+        </div>
+      </div>
+
+      <div className="mt-6">
+        {outOfArea ? (
+          <div className="text-center">
+            <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary ring-1 ring-primary/25">
+              <MapPin className="h-6 w-6" strokeWidth={2} aria-hidden />
+            </span>
+            <h2
+              className={cn(
+                inter.className,
+                "mt-4 text-xl font-bold text-foreground",
+              )}
+            >
+              {t("servicePage.build.step4.outTitle")}
+            </h2>
+            <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
+              {t("servicePage.build.step4.outDescription")}
+            </p>
+            <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
+              <Link
+                href="/products"
+                className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground transition hover:bg-primary/85"
+              >
+                <ShoppingBag className="h-4 w-4" aria-hidden />
+                {t("servicePage.build.step4.outStoreCta")}
+              </Link>
+              <button
+                type="button"
+                onClick={() => setOutOfArea(false)}
+                className="inline-flex h-11 items-center gap-2 rounded-xl border border-border/70 bg-white px-6 text-sm font-semibold text-foreground transition hover:border-primary/40"
+              >
+                {t("servicePage.build.step4.outChange")}
+              </button>
+            </div>
+            {phoneTel && phoneDisplay ? (
+              <p className="mt-5 text-sm text-muted-foreground">
+                <a
+                  href={`tel:${phoneTel}`}
+                  className="inline-flex items-center gap-1.5 font-semibold text-primary hover:underline"
+                >
+                  <PhoneCall className="h-4 w-4" aria-hidden />
+                  {phoneDisplay}
+                </a>
+              </p>
+            ) : null}
+          </div>
+        ) : step === 0 ? (
+          <div>
+            <h2 className={cn(inter.className, "text-xl font-bold text-foreground sm:text-2xl")}>
+              {t("servicePage.build.step1.title")}
+            </h2>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              {t("servicePage.build.step1.description")}
+            </p>
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              {(
+                [
+                  {
+                    value: "residencial" as const,
+                    icon: Home,
+                    title: t("servicePage.build.step1.home"),
+                    desc: t("servicePage.build.step1.homeDesc"),
+                  },
+                  {
+                    value: "comercial" as const,
+                    icon: Building2,
+                    title: t("servicePage.build.step1.business"),
+                    desc: t("servicePage.build.step1.businessDesc"),
+                  },
+                ]
+              ).map((option) => {
+                const Icon = option.icon;
+                const selected = propertyType === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => {
+                      // Un toque por decisión (revisión UX 2026-12-16):
+                      // elegir casa o negocio avanza solo al paso 2;
+                      // con Atrás se puede volver y cambiar.
+                      setPropertyType(option.value);
+                      setStep(1);
+                    }}
+                    aria-pressed={selected}
+                    className={optionCardClass(selected)}
+                  >
+                    <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
+                      <Icon className="h-5 w-5" strokeWidth={2} aria-hidden />
+                    </span>
+                    <span>
+                      <span className="block text-[15px] font-bold text-foreground">
+                        {option.title}
+                      </span>
+                      <span className="mt-0.5 block text-sm text-muted-foreground">
+                        {option.desc}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : step === 1 ? (
+          <div>
+            <h2 className={cn(inter.className, "text-xl font-bold text-foreground sm:text-2xl")}>
+              {t("servicePage.build.step2.title")}
+            </h2>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              {t("servicePage.build.step2.description")}
+            </p>
+            <div className="mt-5 grid gap-3">
+              {(
+                [
+                  {
+                    value: "alarmas" as const,
+                    icon: BellRing,
+                    title: t("servicePage.build.step2.alarms"),
+                    desc: t("servicePage.build.step2.alarmsDesc"),
+                  },
+                  {
+                    value: "camaras" as const,
+                    icon: Video,
+                    title: t("servicePage.build.step2.cameras"),
+                    desc: t("servicePage.build.step2.camerasDesc"),
+                  },
+                  {
+                    value: "control-acceso" as const,
+                    icon: KeyRound,
+                    title: t("servicePage.build.step2.access"),
+                    desc: t("servicePage.build.step2.accessDesc"),
+                  },
+                ]
+              ).map((option) => {
+                const Icon = option.icon;
+                const selected = needs.includes(option.value);
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => toggleNeed(option.value)}
+                    aria-pressed={selected}
+                    className={optionCardClass(selected)}
+                  >
+                    <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/20">
+                      <Icon className="h-5 w-5" strokeWidth={2} aria-hidden />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[15px] font-bold text-foreground">
+                        {option.title}
+                      </span>
+                      <span className="mt-0.5 block text-sm text-muted-foreground">
+                        {option.desc}
+                      </span>
+                    </span>
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border",
+                        selected
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-white text-transparent",
+                      )}
+                    >
+                      <Check className="h-4 w-4" strokeWidth={2.5} />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {needsError ? (
+              <p className="mt-3 text-sm text-destructive" role="alert">
+                {t("servicePage.build.step2.selectAtLeastOne")}
+              </p>
+            ) : null}
+          </div>
+        ) : step === 2 ? (
+          <div>
+            <h2 className={cn(inter.className, "text-xl font-bold text-foreground sm:text-2xl")}>
+              {t("servicePage.build.step3.title")}
+            </h2>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              {t("servicePage.build.step3.description")}
+            </p>
+            <div className="mt-5 space-y-5">
+              {needs.includes("camaras") ? (
+                <CameraDetailFields
+                  value={cameraDetail}
+                  onChange={setCameraDetail}
+                />
+              ) : null}
+              {needs.includes("alarmas") ? (
+                <AlarmDetailFields
+                  value={alarmDetail}
+                  onChange={setAlarmDetail}
+                />
+              ) : null}
+              {needs.includes("control-acceso") ? (
+                <AccessDetailFields
+                  value={accessDetail}
+                  onChange={setAccessDetail}
+                />
+              ) : null}
+            </div>
+          </div>
+        ) : step === 3 ? (
+          <div>
+            <h2 className={cn(inter.className, "text-xl font-bold text-foreground sm:text-2xl")}>
+              {t("servicePage.build.step4.title")}
+            </h2>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              {t("servicePage.build.step4.description")}
+            </p>
+            <div className="mt-5 space-y-4">
+              <div className="space-y-2">
+                <Label>{t("servicePage.build.step4.zoneLabel")}</Label>
+                {/* Zonas como botones táctiles (revisión UX
+                    2026-12-16): un toque, sin desplegable nativo,
+                    igual que el resto de decisiones del asistente. */}
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {SERVICE_AREA_ZONES.map((z) => {
+                    const selected = zone === z.value;
+                    return (
+                      <button
+                        key={z.value}
+                        type="button"
+                        onClick={() =>
+                          setZone(z.value as ServiceAreaZoneValue)
+                        }
+                        aria-pressed={selected}
+                        className={cn(
+                          "min-h-[44px] rounded-xl border px-3 py-2 text-sm font-semibold transition",
+                          selected
+                            ? "border-primary bg-primary/10 text-primary ring-1 ring-primary/30"
+                            : "border-border/80 bg-white text-foreground hover:border-primary/40",
+                        )}
+                      >
+                        {z.value === "outside"
+                          ? t("servicePage.build.step4.outside")
+                          : en
+                            ? z.labelEn
+                            : z.labelEs}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              {zone === "outside" ? (
+                <div className="space-y-2">
+                  <Label htmlFor="build-city">
+                    {t("servicePage.build.step4.cityLabel")} (
+                    {en ? "optional" : "opcional"})
+                  </Label>
+                  <input
+                    id="build-city"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    autoComplete="address-level2"
+                    maxLength={80}
+                    className={INPUT_CLASS}
+                    placeholder={t("servicePage.build.step4.cityPlaceholder")}
+                  />
+                </div>
+              ) : null}
+            </div>
+          </div>
+        ) : step === 4 ? (
+          <div>
+            <h2 className={cn(inter.className, "text-xl font-bold text-foreground sm:text-2xl")}>
+              {t("servicePage.build.step5.title")}
+            </h2>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              {t("servicePage.build.step5.description")}
+            </p>
+            <div className="mt-5 space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="build-name">
+                    {t("servicePage.estimate.nameLabel")}
+                    <span aria-hidden className="text-destructive"> *</span>
+                  </Label>
+                  <input
+                    id="build-name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    autoComplete="name"
+                    maxLength={100}
+                    className={cn(INPUT_CLASS, contactErrors.name && ERROR_CLASS)}
+                    placeholder={t("servicePage.estimate.namePlaceholder")}
+                  />
+                  {contactErrors.name ? (
+                    <p className="text-sm text-destructive" role="alert">
+                      {contactErrors.name}
+                    </p>
+                  ) : null}
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="build-phone">
+                    {t("servicePage.estimate.phoneLabel")}
+                    <span aria-hidden className="text-destructive"> *</span>
+                  </Label>
+                  <input
+                    id="build-phone"
+                    type="tel"
+                    inputMode="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    autoComplete="tel"
+                    maxLength={40}
+                    className={cn(INPUT_CLASS, contactErrors.phone && ERROR_CLASS)}
+                    placeholder={t("servicePage.estimate.phonePlaceholder")}
+                  />
+                  {contactErrors.phone ? (
+                    <p className="text-sm text-destructive" role="alert">
+                      {contactErrors.phone}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="build-email">
+                  {t("servicePage.estimate.emailLabel")}
+                  <span aria-hidden className="text-destructive"> *</span>
+                </Label>
+                <input
+                  id="build-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  autoComplete="email"
+                  maxLength={160}
+                  className={cn(INPUT_CLASS, contactErrors.email && ERROR_CLASS)}
+                  placeholder={t("servicePage.estimate.emailPlaceholder")}
+                />
+                {contactErrors.email ? (
+                  <p className="text-sm text-destructive" role="alert">
+                    {contactErrors.email}
+                  </p>
+                ) : null}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="build-notes">
+                  {t("servicePage.build.step5.messageLabel")}
+                </Label>
+                <textarea
+                  id="build-notes"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  maxLength={1200}
+                  className={TEXTAREA_CLASS}
+                  placeholder={t("servicePage.build.step5.messagePlaceholder")}
+                />
+              </div>
+              <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={smsConsent}
+                  onChange={(e) => setSmsConsent(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-border accent-primary"
+                />
+                <span>{t("contactPage.smsConsentLabel")}</span>
+              </label>
+            </div>
+          </div>
+        ) : (
+          <div>
+            <h2 className={cn(inter.className, "text-xl font-bold text-foreground sm:text-2xl")}>
+              {t("servicePage.build.summary.title")}
+            </h2>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              {t("servicePage.build.summary.description")}
+            </p>
+            <dl className="mt-5 space-y-3 rounded-2xl border border-border/60 bg-muted/30 p-4 sm:p-5">
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
+                <dt className="font-semibold text-foreground">
+                  {t("servicePage.build.summary.protectLabel")}:
+                </dt>
+                <dd className="text-muted-foreground">
+                  {propertyType === "comercial"
+                    ? t("servicePage.build.step1.business")
+                    : t("servicePage.build.step1.home")}
+                </dd>
+              </div>
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
+                <dt className="font-semibold text-foreground">
+                  {t("servicePage.build.summary.needsLabel")}:
+                </dt>
+                <dd className="text-muted-foreground">
+                  {needs
+                    .map((n) =>
+                      n === "alarmas"
+                        ? t("servicePage.build.step2.alarms")
+                        : n === "camaras"
+                          ? t("servicePage.build.step2.cameras")
+                          : t("servicePage.build.step2.access"),
+                    )
+                    .join(", ")}
+                </dd>
+              </div>
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
+                <dt className="font-semibold text-foreground">
+                  {t("servicePage.build.summary.sizeLabel")}:
+                </dt>
+                <dd className="text-muted-foreground">
+                  {[
+                    needs.includes("camaras")
+                      ? composeCameraDetailLine(cameraDetail, en ? "en" : "es")
+                      : null,
+                    needs.includes("alarmas")
+                      ? composeAlarmDetailLine(alarmDetail, en ? "en" : "es")
+                      : null,
+                    needs.includes("control-acceso")
+                      ? composeAccessDetailLine(accessDetail, en ? "en" : "es")
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || t("servicePage.build.step3.notSure")}
+                </dd>
+              </div>
+              {notes.trim() ? (
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
+                  <dt className="font-semibold text-foreground">
+                    {t("servicePage.build.summary.notesLabel")}:
+                  </dt>
+                  <dd className="text-muted-foreground">{notes.trim()}</dd>
+                </div>
+              ) : null}
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
+                <dt className="font-semibold text-foreground">
+                  {t("servicePage.build.summary.cityLabel")}:
+                </dt>
+                <dd className="text-muted-foreground">
+                  {city.trim() ? `${city} (${zoneLabel})` : zoneLabel}
+                </dd>
+              </div>
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
+                <dt className="font-semibold text-foreground">
+                  {t("servicePage.build.summary.contactLabel")}:
+                </dt>
+                <dd className="text-muted-foreground">
+                  {name} · {phone} · {email}
+                </dd>
+              </div>
+            </dl>
+            {needs.includes("alarmas") ? (
+              <p className="mt-4 rounded-xl border border-primary/25 bg-primary/[0.06] px-4 py-3 text-sm font-medium text-foreground">
+                {propertyType === "comercial"
+                  ? t("servicePage.build.summary.monitoringCommercial")
+                  : t("servicePage.build.summary.monitoringResidential")}
+              </p>
+            ) : null}
+            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+              {t("servicePage.build.summary.freeNote")}
+            </p>
+            <div className="mt-5">
+              <TurnstileFit
+                ref={turnstileRef}
+                siteKey={TURNSTILE_SITE_KEY}
+                onSuccess={(token) => setTurnstileToken(token)}
+                onExpire={() => setTurnstileToken(null)}
+                onError={() => setTurnstileToken(null)}
+                options={{
+                  theme: "light",
+                  language: locale === "es" ? "es" : "en",
+                  size: "flexible",
+                }}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Navegación */}
+      {!outOfArea ? (
+        <div className="mt-8 flex items-center justify-between gap-3">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={goBack}
+            disabled={step === 0 || isSubmitting}
+            className="h-11 rounded-xl px-5 font-semibold"
+          >
+            <ArrowLeft className="mr-2 h-4 w-4" aria-hidden />
+            {t("servicePage.build.back")}
+          </Button>
+          {step < TOTAL_STEPS - 1 ? (
+            <Button
+              type="button"
+              onClick={goNext}
+              disabled={!canContinue()}
+              className="h-11 rounded-xl px-6 font-semibold"
+            >
+              {t("servicePage.build.continue")}
+              <ArrowRight className="ml-2 h-4 w-4" aria-hidden />
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              onClick={onSend}
+              disabled={isSubmitting || !turnstileToken}
+              aria-busy={isSubmitting}
+              className="h-11 rounded-xl px-6 font-semibold"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
+                  {t("servicePage.build.sending")}
+                </>
+              ) : (
+                <>
+                  <SendHorizontal className="mr-2 h-4 w-4" aria-hidden />
+                  {t("servicePage.build.send")}
+                </>
+              )}
+            </Button>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
