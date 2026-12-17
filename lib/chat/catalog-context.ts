@@ -6542,6 +6542,22 @@ async function buildChatCatalogContextInner(
             ? " The customer is asking about VISITING the physical store. Answer with the store address (11629 SW 216th St, Miami, FL 33170) and hours (Monday to Friday, 8 AM to 5 PM) from the store policies. Do not show or mention products in this reply."
             : " El cliente pregunta por VISITAR la tienda física. Responde con la dirección de la tienda (11629 SW 216th St, Miami, FL 33170) y el horario (lunes a viernes, de 8 AM a 5 PM) de las políticas de la tienda. No muestres ni menciones productos en esta respuesta.";
       }
+      // RECOGIDA EN TIENDA (ronda UX 23, 2026-12-17): con la
+      // puerta genérica el modelo a veces respondía solo el
+      // horario y OMITÍA la dirección, que es el dato que el
+      // cliente necesita para ir a recoger. La nota específica
+      // exige dirección y horario siempre, como la de visita.
+      // Se excluye la cancelación de recogida, que tiene su
+      // propia nota (orderCancelTopic).
+      if (
+        !orderCancelTopic &&
+        /\brecog\w*\b|\brecoj\w*\b|\bpickup\b|\bpick up\b/.test(st)
+      ) {
+        note +=
+          locale === "en"
+            ? " The customer is asking about PICKING UP an order at the store. Answer that ANY customer can pick up at the store and ALWAYS give the address (11629 SW 216th St, Miami, FL 33170) and the hours (Monday to Friday, 8 AM to 5 PM). Do not show or mention products in this reply."
+            : " El cliente pregunta por RECOGER un pedido en la tienda. Responde que CUALQUIER cliente puede recoger en la tienda y da SIEMPRE la dirección (11629 SW 216th St, Miami, FL 33170) y el horario (lunes a viernes, de 8 AM a 5 PM). No muestres ni menciones productos en esta respuesta.";
+      }
       if (humanTopic) {
         note +=
           locale === "en"
