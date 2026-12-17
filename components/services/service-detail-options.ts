@@ -6,26 +6,28 @@
  * exactas).
  *
  * Diseño (criterios de Jose, 2026-12-16):
- * - Las cantidades se capturan IDÉNTICAS en ambos canales: números
- *   EXACTOS 0 a 16 que el cliente toca con el dedo, y «Más de 16»
- *   como opción aparte (rediseño de las 18:44: nada de bandas, si el
- *   cliente quiere 6 marca el 6 y ya).
+ * - Las cantidades se capturan IDÉNTICAS en ambos canales con un
+ *   CONTADOR táctil grande (− / número / +) de 0 a 99 (rediseño de
+ *   las 19:22: fuera las «bolitas» de números 0 a 16 y fuera la
+ *   opción aparte «Más de 16»; el cliente sigue tocando + y el
+ *   número EXACTO que eligió es el que llega en el lead).
  * - En cámaras la cantidad se captura como exterior + interior y el
  *   total se DERIVA de la suma exacta, no se pide dos veces.
- * - Todo es opcional: lo que el cliente deje en blanco o en «No sé»
+ * - Todo es opcional: lo que el cliente deje sin tocar o en «No sé»
  *   se omite del mensaje del lead; si un bloque entero queda vacío,
  *   no va línea de detalle.
  */
 
 export type DetailLang = "es" | "en";
 
-/** Números exactos tocables de todos los campos de cantidad: 0 a 16. */
-export const COUNT_NUMBERS: readonly number[] = Array.from(
-  { length: 17 },
-  (_, i) => i,
-);
+/** Tope del contador de cantidades: de 0 a 99, sin opción «más de». */
+export const COUNT_MAX = 99;
 
-/** Valor de la opción aparte «Más de 16». */
+/**
+ * Valor heredado «Más de 16» de la fila de números anterior. El
+ * contador ya no lo produce; se conserva solo para etiquetar con
+ * sentido un valor viejo si apareciera en un estado previo.
+ */
 export const MORE_THAN_16 = "17+";
 
 /** Valor «No sé la cantidad» de los selectores de alarma y acceso. */
@@ -39,15 +41,26 @@ export function countValueLabel(value: string, lang: DetailLang): string {
   return value;
 }
 
-export const MEGAPIXEL_VALUES = ["2", "4", "5", "8", "4K"] as const;
+export const MEGAPIXEL_VALUES = ["2", "4", "5", "8"] as const;
 export const MEGAPIXEL_NOT_SURE = "ns";
+
+/**
+ * Etiqueta de un valor de resolución. «8» y el valor heredado «4K» son
+ * lo mismo (4K ≈ 8 MP): se muestran unificados como «8 MP (4K)»
+ * (observación de Jose, 2026-12-16 19:21: un cliente no debe elegir
+ * entre dos nombres del mismo valor).
+ */
+export function megapixelLabel(value: string): string {
+  if (value === "8" || value === "4K") return "8 MP (4K)";
+  return `${value} MP`;
+}
 /** Audio de cámaras como lo decide el cliente (refinamiento de Jose, 2026-12-16 18:47): solo escuchar, dos vías, sin audio o que lo asesoren. */
 export const AUDIO_VALUES = ["escuchar", "dosvias", "no", "ns"] as const;
 
 export type CameraDetail = {
   exterior: string;
   interior: string;
-  /** "2" | "4" | "5" | "8" | "4K" | "ns" (preseleccionado «No sé»). */
+  /** "2" | "4" | "5" | "8" | "ns" (preseleccionado «No sé»). El valor heredado "4K" se lee como "8". */
   megapixels: string;
   /** "escuchar" | "dosvias" | "no" | "ns" | "" (sin elegir). */
   audio: string;
@@ -101,7 +114,7 @@ function derivedTotalLabel(a: string, b: string, lang: DetailLang): string {
 /**
  * Línea de detalle de cámaras para el lead (y el resumen del asistente).
  * Devuelve null si el cliente no aportó ningún dato aprovechable.
- * Ej.: «Cámaras: 6 en total (4 exterior · 2 interior) · 8 MP · Hablar y escuchar».
+ * Ej.: «Cámaras: 6 en total (4 exterior · 2 interior) · 8 MP (4K) · Hablar y escuchar».
  */
 export function composeCameraDetailLine(
   detail: CameraDetail,
@@ -131,9 +144,7 @@ export function composeCameraDetailLine(
     );
   }
   if (detail.megapixels && detail.megapixels !== MEGAPIXEL_NOT_SURE) {
-    parts.push(
-      detail.megapixels === "4K" ? "4K" : `${detail.megapixels} MP`,
-    );
+    parts.push(megapixelLabel(detail.megapixels));
   }
   if (detail.audio === "escuchar") {
     parts.push(lang === "es" ? "Solo escuchar" : "Listen only");

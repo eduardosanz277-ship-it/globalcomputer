@@ -1,16 +1,17 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { BellRing, KeyRound, Video } from "lucide-react";
+import { BellRing, KeyRound, Minus, Plus, Video } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useI18n } from "@/components/i18n/I18nProvider";
 import { inter } from "@/lib/fonts/inter";
 import { cn } from "@/utils/cn";
 import {
   AUDIO_VALUES,
-  COUNT_NUMBERS,
+  COUNT_MAX,
   MEGAPIXEL_NOT_SURE,
   MEGAPIXEL_VALUES,
+  megapixelLabel,
   MORE_THAN_16,
   NOT_SURE_COUNT,
   type AccessDetail,
@@ -24,12 +25,14 @@ import {
  * del cotizador «Arma tu sistema»: mismos controles en ambos canales
  * (orden y diseño de Jose, 2026-12-16).
  *
- * Pensado para tocar con el dedo (revisión UX de Jose, 2026-12-16
- * 18:44): las cantidades son números EXACTOS 0 a 16 en una fila de
- * chips de al menos 44 px (nada de bandas: si el cliente quiere 6,
- * marca el 6), con «Más de 16» y «No sé la cantidad» como opciones
- * APARTE de la fila. Un toque por decisión, selección única, y tocar
- * de nuevo la opción elegida la quita.
+ * Las cantidades van en un CONTADOR táctil grande (rediseño de Jose,
+ * 2026-12-16 19:22: fuera las «bolitas» de números): botón «−» grande,
+ * el número en grande en el centro y botón «+» grande, de 0 a 99, un
+ * toque por unidad. Pensado para quien no sabe usar aplicaciones:
+ * imposible marcar otra cosa que el número exacto que se ve, y ese
+ * número exacto es el que llega en el lead. Sin tocar, el campo queda
+ * vacío y se omite; en alarma y acceso, «No sé la cantidad» sigue
+ * como pastilla aparte.
  *
  * Divulgación progresiva: el bloque solo se renderiza cuando su
  * servicio está seleccionado. Todo es opcional y con salida fácil:
@@ -91,71 +94,107 @@ function DetailBlock({
   );
 }
 
-const NUMBER_CHIP_CLASS = (selected: boolean) =>
+const STEPPER_BUTTON_CLASS = (disabled: boolean) =>
   cn(
-    "flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border px-2 text-sm font-semibold transition",
-    selected
-      ? "border-primary bg-primary text-primary-foreground"
-      : "border-border/80 bg-white text-foreground hover:border-primary/40",
+    "flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border text-primary transition",
+    disabled
+      ? "cursor-not-allowed border-border/60 bg-muted/40 text-muted-foreground opacity-50"
+      : "border-primary/40 bg-primary/[0.06] hover:border-primary hover:bg-primary/10 active:bg-primary/15",
   );
 
 /**
- * Selector de cantidad EXACTA con «toque de nuevo para quitar»
- * (salida fácil): fila de números 0 a 16 y, apartadas de la fila con
- * su propia línea, las salidas «Más de 16» y «No sé la cantidad».
+ * Contador de cantidad EXACTA (rediseño de Jose, 2026-12-16 19:22:
+ * nada de «bolitas»): pastilla ancha con botón «−» grande a la
+ * izquierda, el número en grande en el centro y botón «+» grande a
+ * la derecha. Un toque suma o resta 1, de 0 a 99, así que ya no
+ * existe la opción aparte «Más de 16»: el cliente sigue tocando +
+ * y el número exacto llega en el lead.
+ *
+ * Estados: sin tocar muestra «–» atenuado y el campo queda vacío
+ * (se omite del lead, como siempre); el primer toque lleva a 0 con
+ * «−» o a 1 con «+». Con «No sé la cantidad» marcado (alarma y
+ * acceso), el contador se atenúa y tocar cualquiera de sus botones
+ * lo desmarca y empieza a contar.
  */
-function CountChips({
+function CountStepper({
   value,
   onChange,
   includeNotSure,
   notSureLabel,
+  lessLabel,
   moreLabel,
 }: {
   value: string;
   onChange: (v: string) => void;
   includeNotSure: boolean;
   notSureLabel: string;
+  lessLabel: string;
   moreLabel: string;
 }) {
-  const toggle = (v: string) => onChange(value === v ? "" : v);
+  const isNotSure = value === NOT_SURE_COUNT;
+  // Un valor heredado «17+» se lee como 17 para poder seguir contando.
+  const numeric =
+    value === "" || isNotSure
+      ? null
+      : value === MORE_THAN_16
+        ? 17
+        : Number(value);
+  const decrease = () => {
+    if (numeric === null) onChange("0");
+    else if (numeric > 0) onChange(String(numeric - 1));
+  };
+  const increase = () => {
+    if (numeric === null) onChange("1");
+    else if (numeric < COUNT_MAX) onChange(String(numeric + 1));
+  };
   return (
     <div>
-      <div className="flex flex-wrap gap-1.5">
-        {COUNT_NUMBERS.map((n) => {
-          const v = String(n);
-          return (
-            <button
-              key={v}
-              type="button"
-              onClick={() => toggle(v)}
-              aria-pressed={value === v}
-              className={NUMBER_CHIP_CLASS(value === v)}
-            >
-              {n}
-            </button>
-          );
-        })}
-      </div>
-      <div className="mt-3 flex flex-wrap gap-2 border-t border-primary/15 pt-3">
+      <div
+        className={cn(
+          "flex w-full max-w-[340px] items-center gap-2 rounded-2xl border border-border/80 bg-white p-1.5 transition",
+          isNotSure && "opacity-50",
+        )}
+      >
         <button
           type="button"
-          onClick={() => toggle(MORE_THAN_16)}
-          aria-pressed={value === MORE_THAN_16}
-          className={CHIP_CLASS(value === MORE_THAN_16)}
+          onClick={decrease}
+          disabled={numeric === 0}
+          aria-label={lessLabel}
+          className={STEPPER_BUTTON_CLASS(numeric === 0)}
         >
-          {moreLabel}
+          <Minus className="h-6 w-6" strokeWidth={2.5} aria-hidden />
         </button>
-        {includeNotSure ? (
+        <span
+          aria-live="polite"
+          className={cn(
+            "min-w-0 flex-1 text-center text-[28px] font-bold tabular-nums leading-none",
+            numeric === null ? "text-muted-foreground/60" : "text-primary",
+          )}
+        >
+          {numeric === null ? "–" : numeric}
+        </span>
+        <button
+          type="button"
+          onClick={increase}
+          disabled={numeric === COUNT_MAX}
+          aria-label={moreLabel}
+          className={STEPPER_BUTTON_CLASS(numeric === COUNT_MAX)}
+        >
+          <Plus className="h-6 w-6" strokeWidth={2.5} aria-hidden />
+        </button>
+      </div>
+      {includeNotSure ? (
+        <div className="mt-3">
           <button
             type="button"
-            onClick={() => toggle(NOT_SURE_COUNT)}
-            aria-pressed={value === NOT_SURE_COUNT}
-            className={CHIP_CLASS(value === NOT_SURE_COUNT)}
+            onClick={() => onChange(isNotSure ? "" : NOT_SURE_COUNT)}
+            aria-pressed={isNotSure}
+            className={CHIP_CLASS(isNotSure)}
           >
             {notSureLabel}
           </button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -169,7 +208,8 @@ export function CameraDetailFields({
 }) {
   const { t } = useI18n();
   const set = (patch: Partial<CameraDetail>) => onChange({ ...value, ...patch });
-  const moreLabel = t("servicePage.estimate.details.moreThan16Label");
+  const lessLabel = t("servicePage.estimate.details.lessLabel");
+  const moreLabel = t("servicePage.estimate.details.moreLabel");
 
   const audioLabel = (v: string) =>
     v === "escuchar"
@@ -187,35 +227,43 @@ export function CameraDetailFields({
       hint={t("servicePage.estimate.details.hint")}
     >
       <ChipGroup label={t("servicePage.estimate.details.exteriorLabel")}>
-        <CountChips
+        <CountStepper
           value={value.exterior}
           onChange={(v) => set({ exterior: v })}
           includeNotSure={false}
           notSureLabel=""
+          lessLabel={lessLabel}
           moreLabel={moreLabel}
         />
       </ChipGroup>
       <ChipGroup label={t("servicePage.estimate.details.interiorLabel")}>
-        <CountChips
+        <CountStepper
           value={value.interior}
           onChange={(v) => set({ interior: v })}
           includeNotSure={false}
           notSureLabel=""
+          lessLabel={lessLabel}
           moreLabel={moreLabel}
         />
       </ChipGroup>
       <ChipGroup label={t("servicePage.estimate.details.megapixelsLabel")}>
-        {MEGAPIXEL_VALUES.map((mp) => (
-          <button
-            key={mp}
-            type="button"
-            onClick={() => set({ megapixels: mp })}
-            aria-pressed={value.megapixels === mp}
-            className={CHIP_CLASS(value.megapixels === mp)}
-          >
-            {mp === "4K" ? "4K" : `${mp} MP`}
-          </button>
-        ))}
+        {MEGAPIXEL_VALUES.map((mp) => {
+          // El valor heredado «4K» selecciona la opción combinada «8».
+          const selected =
+            value.megapixels === mp ||
+            (mp === "8" && value.megapixels === "4K");
+          return (
+            <button
+              key={mp}
+              type="button"
+              onClick={() => set({ megapixels: mp })}
+              aria-pressed={selected}
+              className={CHIP_CLASS(selected)}
+            >
+              {megapixelLabel(mp)}
+            </button>
+          );
+        })}
         <button
           type="button"
           onClick={() => set({ megapixels: MEGAPIXEL_NOT_SURE })}
@@ -271,7 +319,8 @@ export function AlarmDetailFields({
   const { t } = useI18n();
   const set = (patch: Partial<AlarmDetail>) => onChange({ ...value, ...patch });
   const notSureLabel = t("servicePage.estimate.details.notSureCount");
-  const moreLabel = t("servicePage.estimate.details.moreThan16Label");
+  const lessLabel = t("servicePage.estimate.details.lessLabel");
+  const moreLabel = t("servicePage.estimate.details.moreLabel");
 
   return (
     <DetailBlock
@@ -281,11 +330,12 @@ export function AlarmDetailFields({
     >
       {ALARM_FIELDS.map(({ field, labelKey }) => (
         <ChipGroup key={field} label={t(labelKey)}>
-          <CountChips
+          <CountStepper
             value={value[field]}
             onChange={(v) => set({ [field]: v } as Partial<AlarmDetail>)}
             includeNotSure
             notSureLabel={notSureLabel}
+            lessLabel={lessLabel}
             moreLabel={moreLabel}
           />
         </ChipGroup>
@@ -310,12 +360,13 @@ export function AccessDetailFields({
       hint={t("servicePage.estimate.details.hint")}
     >
       <ChipGroup label={t("servicePage.estimate.details.doorsLabel")}>
-        <CountChips
+        <CountStepper
           value={value.doors}
           onChange={(v) => onChange({ doors: v })}
           includeNotSure
           notSureLabel={t("servicePage.estimate.details.notSureCount")}
-          moreLabel={t("servicePage.estimate.details.moreThan16Label")}
+          lessLabel={t("servicePage.estimate.details.lessLabel")}
+          moreLabel={t("servicePage.estimate.details.moreLabel")}
         />
       </ChipGroup>
     </DetailBlock>
