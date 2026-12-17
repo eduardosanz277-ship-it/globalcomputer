@@ -187,6 +187,7 @@ export const en = {
     breadcrumb: "Breadcrumb",
     home: "Home",
     backToHome: "Back to home",
+    closePanel: "Close panel",
     loading: "Loading",
     showPassword: "Show password",
     hidePassword: "Hide password",

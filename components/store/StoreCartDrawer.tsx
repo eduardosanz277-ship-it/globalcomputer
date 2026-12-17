@@ -85,6 +85,7 @@ export function StoreCartDrawer({
     <SlideOver
       open={open}
       onClose={handleClose}
+      closeLabel={t("common.closePanel")}
       title={
         showAddressStep
           ? t("storefront.cart.quoteAddressTitle")

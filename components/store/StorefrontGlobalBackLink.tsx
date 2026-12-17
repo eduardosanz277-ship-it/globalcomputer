@@ -40,8 +40,17 @@ import {
  * - Los cierres de flujo del carrito (éxito de pedido y de cotización):
  *   volver ahí regresaría a un paso ya completado.
  */
-function shouldShowGlobalBackLink(pathname: string | null): boolean {
-  if (!pathname) return false;
+function shouldShowGlobalBackLink(rawPathname: string | null): boolean {
+  if (!rawPathname) return false;
+  /**
+   * El árbol (pub) sirve las mismas vistas bajo /es o /en: sin quitar el
+   * prefijo de idioma, la portada localizada no calzaba con «/» y la banda
+   * «Volver» aparecía en la home, donde no hay paso atrás (cazado en la
+   * ronda UX del 2026-12-17). Se normaliza SOLO para decidir si se pinta;
+   * el destino de respaldo sigue usando la ruta real.
+   */
+  const pathname =
+    rawPathname.replace(/^\/(?:es|en)(?=\/|$)/, "") || "/";
   if (pathname === "/") return false;
   if (pathname.startsWith("/admin")) return false;
   if (pathname.startsWith("/login")) return false;

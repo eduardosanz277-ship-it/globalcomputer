@@ -191,6 +191,7 @@ export const es = {
     breadcrumb: "Migas de pan",
     home: "Inicio",
     backToHome: "Volver al inicio",
+    closePanel: "Cerrar panel",
     loading: "Cargando",
     showPassword: "Mostrar contraseña",
     hidePassword: "Ocultar contraseña",

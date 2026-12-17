@@ -25,6 +25,8 @@ export type SlideOverProps = {
   contentClassName?: string;
   /** Ref al div scrolleable (útil para resetear scroll desde fuera). */
   contentRef?: React.RefObject<HTMLDivElement | null>;
+  /** aria-label del botón de cierre; el llamador lo pasa en su idioma. */
+  closeLabel?: string;
 };
 
 const SlideOverOverlay = React.forwardRef<
@@ -59,6 +61,7 @@ export function SlideOver({
   side = "right",
   contentClassName,
   contentRef,
+  closeLabel = "Cerrar panel",
 }: SlideOverProps) {
   const hasDescription =
     typeof description === "string"
@@ -105,7 +108,7 @@ export function SlideOver({
                 variant="ghost"
                 size="icon"
                 className="absolute right-0 top-0 z-10 h-9 w-9 text-muted-foreground hover:text-foreground"
-                aria-label="Cerrar panel"
+                aria-label={closeLabel}
               >
                 <X className="h-4 w-4" aria-hidden />
               </Button>
