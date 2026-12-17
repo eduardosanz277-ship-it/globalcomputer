@@ -885,7 +885,24 @@ function StorefrontProductCatalogInner({
    */
   const listingHref = useMemo(() => {
     const qs = searchParams;
-    return qs ? `${pathname}?${qs}` : pathname;
+    /**
+     * La clave de esta memoria es la URL CANÓNICA del navegador (sin
+     * prefijo de idioma): `usePathname()` devuelve la ruta INTERNA del
+     * árbol que sirve la vista (`/es/products…` en el público) y con
+     * esa forma la entrada quedaba guardada bajo una clave que ninguna
+     * señal de llegada usa — el rastro de `lib/history-trail`, la
+     * llegada «pop» persistida y la que los botones «Volver» registran
+     * en el clic viven todos en la URL del navegador (`/products…`).
+     * `backArrivalKey` exige igualdad exacta, así que en el árbol
+     * público la llegada atrás NUNCA casaba con la entrada y la
+     * restauración no corría: el «Volver» de la ficha aterrizaba
+     * arriba del todo (verificado en sesión viva el 2026-12-17). Es
+     * la misma normalización que el ancla de tamaño ya aplicaba al
+     * comparar destinos (`stripCatalogLocalePrefix`), llevada a la
+     * clave misma para que guardar, leer y casar llegadas compartan
+     * un único espacio de URL, el del navegador.
+     */
+    return stripCatalogLocalePrefix(qs ? `${pathname}?${qs}` : pathname);
   }, [pathname, searchParams]);
   const listingHrefRef = useRef(listingHref);
   listingHrefRef.current = listingHref;

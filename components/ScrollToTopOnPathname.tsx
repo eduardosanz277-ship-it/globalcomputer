@@ -179,6 +179,18 @@ function ScrollToTopOnPathnameInner() {
 
   useLayoutEffect(() => {
     const href = currentHistoryHref();
+    /**
+     * Ruta canónica (la del navegador) para las decisiones de listado:
+     * `usePathname()` devuelve la ruta interna del árbol que sirve la
+     * vista (`/es/products…` en el público) y las guardas de listado no
+     * la reconocían, así que en ese árbol un listado NO quedaba fuera
+     * de la lógica de llegada «Volver» de banda y su plan (arriba del
+     * todo: los listados no guardan posición en `lib/page-scroll`)
+     * pisaba la restauración propia del catálogo. Las demás decisiones
+     * del efecto siguen con la ruta del router, como hasta ahora.
+     */
+    const canonicalPathname =
+      pathname.replace(/^\/(?:es|en)(?=\/|$)/, "") || "/";
     const wasPopNavigation = consumePopNavigation(href);
     syncHistoryTrail(
       href,
@@ -192,7 +204,7 @@ function ScrollToTopOnPathnameInner() {
     const queryChanged = prevQueryRef.current !== currentQuery;
     prevQueryRef.current = currentQuery;
 
-    const listingDestination = isProductListingPathname(pathname);
+    const listingDestination = isProductListingPathname(canonicalPathname);
 
     /**
      * Llegada con un «Volver» del propio sitio (la banda global, la
@@ -212,7 +224,7 @@ function ScrollToTopOnPathnameInner() {
      * quedan fuera: su restauración (posición + producto ancla) la hace
      * el propio catálogo, también sobre esta misma señal de llegada.
      */
-    if (!isStorefrontListingPath(pathname)) {
+    if (!isStorefrontListingPath(canonicalPathname)) {
       const plan = planBandArrivalScroll(href, readLastBackArrival());
       if (plan) {
         markBandArrivalScrollApplied(plan.arrivalAt);

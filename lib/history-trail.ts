@@ -269,14 +269,28 @@ export function historyBackTarget(currentHref: string): string | null {
  * catálogo). La orden de Jose es el camino real: la secuencia de
  * pantallas vistas manda, por las tres vías.
  *
- * Con el rastro ya desapilado, el botón navega con `router.push()` al
- * destino: el historial del navegador crece con la pantalla real que
- * se está mostrando y el atrás del navegador la deshace paso a paso
- * (ficha → catálogo → paso anterior), mientras el rastro lógico ya
- * quedó en el destino, así que un segundo «Volver» continúa hacia el
- * paso anterior del camino en vez de oscilar entre las dos últimas
- * pantallas. La sincronización del aterrizaje ve la URL ya en el tope
- * del rastro y la conserva (ver `syncHistoryTrail`), sin duplicarla.
+ * Con el rastro ya desapilado, el botón navega al destino creando una
+ * entrada NUEVA del historial: el historial del navegador crece con la
+ * pantalla real que se está mostrando y el atrás del navegador la
+ * deshace paso a paso (ficha → catálogo → paso anterior), mientras el
+ * rastro lógico ya quedó en el destino, así que un segundo «Volver»
+ * continúa hacia el paso anterior del camino en vez de oscilar entre
+ * las dos últimas pantallas. La sincronización del aterrizaje ve la
+ * URL ya en el tope del rastro y la conserva (ver `syncHistoryTrail`),
+ * sin duplicarla.
+ *
+ * La entrada nueva se crea con una navegación de DOCUMENTO
+ * (`window.location.assign`), no con `router.push` (reapertura del
+ * 2026-12-17): el vuelo del router entre los árboles (pub)/(main)
+ * puede ser descartado por el cliente (el servidor responde 500 a la
+ * petición de vuelo hacia URLs que el proxy deja en el otro árbol) y
+ * un push descartado dejaba ESTE rastro ya confirmado pero la pantalla
+ * sin moverse: el primer clic moría en la ficha y el segundo empujaba
+ * otra entrada del listado, el duplicado que el atrás recorría
+ * después. La navegación de documento no se descarta y crea
+ * exactamente una entrada; las señales del regreso (este rastro, la
+ * llegada registrada, las memorias de posición) viven en
+ * sessionStorage y sobreviven a la carga.
  *
  * Devuelve `false` si el destino no está en el rastro por debajo de la
  * posición actual (rastro desfasado): el llamador conserva entonces el

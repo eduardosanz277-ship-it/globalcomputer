@@ -94,17 +94,32 @@ export function StorefrontProductBackLink({
         recordBackStepArrival(backHref);
         /**
          * Camino real (rondas nocturnas del 2026-12-17): el paso atrás
-         * del sitio se añade a la secuencia de pantallas con un `push`
-         * al destino, con el rastro lógico ya desapilado hasta él
-         * (`commitHistoryBackStep` en `lib/history-trail`), para que el
-         * atrás del navegador deshaga ESTE paso y vuelva a esta ficha,
-         * en vez de saltar por debajo del listado a lo que hubiera
-         * antes (el carrito u otra ficha vieja). Con el rastro
-         * desfasado (destino no localizado) se conserva el
-         * `router.back()` de siempre.
+         * del sitio se añade a la secuencia de pantallas como una
+         * entrada NUEVA con el destino, con el rastro lógico ya
+         * desapilado hasta él (`commitHistoryBackStep` en
+         * `lib/history-trail`), para que el atrás del navegador deshaga
+         * ESTE paso y vuelva a esta ficha, en vez de saltar por debajo
+         * del listado a lo que hubiera antes (el carrito u otra ficha
+         * vieja). Con el rastro desfasado (destino no localizado) se
+         * conserva el `router.back()` de siempre.
+         *
+         * La entrada nueva se crea con una navegación de DOCUMENTO, no
+         * con `router.push` (reapertura del 2026-12-17, verificada en
+         * sesión viva): el vuelo del router entre los dos árboles
+         * (pub)/(main) puede ser descartado por el cliente (el servidor
+         * responde 500 a la petición de vuelo hacia URLs que el proxy
+         * deja en el otro árbol, el mismo fenómeno documentado en
+         * `StorefrontProductCatalog`), y un push descartado dejaba el
+         * rastro ya confirmado pero la pantalla sin moverse: el primer
+         * clic moría y el segundo empujaba OTRA entrada del listado,
+         * que era el duplicado que el atrás del navegador recorría
+         * después. Una navegación de documento no se descarta: crea
+         * exactamente una entrada real, y todas las señales del regreso
+         * (rastro, llegada registrada, memoria de posición del listado)
+         * viven en sessionStorage y sobreviven a la carga.
          */
         if (commitHistoryBackStep(backHref)) {
-          router.push(backHref);
+          window.location.assign(backHref);
         } else {
           router.back();
         }

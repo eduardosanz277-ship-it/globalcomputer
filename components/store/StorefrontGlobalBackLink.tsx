@@ -271,16 +271,25 @@ export function StorefrontGlobalBackLink() {
         recordBackStepArrival(backHref);
         /**
          * Camino real (rondas nocturnas del 2026-12-17): el paso atrás
-         * del sitio se añade a la secuencia de pantallas con un `push`
-         * al destino, con el rastro lógico ya desapilado hasta él
-         * (`commitHistoryBackStep`), para que el atrás del navegador
-         * deshaga ESTE paso y vuelva a la pantalla que el usuario
-         * acaba de dejar, en vez de seguir retrocediendo por debajo
-         * del origen. Con el rastro desfasado (destino no localizado)
-         * se conserva el `router.back()` de siempre.
+         * del sitio se añade a la secuencia de pantallas como una
+         * entrada NUEVA con el destino, con el rastro lógico ya
+         * desapilado hasta él (`commitHistoryBackStep`), para que el
+         * atrás del navegador deshaga ESTE paso y vuelva a la pantalla
+         * que el usuario acaba de dejar, en vez de seguir retrocediendo
+         * por debajo del origen. Con el rastro desfasado (destino no
+         * localizado) se conserva el `router.back()` de siempre.
+         *
+         * La entrada nueva se crea con una navegación de DOCUMENTO, no
+         * con `router.push` (reapertura del 2026-12-17): el vuelo del
+         * router entre los árboles (pub)/(main) puede ser descartado
+         * por el cliente y dejaba el rastro confirmado sin mover la
+         * pantalla (primer clic muerto y duplicados al segundo clic;
+         * ver la nota gemela en `StorefrontProductBackLink`). La
+         * navegación de documento crea exactamente una entrada real y
+         * las señales del regreso viven en sessionStorage.
          */
         if (commitHistoryBackStep(backHref)) {
-          router.push(backHref);
+          window.location.assign(backHref);
         } else {
           router.back();
         }
