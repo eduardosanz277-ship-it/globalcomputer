@@ -740,11 +740,15 @@ export async function handleChatMessage(
   // la configuración pedida se conserva siempre y abre la fila.
   if (reply && catalog.kitConfigCard && finalCards.length > 1) {
     const text = normalizeText(reply);
+    // Copia ya estrechada a string: dentro del cierre `cited` el
+    // compilador pierde el estrechamiento de `reply` (string | null)
+    // y el build de producción fallaba en este punto (2026-12-17).
+    const replyText: string = reply;
     const cited = (card: ChatProductCard): boolean => {
       if (text.includes(normalizeText(card.sku))) return true;
       if (
-        reply.includes(card.price.toFixed(2)) ||
-        reply.includes(
+        replyText.includes(card.price.toFixed(2)) ||
+        replyText.includes(
           card.price.toLocaleString("en-US", {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
