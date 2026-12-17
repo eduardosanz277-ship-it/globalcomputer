@@ -29,9 +29,11 @@ import {
 import {
   EMPTY_ACCESS_DETAIL,
   EMPTY_ALARM_DETAIL,
+  EMPTY_AUDIO_DETAIL,
   EMPTY_CAMERA_DETAIL,
   composeAccessDetailLine,
   composeAlarmDetailLine,
+  composeAudioDetailLine,
   composeCameraDetailLine,
 } from "../components/services/service-detail-options.ts";
 
@@ -61,6 +63,7 @@ let draft: WizardDraft = {
   cameraDetail: { ...EMPTY_CAMERA_DETAIL },
   alarmDetail: { ...EMPTY_ALARM_DETAIL },
   accessDetail: { ...EMPTY_ACCESS_DETAIL },
+  audioDetail: { ...EMPTY_AUDIO_DETAIL },
   notes: "",
   zone: "",
   city: "",
@@ -75,7 +78,7 @@ draft = { ...draft, propertyType: "comercial", step: 1 };
 // Paso 2: los tres servicios
 draft = {
   ...draft,
-  needs: ["alarmas", "camaras", "control-acceso"],
+  needs: ["alarmas", "camaras", "control-acceso", "audio"],
   step: 2,
 };
 // Paso 3: detalles completos de los tres servicios
@@ -98,6 +101,7 @@ draft = {
     sirenOutdoor: "1",
   },
   accessDetail: { doors: "5" },
+  audioDetail: { speakers: "8", areas: "ambas", purpose: "musica", phoneControl: "si" },
   step: 3,
 };
 // Paso 4: zona «otra ciudad» + ciudad escrita
@@ -147,7 +151,7 @@ draft = { ...draft, needs: draft.needs.filter((n) => n !== "camaras") };
 draft = remount(draft);
 assert.deepEqual(draft.cameraDetail, filled.cameraDetail);
 ok("desmarcar «camaras» no borra sus detalles ya llenados");
-draft = { ...draft, needs: ["alarmas", "camaras", "control-acceso"] };
+draft = { ...draft, needs: ["alarmas", "camaras", "control-acceso", "audio"] };
 draft = remount({ ...draft, step: 2 });
 assert.equal(draft.alarmDetail.motion, "8");
 assert.deepEqual(draft.cameraDetail, filled.cameraDetail);
@@ -163,9 +167,11 @@ const lines = [
 const camLine = composeCameraDetailLine(draft.cameraDetail, "es");
 const almLine = composeAlarmDetailLine(draft.alarmDetail, "es");
 const accLine = composeAccessDetailLine(draft.accessDetail, "es");
+const audLine = composeAudioDetailLine(draft.audioDetail, "es");
 if (camLine) lines.push(camLine);
 if (almLine) lines.push(almLine);
 if (accLine) lines.push(accLine);
+if (audLine) lines.push(audLine);
 lines.push(`Zona: outside`);
 if (draft.city.trim()) lines.push(`Ciudad: ${draft.city}`);
 if (draft.notes.trim()) lines.push(`Mensaje del cliente: ${draft.notes}`);
@@ -177,6 +183,7 @@ assert.match(lead, /Hablar y escuchar/);
 assert.match(lead, /Alarma: .*Contactos de puertas y ventanas: 12/);
 assert.match(lead, /Sensores de movimiento: 8/);
 assert.match(lead, /Control de acceso: Puertas: 5/);
+assert.match(lead, /Audio: 8 bocinas · Interior y exterior · Música ambiental · Control desde el teléfono: Sí/);
 assert.match(lead, /Ciudad: Orlando/);
 assert.match(lead, /María Pérez|Quiero la cotización esta semana/);
 ok("el resumen/lead final se compone con TODO lo llenado, incluido el cambio");
@@ -207,6 +214,7 @@ const freshMount: WizardDraft = {
   cameraDetail: { ...EMPTY_CAMERA_DETAIL },
   alarmDetail: { ...EMPTY_ALARM_DETAIL },
   accessDetail: { ...EMPTY_ACCESS_DETAIL },
+  audioDetail: { ...EMPTY_AUDIO_DETAIL },
   notes: "",
   zone: "",
   city: "",

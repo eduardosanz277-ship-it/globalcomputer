@@ -69,6 +69,7 @@ const SERVICE_LABEL_KEYS: Record<ContactServiceValue, string> = {
   camaras: "contactPage.serviceCameras",
   alarmas: "contactPage.serviceAlarms",
   "control-acceso": "contactPage.serviceAccessControl",
+  audio: "contactPage.serviceAudio",
   otro: "contactPage.serviceOther",
 };
 

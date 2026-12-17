@@ -32,17 +32,21 @@ import {
 import {
   AccessDetailFields,
   AlarmDetailFields,
+  AudioSystemDetailFields,
   CameraDetailFields,
 } from "@/components/services/ServiceDetailFields";
 import {
   EMPTY_ACCESS_DETAIL,
   EMPTY_ALARM_DETAIL,
+  EMPTY_AUDIO_DETAIL,
   EMPTY_CAMERA_DETAIL,
   composeAccessDetailLine,
   composeAlarmDetailLine,
+  composeAudioDetailLine,
   composeCameraDetailLine,
   type AccessDetail,
   type AlarmDetail,
+  type AudioSystemDetail,
   type CameraDetail,
 } from "@/components/services/service-detail-options";
 
@@ -95,6 +99,8 @@ export function ServiceEstimateForm({
     useState<AlarmDetail>(EMPTY_ALARM_DETAIL);
   const [accessDetail, setAccessDetail] =
     useState<AccessDetail>(EMPTY_ACCESS_DETAIL);
+  const [audioDetail, setAudioDetail] =
+    useState<AudioSystemDetail>(EMPTY_AUDIO_DETAIL);
   const [message, setMessage] = useState("");
   const [smsConsent, setSmsConsent] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -107,6 +113,7 @@ export function ServiceEstimateForm({
     camaras: "contactPage.serviceCameras",
     alarmas: "contactPage.serviceAlarms",
     "control-acceso": "contactPage.serviceAccessControl",
+    audio: "contactPage.serviceAudio",
     otro: "contactPage.serviceOther",
   };
 
@@ -157,7 +164,9 @@ export function ServiceEstimateForm({
           ? composeAlarmDetailLine(alarmDetail, "es")
           : service === "control-acceso"
             ? composeAccessDetailLine(accessDetail, "es")
-            : null;
+            : service === "audio"
+              ? composeAudioDetailLine(audioDetail, "es")
+              : null;
     const composedMessage = [
       `Solicitud de estimado gratis en sitio desde la página de ${serviceLabelEs}.`,
       `Ciudad: ${cleanCity}.`,
@@ -421,6 +430,12 @@ export function ServiceEstimateForm({
                   <AccessDetailFields
                     value={accessDetail}
                     onChange={setAccessDetail}
+                  />
+                ) : null}
+                {service === "audio" ? (
+                  <AudioSystemDetailFields
+                    value={audioDetail}
+                    onChange={setAudioDetail}
                   />
                 ) : null}
 

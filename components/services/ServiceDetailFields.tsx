@@ -2,12 +2,15 @@
 
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { BellRing, KeyRound, Minus, Plus, Video } from "lucide-react";
+import { BellRing, KeyRound, Minus, Plus, Speaker, Video } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useI18n } from "@/components/i18n/I18nProvider";
 import { inter } from "@/lib/fonts/inter";
 import { cn } from "@/utils/cn";
 import {
+  AUDIO_AREA_VALUES,
+  AUDIO_PHONE_VALUES,
+  AUDIO_PURPOSE_VALUES,
   AUDIO_VALUES,
   COUNT_MAX,
   MEGAPIXEL_NOT_SURE,
@@ -17,6 +20,7 @@ import {
   NOT_SURE_COUNT,
   type AccessDetail,
   type AlarmDetail,
+  type AudioSystemDetail,
   type CameraDetail,
 } from "@/components/services/service-detail-options";
 
@@ -402,6 +406,103 @@ export function AlarmDetailFields({
           />
         </ChipGroup>
       ))}
+    </DetailBlock>
+  );
+}
+
+/**
+ * Detalle de SISTEMAS DE AUDIO (servicio nuevo, Jose 2026-12-16
+ * 19:49): cuántas bocinas con el mismo contador de siempre, áreas,
+ * uso principal y control desde el teléfono. Todo opcional y con
+ * su «no sé» donde el cliente puede no saber el dato.
+ */
+export function AudioSystemDetailFields({
+  value,
+  onChange,
+}: {
+  value: AudioSystemDetail;
+  onChange: (next: AudioSystemDetail) => void;
+}) {
+  const { t } = useI18n();
+  const set = (patch: Partial<AudioSystemDetail>) =>
+    onChange({ ...value, ...patch });
+
+  const areaLabel = (v: string) =>
+    v === "interior"
+      ? t("servicePage.estimate.details.audioAreaInterior")
+      : v === "exterior"
+        ? t("servicePage.estimate.details.audioAreaExterior")
+        : t("servicePage.estimate.details.audioAreaBoth");
+  const purposeLabel = (v: string) =>
+    v === "musica"
+      ? t("servicePage.estimate.details.audioPurposeMusic")
+      : v === "voceo"
+        ? t("servicePage.estimate.details.audioPurposePaging")
+        : t("servicePage.estimate.details.audioPurposeBoth");
+  const phoneLabel = (v: string) =>
+    v === "si"
+      ? t("servicePage.estimate.details.audioPhoneYes")
+      : v === "no"
+        ? t("servicePage.estimate.details.audioPhoneNo")
+        : t("servicePage.estimate.details.audioPhoneNotSure");
+
+  return (
+    <DetailBlock
+      icon={Speaker}
+      title={t("servicePage.estimate.details.audioSystemTitle")}
+      hint={t("servicePage.estimate.details.hint")}
+    >
+      <ChipGroup label={t("servicePage.estimate.details.speakersLabel")}>
+        <CountStepper
+          value={value.speakers}
+          onChange={(v) => set({ speakers: v })}
+          includeNotSure
+          notSureLabel={t("servicePage.estimate.details.notSureCount")}
+          lessLabel={t("servicePage.estimate.details.lessLabel")}
+          moreLabel={t("servicePage.estimate.details.moreLabel")}
+        />
+      </ChipGroup>
+      <ChipGroup label={t("servicePage.estimate.details.audioAreasLabel")}>
+        {AUDIO_AREA_VALUES.map((v) => (
+          <button
+            key={v}
+            type="button"
+            onClick={() => set({ areas: value.areas === v ? "" : v })}
+            aria-pressed={value.areas === v}
+            className={CHIP_CLASS(value.areas === v)}
+          >
+            {areaLabel(v)}
+          </button>
+        ))}
+      </ChipGroup>
+      <ChipGroup label={t("servicePage.estimate.details.audioPurposeLabel")}>
+        {AUDIO_PURPOSE_VALUES.map((v) => (
+          <button
+            key={v}
+            type="button"
+            onClick={() => set({ purpose: value.purpose === v ? "" : v })}
+            aria-pressed={value.purpose === v}
+            className={CHIP_CLASS(value.purpose === v)}
+          >
+            {purposeLabel(v)}
+          </button>
+        ))}
+      </ChipGroup>
+      <ChipGroup label={t("servicePage.estimate.details.audioPhoneLabel")}>
+        {AUDIO_PHONE_VALUES.map((v) => (
+          <button
+            key={v}
+            type="button"
+            onClick={() =>
+              set({ phoneControl: value.phoneControl === v ? "" : v })
+            }
+            aria-pressed={value.phoneControl === v}
+            className={CHIP_CLASS(value.phoneControl === v)}
+          >
+            {phoneLabel(v)}
+          </button>
+        ))}
+      </ChipGroup>
     </DetailBlock>
   );
 }

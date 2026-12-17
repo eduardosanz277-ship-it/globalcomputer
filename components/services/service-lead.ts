@@ -47,6 +47,8 @@ export function serviceValueForSlug(
       return "camaras";
     case "sistema-de-control-de-acceso":
       return "control-acceso";
+    case "sistemas-de-audio":
+      return "audio";
     default:
       return "otro";
   }

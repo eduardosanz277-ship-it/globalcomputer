@@ -81,6 +81,27 @@ export type AccessDetail = {
   doors: string;
 };
 
+/**
+ * Detalle de SISTEMAS DE AUDIO (servicio nuevo pedido por Jose el
+ * 2026-12-16 19:49: «sistemas de audio para casas y negocios» que
+ * faltaba en la oferta, en los estimados y en «Arma tu sistema»).
+ * Sin marcas ni modelos: cuántas bocinas, en qué áreas, para qué
+ * uso y si quiere controlarlo desde el teléfono.
+ */
+export type AudioSystemDetail = {
+  speakers: string;
+  /** "interior" | "exterior" | "ambas" | "" (sin elegir). */
+  areas: string;
+  /** "musica" | "voceo" | "ambos" | "" (sin elegir). */
+  purpose: string;
+  /** "si" | "no" | "ns" | "" (sin elegir). */
+  phoneControl: string;
+};
+
+export const AUDIO_AREA_VALUES = ["interior", "exterior", "ambas"] as const;
+export const AUDIO_PURPOSE_VALUES = ["musica", "voceo", "ambos"] as const;
+export const AUDIO_PHONE_VALUES = ["si", "no", "ns"] as const;
+
 export const EMPTY_CAMERA_DETAIL: CameraDetail = {
   exterior: "",
   interior: "",
@@ -98,6 +119,12 @@ export const EMPTY_ALARM_DETAIL: AlarmDetail = {
   sirenOutdoor: "",
 };
 export const EMPTY_ACCESS_DETAIL: AccessDetail = { doors: "" };
+export const EMPTY_AUDIO_DETAIL: AudioSystemDetail = {
+  speakers: "",
+  areas: "",
+  purpose: "",
+  phoneControl: "",
+};
 
 function isFilledCount(value: string): boolean {
   return value !== "" && value !== NOT_SURE_COUNT;
@@ -196,6 +223,56 @@ export function composeAlarmDetailLine(
   }
   if (parts.length === 0) return null;
   return `${lang === "es" ? "Alarma" : "Alarm"}: ${parts.join(" · ")}`;
+}
+
+/**
+ * Línea de detalle de sistemas de audio para el lead (y el resumen
+ * del asistente). Devuelve null si el cliente no aportó ningún dato.
+ * Ej.: «Audio: 8 bocinas · Interior y exterior · Música ambiental · Control desde el teléfono: Sí».
+ */
+export function composeAudioDetailLine(
+  detail: AudioSystemDetail,
+  lang: DetailLang,
+): string | null {
+  const parts: string[] = [];
+  if (isFilledCount(detail.speakers)) {
+    parts.push(
+      lang === "es"
+        ? `${countValueLabel(detail.speakers, lang)} bocinas`
+        : `${countValueLabel(detail.speakers, lang)} speakers`,
+    );
+  }
+  if (detail.areas === "interior") {
+    parts.push(lang === "es" ? "Interior" : "Indoor");
+  } else if (detail.areas === "exterior") {
+    parts.push(lang === "es" ? "Exterior" : "Outdoor");
+  } else if (detail.areas === "ambas") {
+    parts.push(lang === "es" ? "Interior y exterior" : "Indoor and outdoor");
+  }
+  if (detail.purpose === "musica") {
+    parts.push(lang === "es" ? "Música ambiental" : "Background music");
+  } else if (detail.purpose === "voceo") {
+    parts.push(lang === "es" ? "Anuncios y voceo" : "Announcements and paging");
+  } else if (detail.purpose === "ambos") {
+    parts.push(
+      lang === "es"
+        ? "Música ambiental y anuncios"
+        : "Background music and announcements",
+    );
+  }
+  if (detail.phoneControl === "si") {
+    parts.push(
+      lang === "es"
+        ? "Control desde el teléfono: Sí"
+        : "Phone control: Yes",
+    );
+  } else if (detail.phoneControl === "no") {
+    parts.push(
+      lang === "es" ? "Control desde el teléfono: No" : "Phone control: No",
+    );
+  }
+  if (parts.length === 0) return null;
+  return `Audio: ${parts.join(" · ")}`;
 }
 
 /** Línea de detalle de control de acceso: «Control de acceso: Puertas: 4». */

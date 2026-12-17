@@ -24,9 +24,11 @@
 import {
   EMPTY_ACCESS_DETAIL,
   EMPTY_ALARM_DETAIL,
+  EMPTY_AUDIO_DETAIL,
   EMPTY_CAMERA_DETAIL,
   type AccessDetail,
   type AlarmDetail,
+  type AudioSystemDetail,
   type CameraDetail,
 } from "@/components/services/service-detail-options";
 import type { ServiceAreaZoneValue } from "@/components/services/service-lead";
@@ -34,12 +36,13 @@ import type { ContactPropertyTypeValue } from "@/modules/site/contact-requests.s
 
 export const WIZARD_DRAFT_KEY = "build-system-wizard-draft-v1";
 
-export type WizardNeedValue = "alarmas" | "camaras" | "control-acceso";
+export type WizardNeedValue = "alarmas" | "camaras" | "control-acceso" | "audio";
 
 export const WIZARD_NEED_VALUES: readonly WizardNeedValue[] = [
   "alarmas",
   "camaras",
   "control-acceso",
+  "audio",
 ];
 
 /** Valores de zona válidos (espejo de SERVICE_AREA_ZONES en service-lead). */
@@ -61,6 +64,7 @@ export type WizardDraft = {
   cameraDetail: CameraDetail;
   alarmDetail: AlarmDetail;
   accessDetail: AccessDetail;
+  audioDetail: AudioSystemDetail;
   notes: string;
   zone: ServiceAreaZoneValue | "";
   city: string;
@@ -138,6 +142,8 @@ export function parseWizardDraft(raw: string | null): WizardDraft | null {
     cameraDetail: sanitizeDetail(EMPTY_CAMERA_DETAIL, data.cameraDetail),
     alarmDetail: sanitizeDetail(EMPTY_ALARM_DETAIL, data.alarmDetail),
     accessDetail: sanitizeDetail(EMPTY_ACCESS_DETAIL, data.accessDetail),
+    // Borradores viejos sin este campo caen al vacío, como los demás.
+    audioDetail: sanitizeDetail(EMPTY_AUDIO_DETAIL, data.audioDetail),
     notes: asString(data.notes, 1200),
     zone,
     city: asString(data.city, 80),

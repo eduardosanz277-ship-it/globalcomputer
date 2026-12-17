@@ -32,6 +32,12 @@ export const CONTACT_SERVICE_OPTIONS = [
     labelEs: "Control de acceso",
     labelEn: "Access control",
   },
+  {
+    value: "audio",
+    tag: "servicio-audio",
+    labelEs: "Sistemas de audio",
+    labelEn: "Audio systems",
+  },
   { value: "otro", tag: "servicio-otro", labelEs: "Otro", labelEn: "Other" },
 ] as const;
 
