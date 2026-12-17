@@ -388,6 +388,64 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
     );
   }
 
+  // Navegación del paso (orden de Jose, 2026-12-16 19:38): el
+  // «Atrás» vivía SOLO al fondo del formulario y Jose nunca lo vio;
+  // retrocedía con el «Volver» del sitio o el atrás del navegador
+  // y salía completo del asistente. La fila vive ahora UNA sola
+  // vez, arriba, en una barra pegajosa bajo el progreso: «Atrás»
+  // (pastilla clara con flecha y texto) a la izquierda y
+  // «Continuar» / el envío a la derecha, visibles sin bajar en
+  // todos los pasos. La fila duplicada del fondo se eliminó a
+  // propósito: dos parejas idénticas de botones a la vista en los
+  // pasos cortos confunden más de lo que ayudan, y la barra
+  // pegajosa ya garantiza que avanzar o retroceder nunca obligue
+  // a bajar al fondo.
+  const stepNav = (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={goBack}
+        disabled={step === 0 || isSubmitting}
+        className="h-11 rounded-xl px-5 font-semibold"
+      >
+        <ArrowLeft className="mr-2 h-4 w-4" aria-hidden />
+        {t("servicePage.build.back")}
+      </Button>
+      {step < TOTAL_STEPS - 1 ? (
+        <Button
+          type="button"
+          onClick={goNext}
+          disabled={!canContinue()}
+          className="h-11 rounded-xl px-6 font-semibold"
+        >
+          {t("servicePage.build.continue")}
+          <ArrowRight className="ml-2 h-4 w-4" aria-hidden />
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          onClick={onSend}
+          disabled={isSubmitting || !turnstileToken}
+          aria-busy={isSubmitting}
+          className="h-11 rounded-xl px-6 font-semibold"
+        >
+          {isSubmitting ? (
+            <>
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
+              {t("servicePage.build.sending")}
+            </>
+          ) : (
+            <>
+              <SendHorizontal className="mr-2 h-4 w-4" aria-hidden />
+              {t("servicePage.build.send")}
+            </>
+          )}
+        </Button>
+      )}
+    </>
+  );
+
   return (
     <div className="rounded-2xl border border-border/60 bg-card p-5 shadow-soft sm:p-8">
       {/* Progreso */}
@@ -407,6 +465,21 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
             className="h-full rounded-full bg-primary transition-all duration-300"
             style={{ width: `${((step + 1) / TOTAL_STEPS) * 100}%` }}
           />
+        </div>
+      </div>
+
+      {/* Barra de navegación pegajosa: fondo sólido de la tarjeta y
+          borde inferior sutil para no tapar el contenido al bajar.
+          El `top` usa las constantes CSS del sitio (sin medición en
+          runtime, regla iOS de la casa): en móvil la banda «Volver»
+          no es pegajosa y solo cuenta el header; desde 640px la
+          banda sí lo es (51px) y se suma su altura. z-30 queda bajo
+          el header (z-50) y la banda «Volver» (z-40), y la barra es
+          interna a la tarjeta, así que no choca con la barra fija
+          inferior de las páginas de servicio ni con el chat. */}
+      <div className="sticky top-[var(--site-header-height)] z-30 -mx-5 mt-4 border-b border-border/60 bg-card px-5 py-3 sm:-mx-8 sm:top-[calc(var(--site-header-height)+var(--site-back-band-height))] sm:px-8">
+        <div className="flex items-center justify-between gap-3">
+          {stepNav}
         </div>
       </div>
 
@@ -844,51 +917,6 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
             </div>
           </div>
         )}
-      </div>
-
-      {/* Navegación */}
-      <div className="mt-8 flex items-center justify-between gap-3">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={goBack}
-            disabled={step === 0 || isSubmitting}
-            className="h-11 rounded-xl px-5 font-semibold"
-          >
-            <ArrowLeft className="mr-2 h-4 w-4" aria-hidden />
-            {t("servicePage.build.back")}
-          </Button>
-          {step < TOTAL_STEPS - 1 ? (
-            <Button
-              type="button"
-              onClick={goNext}
-              disabled={!canContinue()}
-              className="h-11 rounded-xl px-6 font-semibold"
-            >
-              {t("servicePage.build.continue")}
-              <ArrowRight className="ml-2 h-4 w-4" aria-hidden />
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              onClick={onSend}
-              disabled={isSubmitting || !turnstileToken}
-              aria-busy={isSubmitting}
-              className="h-11 rounded-xl px-6 font-semibold"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
-                  {t("servicePage.build.sending")}
-                </>
-              ) : (
-                <>
-                  <SendHorizontal className="mr-2 h-4 w-4" aria-hidden />
-                  {t("servicePage.build.send")}
-                </>
-              )}
-            </Button>
-          )}
       </div>
     </div>
   );
