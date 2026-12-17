@@ -3,12 +3,13 @@ import { createContactMessage } from "./contact-messages.service";
 
 /**
  * Persiste el envío del formulario de contacto en `contact_messages`.
+ * Devuelve el id del registro creado.
  */
 export async function createContactRequest(
   data: ContactRequestFormValues,
   options?: { isSpam?: boolean; spamReason?: string },
-): Promise<void> {
-  await createContactMessage({
+): Promise<string | null> {
+  return await createContactMessage({
     name: data.name,
     email: data.email,
     phone: data.phone ?? null,

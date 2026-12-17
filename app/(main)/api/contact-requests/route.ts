@@ -18,6 +18,10 @@ import {
   recordContactRequestSubmission,
 } from "@/modules/site/contact-request-rate-limit";
 import { createContactRequest } from "@/modules/site/contact-requests.service";
+import {
+  reconcilePendingLeadAlerts,
+  sendAndRecordLeadAlert,
+} from "@/lib/email/lead-alert";
 import { splitFullName, upsertGhlContact } from "@/lib/ghl";
 
 export async function POST(req: Request) {
@@ -93,7 +97,7 @@ export async function POST(req: Request) {
       );
     }
     await enforceContactRequestRateLimit(req, parsed.data.email);
-    await createContactRequest(parsed.data, {
+    const leadId = await createContactRequest(parsed.data, {
       isSpam: honeypotFilled,
       spamReason: honeypotFilled ? "honeypot" : undefined,
     });
@@ -104,6 +108,36 @@ export async function POST(req: Request) {
     // formulario. El asunto, el servicio y el tipo viajan también en texto
     // claro dentro de la nota.
     if (!honeypotFilled) {
+      // Aviso por correo a Jose de cada solicitud (orden del 2026-12-16:
+      // «que vayan TODOS a mi correo»). Va DESPUÉS de guardar el lead y
+      // con reintentos; sendAndRecordLeadAlert nunca lanza, así que un
+      // fallo del correo jamás tumba el envío del cliente. El estado
+      // del aviso queda persistido por lead y la reconciliación
+      // (cron + oportunista, abajo) reenvía los que queden pendientes.
+      if (leadId) {
+        const alertResult = await sendAndRecordLeadAlert(leadId, {
+          name: parsed.data.name,
+          email: parsed.data.email,
+          phone: parsed.data.phone,
+          subject: parsed.data.subject,
+          message: parsed.data.message,
+          service: parsed.data.service,
+          property_type: parsed.data.property_type,
+          sms_consent: parsed.data.sms_consent,
+        });
+        if (!alertResult.sent) {
+          console.error(
+            `[contact] aviso por correo no enviado tras ${alertResult.attempts} intentos; queda para reconciliación. Lead ${leadId}.`,
+          );
+        }
+        // Reconciliación oportunista: cada solicitud nueva reintenta
+        // los avisos recientes que consten sin enviar.
+        await reconcilePendingLeadAlerts({
+          excludeLeadId: leadId,
+          limit: 20,
+          minStaleMinutes: 10,
+        });
+      }
       const { firstName, lastName } = splitFullName(parsed.data.name);
       const serviceOption = getContactServiceOption(parsed.data.service);
       const propertyTypeOption = getContactPropertyTypeOption(

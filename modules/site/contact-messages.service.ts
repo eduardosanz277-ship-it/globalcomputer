@@ -48,10 +48,12 @@ function buildServiceDataBlock(payload: CreateContactMessagePayload): string {
 
 /**
  * Inserta un mensaje desde el formulario público (solo service role).
+ * Devuelve el id del registro creado (lo usa el aviso por correo para
+ * llevar el estado de envío por lead).
  */
 export async function createContactMessage(
   payload: CreateContactMessagePayload,
-): Promise<void> {
+): Promise<string | null> {
   const supabase = createSupabaseAdminClient();
   const baseRow = {
     name: payload.name.trim(),
@@ -64,13 +66,17 @@ export async function createContactMessage(
     spam_reason: payload.spamReason?.trim() || null,
   };
 
-  const { error } = await supabase.from("contact_messages").insert({
-    ...baseRow,
-    service: payload.service ?? null,
-    property_type: payload.propertyType ?? null,
-  });
+  const { data, error } = await supabase
+    .from("contact_messages")
+    .insert({
+      ...baseRow,
+      service: payload.service ?? null,
+      property_type: payload.propertyType ?? null,
+    })
+    .select("id")
+    .single();
 
-  if (!error) return;
+  if (!error) return (data?.id as string | undefined) ?? null;
 
   if (!isMissingColumnError(error)) {
     throw error;
@@ -79,12 +85,18 @@ export async function createContactMessage(
   // La migración de columnas aún no se aplicó en esta base: se reintenta sin
   // las columnas nuevas y los valores viajan estructurados al final del
   // mensaje, para no perderlos ni romper el envío.
-  const { error: retryError } = await supabase.from("contact_messages").insert({
-    ...baseRow,
-    message: baseRow.message + buildServiceDataBlock(payload),
-  });
+  const { data: retryData, error: retryError } = await supabase
+    .from("contact_messages")
+    .insert({
+      ...baseRow,
+      message: baseRow.message + buildServiceDataBlock(payload),
+    })
+    .select("id")
+    .single();
 
   if (retryError) {
     throw retryError;
   }
+
+  return (retryData?.id as string | undefined) ?? null;
 }
