@@ -485,7 +485,7 @@ export const en = {
       summary: {
         title: "Review your system",
         description:
-          "This is your selection. When you send it, an advisor prepares your case and contacts you for the free on-site estimate.",
+          "This is your selection. Review it and continue to leave your details: an advisor will prepare your case and contact you for the free on-site estimate.",
         protectLabel: "I want to protect",
         needsLabel: "I need",
         sizeLabel: "Approximate size",
@@ -842,7 +842,7 @@ export const en = {
       title: "Product comparison",
       emptyTitle: "No products to compare yet",
       emptyText:
-        "Tick the “Compare” box on two or more products in the listings and you will see their data and specifications side by side here.",
+        "Tick the “Compare” box on two or more products, in the listings or on each product page, and you will see their data and specifications side by side here.",
       needTwoText:
         "One more product to go: tick “Compare” on another product to see the comparison.",
       browseProducts: "Browse products",

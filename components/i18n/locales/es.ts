@@ -490,7 +490,7 @@ export const es = {
       summary: {
         title: "Revisa tu sistema",
         description:
-          "Así quedó tu selección. Al enviarla, un asesor prepara tu caso y te contacta para el estimado en sitio gratis.",
+          "Así quedó tu selección. Revísala y continúa para dejarnos tus datos: un asesor prepara tu caso y te contacta para el estimado en sitio gratis.",
         protectLabel: "Quiero proteger",
         needsLabel: "Necesito",
         sizeLabel: "Tamaño aproximado",
@@ -849,7 +849,7 @@ export const es = {
       title: "Comparación de productos",
       emptyTitle: "Todavía no hay productos para comparar",
       emptyText:
-        "Marca la casilla «Comparar» en dos o más productos de los listados y aquí verás sus datos y especificaciones lado a lado.",
+        "Marca la casilla «Comparar» en dos o más productos, en los listados o en la ficha de cada producto, y aquí verás sus datos y especificaciones lado a lado.",
       needTwoText:
         "Te falta un producto más: marca «Comparar» en otro producto para ver la comparación.",
       browseProducts: "Ver productos",

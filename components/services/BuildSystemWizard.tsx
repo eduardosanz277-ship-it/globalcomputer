@@ -426,7 +426,9 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
         // y solo se pide si es otra ciudad fuera de las zonas.
         return zone !== "";
       case 4:
-        return true; // se valida al continuar
+        // El resumen nunca frena: es solo revisión. Los datos de
+        // contacto (paso final) se validan al enviar, en `onSend`.
+        return true;
       default:
         return true;
     }
@@ -473,7 +475,9 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
     }
     // Sin bloqueo por zona (Jose, 2026-12-16 19:22): «otra ciudad»
     // continúa el flujo normal; la ciudad se evalúa al llegar el lead.
-    if (step === 4 && !validateContact()) return;
+    // Los datos de contacto ya no se validan aquí: viven en el paso
+    // final y se validan al enviar (ver `onSend`), para que el
+    // resumen (paso 5) se vea sin haberlos llenado.
     if (!canContinue()) return;
     advanceTo(step + 1);
   };
@@ -606,6 +610,14 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
 
   const onSend = async () => {
     if (isSubmitting || sent) return;
+    // La validación de contacto vive aquí desde el intercambio de
+    // pasos (2026-12-17): el resumen se revisa en el paso 5 sin
+    // datos, y los datos se piden y se validan en el paso final,
+    // al enviar. Si algo falta, los errores se pintan junto a cada
+    // campo y nada sale; el flujo diferido de Turnstile de abajo
+    // queda intacto (al llegar el token, el efecto vuelve a entrar
+    // por esta misma puerta).
+    if (!validateContact()) return;
     if (!turnstileToken) {
       // Sin token NO se pierde nada ni se bloquea en silencio: se
       // avisa junto al widget, se relanza el reto y el envío sale
@@ -1130,7 +1142,7 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
               ) : null}
             </div>
           </div>
-        ) : step === 4 ? (
+        ) : step === 5 ? (
           <div>
             <h2 className={cn(inter.className, "text-xl font-bold text-foreground sm:text-2xl")}>
               {t("servicePage.build.step5.title")}
@@ -1227,6 +1239,50 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
                 <span>{t("contactPage.smsConsentLabel")}</span>
               </label>
             </div>
+            {/* La verificación de humano vive en este paso final,
+                junto al botón de enviar (antes vivía en el resumen):
+                el flujo diferido de `onSend` hace scroll hasta esta
+                caja y el envío sale solo cuando el token llega. */}
+            <div className="mt-5" ref={turnstileBoxRef}>
+              <TurnstileFit
+                key={turnstileEpoch}
+                ref={turnstileRef}
+                siteKey={TURNSTILE_SITE_KEY}
+                onSuccess={(token) => {
+                  setTurnstileToken(token);
+                  setTurnstileFailed(false);
+                  setTurnstileNotice(false);
+                }}
+                onExpire={() => {
+                  setTurnstileToken(null);
+                  turnstileRef.current?.reset();
+                }}
+                onError={() => {
+                  setTurnstileToken(null);
+                  setTurnstileFailed(true);
+                }}
+                options={{
+                  theme: "light",
+                  language: locale === "es" ? "es" : "en",
+                  size: "flexible",
+                }}
+              />
+              {!turnstileToken && (turnstileFailed || turnstileNotice) ? (
+                <div
+                  role="alert"
+                  className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+                >
+                  <p>{t("servicePage.estimate.errors.turnstilePending")}</p>
+                  <button
+                    type="button"
+                    onClick={retryTurnstile}
+                    className="mt-2 font-semibold text-primary underline underline-offset-2"
+                  >
+                    {t("servicePage.estimate.errors.turnstileRetry")}
+                  </button>
+                </div>
+              ) : null}
+            </div>
           </div>
         ) : (
           <div>
@@ -1308,14 +1364,24 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
                       : zoneLabel}
                 </dd>
               </div>
-              <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
-                <dt className="font-semibold text-foreground">
-                  {t("servicePage.build.summary.contactLabel")}:
-                </dt>
-                <dd className="text-muted-foreground">
-                  {name} · {phone} · {email}
-                </dd>
-              </div>
+              {/* La línea de contacto solo se pinta si ya hay datos:
+                  el resumen va ANTES de pedirlos (paso 5 de 6), así
+                  que en la primera pasada no existen, y mostrarla
+                  vacía sería un renglón fantasma. Al volver atrás
+                  desde el paso de datos, aparece con lo ya escrito. */}
+              {name.trim() || phone.trim() || email.trim() ? (
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
+                  <dt className="font-semibold text-foreground">
+                    {t("servicePage.build.summary.contactLabel")}:
+                  </dt>
+                  <dd className="text-muted-foreground">
+                    {[name, phone, email]
+                      .map((part) => part.trim())
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </dd>
+                </div>
+              ) : null}
             </dl>
             {needs.includes("alarmas") ? (
               <p className="mt-4 rounded-xl border border-primary/25 bg-primary/[0.06] px-4 py-3 text-sm font-medium text-foreground">
@@ -1332,46 +1398,6 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
                 {t("servicePage.build.summary.outsideNote")}
               </p>
             ) : null}
-            <div className="mt-5" ref={turnstileBoxRef}>
-              <TurnstileFit
-                key={turnstileEpoch}
-                ref={turnstileRef}
-                siteKey={TURNSTILE_SITE_KEY}
-                onSuccess={(token) => {
-                  setTurnstileToken(token);
-                  setTurnstileFailed(false);
-                  setTurnstileNotice(false);
-                }}
-                onExpire={() => {
-                  setTurnstileToken(null);
-                  turnstileRef.current?.reset();
-                }}
-                onError={() => {
-                  setTurnstileToken(null);
-                  setTurnstileFailed(true);
-                }}
-                options={{
-                  theme: "light",
-                  language: locale === "es" ? "es" : "en",
-                  size: "flexible",
-                }}
-              />
-              {!turnstileToken && (turnstileFailed || turnstileNotice) ? (
-                <div
-                  role="alert"
-                  className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
-                >
-                  <p>{t("servicePage.estimate.errors.turnstilePending")}</p>
-                  <button
-                    type="button"
-                    onClick={retryTurnstile}
-                    className="mt-2 font-semibold text-primary underline underline-offset-2"
-                  >
-                    {t("servicePage.estimate.errors.turnstileRetry")}
-                  </button>
-                </div>
-              ) : null}
-            </div>
           </div>
         )}
       </div>
