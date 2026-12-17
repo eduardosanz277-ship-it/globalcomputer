@@ -37,6 +37,7 @@ import {
   STOREFRONT_CATALOG_DEFAULT_PAGE_SIZE,
   STOREFRONT_CATALOG_DEFAULT_QUERY,
   STOREFRONT_CATALOG_PAGE_SIZE_OPTIONS,
+  parseStorefrontCatalogQuery,
   writeStorefrontCatalogQuery,
   type StorefrontCatalogPageData,
   type StorefrontCatalogQuery,
@@ -164,9 +165,8 @@ function stickyStackHeightPx(): number {
  * completa (header + banda «Volver» + barra de migas), para que el
  * usuario siga deslizando desde ese producto.
  */
-function scrollToListingProductAnchor(slug: string): void {
+function findListingCard(slug: string): Element | null {
   const targetPath = `/products/${slug}`;
-  let card: Element | null = null;
   for (const anchor of document.querySelectorAll<HTMLAnchorElement>(
     'a[href^="/products/"]',
   )) {
@@ -177,10 +177,39 @@ function scrollToListingProductAnchor(slug: string): void {
       continue;
     }
     if (pathname === targetPath) {
-      card = anchor.closest("li") ?? anchor;
-      break;
+      return anchor.closest("li") ?? anchor;
     }
   }
+  return null;
+}
+
+/** Altura total que la pila pegajosa ocupa sobre el listado (con la barra de filtros). */
+function fullStickyStackPx(): number {
+  const toolbar = document.querySelector<HTMLElement>(
+    "[data-catalog-toolbar]",
+  );
+  return stickyStackHeightPx() + (toolbar ? toolbar.offsetHeight : 0);
+}
+
+/**
+ * ¿La tarjeta quedó con su parte superior TAPADA por la pila pegajosa?
+ * La restauración por `scrollY` guardado puede asentar la vista unos
+ * píxeles por encima de donde el cliente la dejó (la altura de la
+ * página cambia mientras cargan las imágenes y el navegador ancla el
+ * scroll), y la tarjeta abierta quedaba bajo la barra de filtros, sin
+ * foto ni marca (cazado en sesión en las rondas 25-28 al usar
+ * «Volver»). La comprobación es contra el borde inferior de la pila:
+ * si el inicio de la tarjeta está por encima de ese borde, está
+ * recortada aunque el `scrollY` sea «el guardado».
+ */
+function listingCardClippedBySticky(slug: string): boolean {
+  const card = findListingCard(slug);
+  if (!card) return false;
+  return card.getBoundingClientRect().top < fullStickyStackPx() - 4;
+}
+
+function scrollToListingProductAnchor(slug: string): void {
+  const card = findListingCard(slug);
   if (!card) return;
   /**
    * La tarjeta debe quedar bajo la pila pegajosa COMPLETA, incluida la
@@ -192,11 +221,7 @@ function scrollToListingProductAnchor(slug: string): void {
    * cambiar el tamaño de página. Su altura se mide del DOM porque
    * cambia con el ancho (una o dos filas) y no tiene variable CSS.
    */
-  const toolbar = document.querySelector<HTMLElement>(
-    "[data-catalog-toolbar]",
-  );
-  const stackHeight =
-    stickyStackHeightPx() + (toolbar ? toolbar.offsetHeight : 0);
+  const stackHeight = fullStickyStackPx();
   const top =
     card.getBoundingClientRect().top + window.scrollY - stackHeight - 8;
   window.scrollTo({ top: Math.max(0, top), behavior: "auto" });
@@ -633,12 +658,29 @@ function StorefrontProductCatalogInner({
        * sin la preferencia no queda en el historial. Al llegar, la
        * URL ya trae los parámetros, así que el efecto no se repite.
        */
-      const next = { ...query, ...patch, page: 0 };
-      const qs = writeStorefrontCatalogQuery(
-        next,
-        new URLSearchParams(searchParams),
-      ).toString();
-      window.location.replace(qs ? `${pathname}?${qs}` : pathname);
+      /**
+       * La URL destino se construye desde la URL REAL del navegador
+       * (su ruta canónica y sus parámetros tal cual están), no desde
+       * la `query` del servidor ni desde `usePathname()`: la ruta
+       * interna lleva el prefijo de idioma (`/es/products`) y una
+       * navegación de documento cruda a esa ruta redirige a la
+       * canónica PERDIENDO la query, y la `query` del servidor puede
+       * venir sin el texto buscado en el montaje que cruza de árbol.
+       * Así se perdió la búsqueda al entrar desde la home en la
+       * primera verificación de la ronda 28 (aterrizaje en
+       * `/products?sort=price_asc` sin `q`, con «Todos los
+       * productos»): la página nueva conserva TODO lo que el cliente
+       * pidió y solo suma la preferencia recordada.
+       */
+      const realParams = new URLSearchParams(window.location.search);
+      const next = {
+        ...parseStorefrontCatalogQuery(realParams),
+        ...patch,
+        page: 0,
+      };
+      const qs = writeStorefrontCatalogQuery(next, realParams).toString();
+      const base = window.location.pathname;
+      window.location.replace(qs ? `${base}?${qs}` : base);
     }
     // Solo al montar: la preferencia se aplica a la llegada, no en
     // cada cambio de la URL durante la visita.
@@ -1170,6 +1212,18 @@ function StorefrontProductCatalogInner({
           }
           /** La página quedó más corta que la posición guardada: ancla. */
           if (!userTookControl && maxScroll < entry.y - 80 && entry.slug) {
+            scrollToListingProductAnchor(entry.slug);
+          } else if (
+            !userTookControl &&
+            entry.slug &&
+            listingCardClippedBySticky(entry.slug)
+          ) {
+            /**
+             * Posición restaurada pero con la tarjeta abierta recortada
+             * bajo la pila pegajosa (rondas 25-28): se baja lo justo
+             * para que la tarjeta se vea desde su inicio, que es donde
+             * el cliente la dejó al tocarla.
+             */
             scrollToListingProductAnchor(entry.slug);
           }
         }
