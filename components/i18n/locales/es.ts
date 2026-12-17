@@ -527,6 +527,47 @@ export const es = {
         description:
           "Busca cada equipo por su referencia o modelo, agrégalo con su cantidad y mira el precio en vivo. Al final compras solo los equipos o nos pides la cotización de la instalación.",
       },
+      steps: {
+        camCountTitle: "¿Cuántas cámaras necesitas?",
+        camCountDescription:
+          "Escribe la cantidad exacta. Al elegirlas por referencia llevamos la cuenta por ti, sin obligarte a nada.",
+        camCountSkip: "Lo defino al elegirlas",
+        camPickTitle: "Elige tus cámaras por referencia",
+        camPickDescription:
+          "Escribe la referencia o el modelo exacto y agrega cada cámara con su cantidad.",
+        progressOf: "Llevas {chosen} de {declared} cámaras",
+        progressChosenOnly: "Llevas {chosen} cámaras en tu sistema",
+        progressDone:
+          "Ya completaste la cantidad que pusiste. Puedes seguir agregando si necesitas más.",
+        progressOver:
+          "Te pasaste de la cantidad que pusiste: ajusta aquí o sigue, al cotizar lo revisamos contigo.",
+        recorderTitle: "Elige tu grabador (NVR / DVR)",
+        recorderDescription:
+          "Busca el grabador por su referencia. Debe alcanzar para todas tus cámaras.",
+        storageTitle: "Almacenamiento: el disco duro",
+        storageDescription:
+          "Elige la capacidad del disco para guardar tus grabaciones. Los discos se eligen por capacidad, sin marca fija: al instalar usamos discos para videovigilancia de la mejor opción disponible en el momento.",
+        storageNone: "Sin disco",
+        storageHave: "Ya tengo disco",
+        storageOptional:
+          "Si no necesitas disco ahora, continúa: puedes definirlo al cotizar la instalación.",
+        accessoriesTitle: "Cables, fuentes y accesorios",
+        accessoriesDescription:
+          "Agrega por referencia lo que falte: cables, fuentes, soportes y conectores.",
+        optionalStep:
+          "Este paso es opcional: si no necesitas nada más, continúa.",
+        alarmPickTitle: "Arma tu alarma por referencias",
+        alarmPickDescription:
+          "Busca cada componente por su referencia: panel, sensores, teclado y sirenas, y agrégalo con su cantidad.",
+        accessPickTitle: "Arma tu control de acceso por referencias",
+        accessPickDescription:
+          "Busca cada equipo por su referencia: lectores, controladores, cerraduras y botones, y agrégalo con su cantidad.",
+        summaryTitle: "Tu sistema",
+        summaryDescription:
+          "Revisa tu lista completa con cantidades y precios. Al final compras solo los equipos o nos pides la cotización de la instalación.",
+        viewSummary: "Ver mi sistema",
+        stripItems: "{count} productos",
+      },
       search: {
         label: "Busca por referencia o modelo",
         placeholder: "Escribe la referencia: DS-2CD2143G0-I, HUB2PLUS…",

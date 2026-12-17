@@ -522,6 +522,47 @@ export const en = {
         description:
           "Look up each piece of equipment by its reference or model, add it with its quantity and watch the live price. At the end, buy just the equipment or ask us for the installation quote.",
       },
+      steps: {
+        camCountTitle: "How many cameras do you need?",
+        camCountDescription:
+          "Type the exact amount. As you pick them by reference we keep count for you, without forcing anything.",
+        camCountSkip: "I'll decide while I pick them",
+        camPickTitle: "Pick your cameras by reference",
+        camPickDescription:
+          "Type the exact reference or model and add each camera with its quantity.",
+        progressOf: "You have {chosen} of {declared} cameras",
+        progressChosenOnly: "You have {chosen} cameras in your system",
+        progressDone:
+          "You've reached the amount you set. You can keep adding if you need more.",
+        progressOver:
+          "You're over the amount you set: adjust here or keep going, we'll review it with you in the quote.",
+        recorderTitle: "Pick your recorder (NVR / DVR)",
+        recorderDescription:
+          "Look up the recorder by its reference. It must cover all your cameras.",
+        storageTitle: "Storage: the hard drive",
+        storageDescription:
+          "Pick the drive capacity for your recordings. Drives are chosen by capacity, with no fixed brand: at installation we use surveillance drives from the best option available at the time.",
+        storageNone: "No hard drive",
+        storageHave: "I already have a drive",
+        storageOptional:
+          "If you don't need a drive now, just continue: you can decide it in the installation quote.",
+        accessoriesTitle: "Cables, power supplies and accessories",
+        accessoriesDescription:
+          "Add by reference whatever is missing: cables, power supplies, mounts and connectors.",
+        optionalStep:
+          "This step is optional: if you don't need anything else, just continue.",
+        alarmPickTitle: "Build your alarm by references",
+        alarmPickDescription:
+          "Look up each component by its reference: panel, sensors, keypad and sirens, and add it with its quantity.",
+        accessPickTitle: "Build your access control by references",
+        accessPickDescription:
+          "Look up each device by its reference: readers, controllers, locks and buttons, and add it with its quantity.",
+        summaryTitle: "Your system",
+        summaryDescription:
+          "Review your full list with quantities and prices. At the end, buy just the equipment or ask us for the installation quote.",
+        viewSummary: "View my system",
+        stripItems: "{count} products",
+      },
       search: {
         label: "Search by reference or model",
         placeholder: "Type the reference: DS-2CD2143G0-I, HUB2PLUS…",

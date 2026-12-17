@@ -147,6 +147,126 @@ export function selfBuildTotal(items: SelfBuildItem[]): number {
   ) / 100;
 }
 
+/* ---------------- Flujo guiado por pasos (Jose, 2026-12-16 23:04) ---------------- */
+
+/**
+ * Reconstrucción pedida por Jose tras entrar él mismo a la página:
+ * la vía deja de ser un buscador suelto con pestañas y pasa a ser
+ * un flujo GUIADO POR PASOS, hermano del asistente «No sé qué
+ * necesito» (misma tarjeta, misma barra Atrás/Continuar, mismo
+ * aspecto), pero resolviendo cada paso de equipos con productos
+ * exactos por referencia. El orden lo dictó Jose: tipo de lugar,
+ * qué vas a armar, y por sistema su secuencia (en cámaras:
+ * cantidad, referencias, grabador, almacenamiento, accesorios).
+ *
+ * Aquí vive la lógica pura del flujo (orden de pasos, ámbito de
+ * búsqueda de cada paso y contador de cámaras) para probarla por
+ * ejecución; el componente solo la pinta.
+ */
+
+/** Sistemas que esta vía puede armar (el audio sigue fuera). */
+export type SelfBuildSystem = "camaras" | "alarmas" | "acceso";
+
+/** Orden fijo de las secuencias cuando se marca más de un sistema. */
+export const SELF_BUILD_SYSTEM_ORDER: readonly SelfBuildSystem[] = [
+  "camaras",
+  "alarmas",
+  "acceso",
+];
+
+export type SelfBuildStepId =
+  | "place"
+  | "systems"
+  | "cam-count"
+  | "cam-pick"
+  | "cam-recorder"
+  | "cam-storage"
+  | "cam-accessories"
+  | "alarm-pick"
+  | "access-pick"
+  | "summary";
+
+/**
+ * La lista de pasos según los sistemas marcados: lugar y sistemas
+ * siempre abren; cada sistema marcado aporta su secuencia en el
+ * orden fijo (cámaras, alarmas, acceso); el resumen cierra.
+ */
+export function buildSelfBuildSteps(
+  systems: readonly SelfBuildSystem[],
+): SelfBuildStepId[] {
+  const steps: SelfBuildStepId[] = ["place", "systems"];
+  if (systems.includes("camaras")) {
+    steps.push(
+      "cam-count",
+      "cam-pick",
+      "cam-recorder",
+      "cam-storage",
+      "cam-accessories",
+    );
+  }
+  if (systems.includes("alarmas")) steps.push("alarm-pick");
+  if (systems.includes("acceso")) steps.push("access-pick");
+  steps.push("summary");
+  return steps;
+}
+
+/** Pasos que se resuelven buscando productos por referencia. */
+export type SelfBuildPickStepId =
+  | "cam-pick"
+  | "cam-recorder"
+  | "cam-accessories"
+  | "alarm-pick"
+  | "access-pick";
+
+/**
+ * Ámbito de búsqueda de cada paso de equipos: el buscador del paso
+ * solo puede traer productos de SU familia (en el paso de cámaras
+ * también valen los kits, que son sistemas de cámaras; el contador
+ * de cantidad solo cuenta cámaras sueltas). El ámbito «camaras»
+ * del API cubre cámaras, grabadores, kits y almacenamiento, y el
+ * filtro por familia deja el paso en lo suyo.
+ */
+export const SELF_BUILD_STEP_SEARCH: Record<
+  SelfBuildPickStepId,
+  { scope: "all" | "camaras" | "alarmas" | "acceso"; families: readonly SelfBuildFamily[] }
+> = {
+  "cam-pick": { scope: "camaras", families: ["camaras", "kits"] },
+  "cam-recorder": { scope: "camaras", families: ["grabadores"] },
+  "cam-accessories": { scope: "all", families: ["accesorios"] },
+  "alarm-pick": { scope: "alarmas", families: ["alarmas"] },
+  "access-pick": { scope: "acceso", families: ["acceso"] },
+};
+
+/** Deja en la lista solo los productos de la familia del paso. */
+export function filterProductsForStep<T extends { family: SelfBuildFamily }>(
+  products: readonly T[],
+  step: SelfBuildPickStepId,
+): T[] {
+  const families = SELF_BUILD_STEP_SEARCH[step].families;
+  return products.filter((p) => families.includes(p.family));
+}
+
+/**
+ * Contador del paso de cámaras: cuántas cámaras sueltas lleva el
+ * cliente contra la cantidad que declaró. Los kits NO cuentan
+ * como cámaras sueltas (su cantidad de cámaras es otra cosa) y una
+ * cantidad declarada de 0 o ausente significa «sin meta»: el
+ * contador informa, nunca bloquea.
+ */
+export function selfBuildCameraProgress(
+  items: SelfBuildItem[],
+  declaredCount: number | null,
+): { chosen: number; declared: number | null } {
+  const chosen = items
+    .filter((i) => i.family === "camaras")
+    .reduce((sum, i) => sum + i.qty, 0);
+  const declared =
+    typeof declaredCount === "number" && declaredCount > 0
+      ? Math.floor(declaredCount)
+      : null;
+  return { chosen, declared };
+}
+
 /* ------------------------- Borrador persistente ------------------------ */
 
 export const SELF_BUILD_DRAFT_KEY = "self-build-draft-v1";
@@ -157,6 +277,18 @@ export type SelfBuildDraft = {
   disks: SelfBuildDiskLine[];
   /** Puerta de autoselección aceptada en esta sesión. */
   gatePassed: boolean;
+  /** Paso actual del flujo guiado (índice sobre buildSelfBuildSteps). */
+  stepIndex: number;
+  /** ¿El cliente ya eligió casa/negocio en el paso 1 del flujo? */
+  placeChosen: boolean;
+  /** Sistemas marcados en el paso 2, en el orden fijo de la vía. */
+  systems: SelfBuildSystem[];
+  /** Cantidad de cámaras declarada en su paso; null = sin declarar. */
+  cameraCount: number | null;
+  /** Marcó «Lo defino al elegirlas» en el paso de cantidad. */
+  cameraCountSkipped: boolean;
+  /** Elección del paso de almacenamiento cuando no hay línea de disco. */
+  storageChoice: "none" | "have" | null;
   /** Datos del formulario de cotización: se guardan como en el asistente, para no perderlos al salir y volver. */
   name: string;
   phone: string;
@@ -172,6 +304,12 @@ export function createEmptySelfBuildDraft(): SelfBuildDraft {
     items: [],
     disks: [],
     gatePassed: false,
+    stepIndex: 0,
+    placeChosen: false,
+    systems: [],
+    cameraCount: null,
+    cameraCountSkipped: false,
+    storageChoice: null,
     name: "",
     phone: "",
     email: "",
@@ -280,10 +418,32 @@ export function parseSelfBuildDraft(raw: string | null): SelfBuildDraft | null {
       });
     }
   }
+  const systems: SelfBuildSystem[] = [];
+  if (Array.isArray(data.systems)) {
+    for (const value of SELF_BUILD_SYSTEM_ORDER) {
+      if (data.systems.includes(value)) systems.push(value);
+    }
+  }
+  const stepIndexRaw =
+    typeof data.stepIndex === "number" ? Math.floor(data.stepIndex) : 0;
+  const cameraCountRaw =
+    typeof data.cameraCount === "number" ? Math.floor(data.cameraCount) : null;
   return {
     items,
     disks,
     gatePassed: data.gatePassed === true,
+    stepIndex: Math.min(Math.max(stepIndexRaw, 0), 20),
+    placeChosen: data.placeChosen === true,
+    systems,
+    cameraCount:
+      cameraCountRaw !== null && cameraCountRaw >= 1 && cameraCountRaw <= 99
+        ? cameraCountRaw
+        : null,
+    cameraCountSkipped: data.cameraCountSkipped === true,
+    storageChoice:
+      data.storageChoice === "none" || data.storageChoice === "have"
+        ? data.storageChoice
+        : null,
     name: asString(data.name, 100),
     phone: asString(data.phone, 40),
     email: asString(data.email, 160),

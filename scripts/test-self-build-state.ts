@@ -8,17 +8,21 @@
  */
 import {
   SELF_BUILD_DISK_OPTIONS,
+  SELF_BUILD_STEP_SEARCH,
+  buildSelfBuildSteps,
   composeSelfBuildLead,
   composeSelfBuildShareText,
   createEmptySelfBuildDraft,
   diskLineName,
   diskOptionPrice,
+  filterProductsForStep,
   isSelfBuildLeadSubject,
   looksLikeReference,
   parseSelfBuildDraft,
   parseSelfBuildLeadMessage,
   quoteSheetRows,
   selfBuildCapacityWarning,
+  selfBuildCameraProgress,
   selfBuildDisksTotal,
   selfBuildGrandTotal,
   selfBuildLeadService,
@@ -438,6 +442,180 @@ check(
 check(
   "servicio del lead: solo discos → camaras",
   selfBuildLeadService([], diskLines) === "camaras",
+);
+
+/* --------------------- Flujo guiado por pasos (reconstrucción) --------------------- */
+console.log("== Flujo guiado por pasos ==");
+check(
+  "sin sistemas: lugar, sistemas, resumen (3 pasos)",
+  JSON.stringify(buildSelfBuildSteps([])) ===
+    JSON.stringify(["place", "systems", "summary"]),
+);
+check(
+  "solo cámaras: la secuencia completa de Jose en orden",
+  JSON.stringify(buildSelfBuildSteps(["camaras"])) ===
+    JSON.stringify([
+      "place",
+      "systems",
+      "cam-count",
+      "cam-pick",
+      "cam-recorder",
+      "cam-storage",
+      "cam-accessories",
+      "summary",
+    ]),
+);
+check(
+  "solo alarmas: un paso de componentes, sin pasos inventados",
+  JSON.stringify(buildSelfBuildSteps(["alarmas"])) ===
+    JSON.stringify(["place", "systems", "alarm-pick", "summary"]),
+);
+check(
+  "solo acceso: un paso de equipos",
+  JSON.stringify(buildSelfBuildSteps(["acceso"])) ===
+    JSON.stringify(["place", "systems", "access-pick", "summary"]),
+);
+check(
+  "los tres sistemas: cámaras, alarmas, acceso, en ese orden aunque se marquen al revés",
+  JSON.stringify(buildSelfBuildSteps(["acceso", "alarmas", "camaras"])) ===
+    JSON.stringify([
+      "place",
+      "systems",
+      "cam-count",
+      "cam-pick",
+      "cam-recorder",
+      "cam-storage",
+      "cam-accessories",
+      "alarm-pick",
+      "access-pick",
+      "summary",
+    ]),
+);
+check(
+  "ámbitos de búsqueda por paso: cámaras/grabadores en su ámbito, accesorios en todo",
+  SELF_BUILD_STEP_SEARCH["cam-pick"].scope === "camaras" &&
+    SELF_BUILD_STEP_SEARCH["cam-recorder"].scope === "camaras" &&
+    SELF_BUILD_STEP_SEARCH["cam-accessories"].scope === "all" &&
+    SELF_BUILD_STEP_SEARCH["alarm-pick"].scope === "alarmas" &&
+    SELF_BUILD_STEP_SEARCH["access-pick"].scope === "acceso",
+);
+
+const mkProduct = (
+  family: SelfBuildItem["family"],
+  sku: string,
+): import("@/modules/catalog/build-system.service").BuildSystemProduct => ({
+  id: `id-${sku}`,
+  sku,
+  name: `Producto ${sku}`,
+  brand: "Marca",
+  family,
+  price: 100,
+  stock: 5,
+  imageUrl: null,
+  slug: sku.toLowerCase(),
+  channels: null,
+  hasVariants: false,
+  defaultVariant: null,
+});
+const mixedResults = [
+  mkProduct("camaras", "CAM-1"),
+  mkProduct("kits", "KIT-1"),
+  mkProduct("grabadores", "NVR-1"),
+  mkProduct("accesorios", "ACC-1"),
+  mkProduct("alarmas", "ALM-1"),
+];
+check(
+  "el paso de cámaras solo deja cámaras y kits (nada de grabadores)",
+  filterProductsForStep(mixedResults, "cam-pick")
+    .map((p) => p.sku)
+    .join(",") === "CAM-1,KIT-1",
+);
+check(
+  "el paso de grabador solo deja grabadores",
+  filterProductsForStep(mixedResults, "cam-recorder")
+    .map((p) => p.sku)
+    .join(",") === "NVR-1",
+);
+check(
+  "el paso de accesorios solo deja accesorios",
+  filterProductsForStep(mixedResults, "cam-accessories")
+    .map((p) => p.sku)
+    .join(",") === "ACC-1",
+);
+check(
+  "el paso de alarmas solo deja alarmas",
+  filterProductsForStep(mixedResults, "alarm-pick")
+    .map((p) => p.sku)
+    .join(",") === "ALM-1",
+);
+
+/* Contador de cámaras contra la cantidad declarada */
+check(
+  "contador: suma las cantidades de la familia cámaras (4 + 2 = 6 de 6)",
+  (() => {
+    const p = selfBuildCameraProgress(items, 6);
+    return p.chosen === 6 && p.declared === 6;
+  })(),
+);
+check(
+  "contador: los kits NO cuentan como cámaras elegidas",
+  selfBuildCameraProgress(
+    [{ ...cam, family: "kits" as const, qty: 3 }],
+    6,
+  ).chosen === 0,
+);
+check(
+  "contador: sin cantidad declarada (null o 0) no hay meta, solo el conteo",
+  selfBuildCameraProgress(items, null).declared === null &&
+    selfBuildCameraProgress(items, 0).declared === null &&
+    selfBuildCameraProgress(items, null).chosen === 6,
+);
+
+/* El borrador nuevo: paso, sistemas y campos del flujo sobreviven */
+const flowDraft = createEmptySelfBuildDraft();
+flowDraft.stepIndex = 3;
+flowDraft.placeChosen = true;
+flowDraft.systems = ["camaras", "alarmas"];
+flowDraft.cameraCount = 6;
+flowDraft.cameraCountSkipped = false;
+flowDraft.storageChoice = "have";
+const restoredFlow = parseSelfBuildDraft(serializeSelfBuildDraft(flowDraft));
+check(
+  "borrador del flujo: paso, sistemas y campos nuevos ida y vuelta",
+  restoredFlow?.stepIndex === 3 &&
+    restoredFlow?.placeChosen === true &&
+    restoredFlow?.systems.join(",") === "camaras,alarmas" &&
+    restoredFlow?.cameraCount === 6 &&
+    restoredFlow?.storageChoice === "have",
+  JSON.stringify(restoredFlow),
+);
+const legacyDraft = parseSelfBuildDraft(
+  JSON.stringify({ items: [], gatePassed: true }),
+);
+check(
+  "borrador viejo (sin campos del flujo) se lee con valores seguros",
+  legacyDraft !== null &&
+    legacyDraft.stepIndex === 0 &&
+    legacyDraft.systems.length === 0 &&
+    legacyDraft.cameraCount === null &&
+    legacyDraft.storageChoice === null,
+);
+const badFlow = parseSelfBuildDraft(
+  JSON.stringify({
+    items: [],
+    stepIndex: 500,
+    systems: ["camaras", "audio", "alarmas"],
+    cameraCount: 250,
+    storageChoice: "quizas",
+  }),
+);
+check(
+  "borrador del flujo corrupto se sanea (paso acotado, audio fuera, cantidad fuera de rango descartada)",
+  badFlow?.stepIndex === 20 &&
+    badFlow?.systems.join(",") === "camaras,alarmas" &&
+    badFlow?.cameraCount === null &&
+    badFlow?.storageChoice === null,
+  JSON.stringify(badFlow),
 );
 
 console.log(
