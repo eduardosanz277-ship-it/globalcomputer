@@ -383,6 +383,7 @@ export const es = {
         notSureCount: "No sé la cantidad",
         lessLabel: "Menos",
         moreLabel: "Más",
+        countLabel: "Cantidad: toca y escribe el número si quieres",
         accessTitle: "Detalle de control de acceso",
         doorsLabel: "¿Cuántas puertas quieres controlar?",
       },

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { BellRing, KeyRound, Minus, Plus, Video } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -115,6 +116,17 @@ const STEPPER_BUTTON_CLASS = (disabled: boolean) =>
  * «−» o a 1 con «+». Con «No sé la cantidad» marcado (alarma y
  * acceso), el contador se atenúa y tocar cualquiera de sus botones
  * lo desmarca y empieza a contar.
+ *
+ * El número central TAMBIÉN se puede escribir a mano (Jose,
+ * 2026-12-16 19:37: «colocar el número manual, si la persona no
+ * quiere dar 20 veces más»): es un campo editable con el mismo
+ * aspecto del número (grande, azul, centrado, sin caja de
+ * formulario), teclado numérico en móvil. Solo acepta dígitos y
+ * al confirmar (salir del campo o Enter) se ajusta al rango
+ * 0–99; si queda vacío o inválido, vuelve al valor anterior (o a
+ * «sin tocar»). Escribir en el campo desmarca «No sé la cantidad»
+ * igual que tocar +/−, y el valor que llega al lead es el número
+ * exacto, venga de los botones o del teclado.
  */
 function CountStepper({
   value,
@@ -131,6 +143,12 @@ function CountStepper({
   lessLabel: string;
   moreLabel: string;
 }) {
+  const { t } = useI18n();
+  // Borrador mientras el cliente escribe el número a mano; null = no
+  // está editando y se muestra el valor confirmado.
+  const [draft, setDraft] = useState<string | null>(null);
+  // Escape cancela la edición: el blur que sigue no debe confirmar.
+  const cancelNextCommit = useRef(false);
   const isNotSure = value === NOT_SURE_COUNT;
   // Un valor heredado «17+» se lee como 17 para poder seguir contando.
   const numeric =
@@ -146,6 +164,29 @@ function CountStepper({
   const increase = () => {
     if (numeric === null) onChange("1");
     else if (numeric < COUNT_MAX) onChange(String(numeric + 1));
+  };
+  const startEditing = (selectAll: boolean) => (e: React.FocusEvent<HTMLInputElement>) => {
+    // Escribir desmarca «No sé la cantidad», igual que tocar +/−.
+    if (isNotSure) onChange("");
+    setDraft(numeric === null ? "" : String(numeric));
+    if (selectAll) e.target.select();
+  };
+  const handleDraftChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    // Solo dígitos (máx. 3 caracteres; el rango se ajusta al confirmar).
+    setDraft(e.target.value.replace(/\D/g, "").slice(0, 3));
+  };
+  const commitDraft = () => {
+    if (draft === null) return;
+    setDraft(null);
+    if (cancelNextCommit.current) {
+      cancelNextCommit.current = false;
+      return; // edición cancelada con Escape: vuelve al valor anterior
+    }
+    if (draft === "") return; // vacío al salir: vuelve al valor anterior
+    const parsed = Number(draft);
+    if (Number.isNaN(parsed)) return; // inválido: vuelve al valor anterior
+    const clamped = Math.min(COUNT_MAX, Math.max(0, parsed));
+    if (clamped !== numeric) onChange(String(clamped));
   };
   return (
     <div>
@@ -164,15 +205,36 @@ function CountStepper({
         >
           <Minus className="h-6 w-6" strokeWidth={2.5} aria-hidden />
         </button>
-        <span
-          aria-live="polite"
+        <input
+          type="text"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          enterKeyHint="done"
+          autoComplete="off"
+          aria-label={t("servicePage.estimate.details.countLabel")}
+          value={draft !== null ? draft : numeric === null ? "" : String(numeric)}
+          placeholder="–"
+          onFocus={startEditing(true)}
+          onChange={handleDraftChange}
+          onBlur={commitDraft}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              e.currentTarget.blur();
+            } else if (e.key === "Escape") {
+              cancelNextCommit.current = true;
+              e.currentTarget.blur();
+            }
+          }}
           className={cn(
-            "min-w-0 flex-1 text-center text-[28px] font-bold tabular-nums leading-none",
-            numeric === null ? "text-muted-foreground/60" : "text-primary",
+            "min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-center text-[28px] font-bold tabular-nums leading-none outline-none",
+            "placeholder:font-bold placeholder:text-muted-foreground/60",
+            "focus:ring-0",
+            numeric === null && draft === null
+              ? "text-muted-foreground/60"
+              : "text-primary",
           )}
-        >
-          {numeric === null ? "–" : numeric}
-        </span>
+        />
         <button
           type="button"
           onClick={increase}

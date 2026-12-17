@@ -379,6 +379,7 @@ export const en = {
         notSureCount: "I don't know the amount",
         lessLabel: "Less",
         moreLabel: "More",
+        countLabel: "Quantity: tap and type the number if you prefer",
         accessTitle: "Access control details",
         doorsLabel: "How many doors do you want to control?",
       },
