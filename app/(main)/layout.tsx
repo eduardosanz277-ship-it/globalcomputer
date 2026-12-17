@@ -5,6 +5,7 @@ import { Inter, Outfit, Roboto } from "next/font/google";
 import { ScrollToTopOnPathname } from "@/components/ScrollToTopOnPathname";
 import { AppLoadingListener } from "@/components/AppLoadingListener";
 import { ConditionalSiteHeader } from "@/components/marketing/ConditionalSiteHeader";
+import { ActAsBanner } from "@/components/staff/ActAsBanner";
 import { StorefrontGlobalBackLink } from "@/components/store/StorefrontGlobalBackLink";
 import { ConditionalSiteFooter } from "@/components/marketing/ConditionalSiteFooter";
 import { HomeBackToTopButton } from "@/components/marketing/HomeBackToTopButton";
@@ -174,6 +175,12 @@ export default async function RootLayout({
           <AppLoadingListener />
           <PendingCheckoutReconciler />
           <ScrollToTopOnPathname />
+          {user?.actingAs ? (
+            <ActAsBanner
+              clientName={user.fullName ?? ""}
+              clientEmail={user.email}
+            />
+          ) : null}
           <ConditionalSiteHeader user={user} initialNavData={navData} />
           <StorefrontGlobalBackLink />
           <main

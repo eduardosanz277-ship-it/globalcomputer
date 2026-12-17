@@ -233,7 +233,7 @@ export async function verifyLoginOtpService(
   rawEmail: string,
   rawCode: string,
   localeInput?: unknown,
-) {
+): Promise<{ isStaff: boolean }> {
   const locale = recognizedAppLocale(localeInput) ?? (await getServerLocale());
   const parsed = emailOtpVerifySchema.safeParse({
     email: rawEmail.trim().toLowerCase(),
@@ -249,7 +249,7 @@ export async function verifyLoginOtpService(
     throw mapVerifyOtpError(error, locale);
   }
 
-  const user = await repoGetSessionUser();
+  const user = await repoGetSessionUser({ skipActAs: true });
   if (user?.role === "ADMIN") {
     await repoLogout();
     throw new Error(translate(locale, "login.errors.adminPortalRequired"));
@@ -267,6 +267,9 @@ export async function verifyLoginOtpService(
   }
 
   await syncProfileAfterLoginService();
+  // El personal entra por este mismo login, sin ninguna señal visible:
+  // la acción de login usa esta marca solo para llevarlo a su consola.
+  return { isStaff: user?.isStaff === true };
 }
 
 export async function registerService(
@@ -428,6 +431,27 @@ export async function getCurrentUserStrictService() {
 export async function ensureAdminUserService() {
   const user = await getCurrentUserStrictService();
   if (!user || user.role !== "ADMIN") {
+    throw new Error("Unauthorized");
+  }
+  return user;
+}
+
+/**
+ * Usuario REAL de la sesión, ignorando el modo «actuar por el cliente»:
+ * es quien decide si la sesión es del personal. Para guards y para la
+ * consola del personal; nunca para precios ni para el carrito.
+ */
+export async function getRealUserService() {
+  return repoGetSessionUser({ skipActAs: true });
+}
+
+/** Exige sesión del personal (rol STAFF provisionado por administración). */
+export async function ensureStaffUserService() {
+  const user = await repoGetSessionUser({
+    skipActAs: true,
+    throwOnNetworkError: true,
+  });
+  if (!user || user.isStaff !== true) {
     throw new Error("Unauthorized");
   }
   return user;

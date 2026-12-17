@@ -15,6 +15,11 @@ import {
   extractErrorMessage,
   isNetworkActionError,
 } from "@/lib/errors/network-action-error";
+import {
+  isStaffAppMetadata,
+  parseActAsCookieValue,
+  STAFF_ACT_AS_COOKIE,
+} from "@/lib/staff-act-as";
 import { rethrowTaggingNetworkError } from "@/lib/errors/rsc-network-error";
 import { REGISTER_BUSINESS_ERROR } from "./auth.errors";
 
@@ -428,6 +433,7 @@ type CookieAuthUser = {
   id: string;
   email?: string | null;
   user_metadata?: Record<string, unknown> | null;
+  app_metadata?: Record<string, unknown> | null;
 };
 
 const AUTH_COOKIE_CHUNK = /^(sb-.+-auth-token)(?:\.(\d+))?$/;
@@ -520,10 +526,95 @@ async function readDevAuthUserFromCookies(): Promise<CookieAuthUser | null> {
     payload.user_metadata && typeof payload.user_metadata === "object"
       ? (payload.user_metadata as Record<string, unknown>)
       : null;
+  const appMetadata =
+    payload.app_metadata && typeof payload.app_metadata === "object"
+      ? (payload.app_metadata as Record<string, unknown>)
+      : null;
   return {
     id,
     email: typeof payload.email === "string" ? payload.email : null,
     user_metadata: metadata,
+    app_metadata: appMetadata,
+  };
+}
+
+/**
+ * Cuenta especial del personal (súper cuenta): si el usuario real es
+ * STAFF y trae la cookie de «actuar por» válida para él, la sesión
+ * efectiva pasa a ser la del cliente elegido (su id, su rol, sus
+ * precios, su historial), con el empleado identificado en `actingAs`
+ * para la auditoría. El destino solo puede ser CLIENT o BUSINESS:
+ * jamás ADMIN ni otro miembro del personal. Sin cookie válida, la
+ * sesión es la del propio empleado, marcada con `isStaff`.
+ */
+async function applyStaffActAs(
+  realUser: SessionUser,
+  appMetadata: Record<string, unknown> | null | undefined,
+  skipActAs: boolean,
+): Promise<SessionUser> {
+  const isStaff = isStaffAppMetadata(appMetadata);
+  if (!isStaff) {
+    return { ...realUser, isStaff: false, actingAs: null };
+  }
+  if (skipActAs) {
+    return { ...realUser, isStaff: true, actingAs: null };
+  }
+
+  let targetId: string | null = null;
+  try {
+    const jar = await cookies();
+    targetId = parseActAsCookieValue(
+      jar.get(STAFF_ACT_AS_COOKIE)?.value,
+      realUser.id,
+    );
+  } catch {
+    targetId = null;
+  }
+  if (!targetId) {
+    return { ...realUser, isStaff: true, actingAs: null };
+  }
+
+  const admin = createSupabaseAdminClient();
+  const [{ data: profile }, targetAuth] = await Promise.all([
+    admin
+      .from("profiles")
+      .select("full_name, role, business_registration_status")
+      .eq("id", targetId)
+      .maybeSingle(),
+    admin.auth.admin.getUserById(targetId),
+  ]);
+  const targetRole = normalizeRole(profile?.role ?? null);
+  const targetUser = targetAuth?.data?.user ?? null;
+  if (
+    !profile ||
+    !targetUser ||
+    (targetRole !== "CLIENT" && targetRole !== "BUSINESS") ||
+    // Nunca se actúa por la cuenta de otro miembro del personal.
+    isStaffAppMetadata(targetUser.app_metadata)
+  ) {
+    return { ...realUser, isStaff: true, actingAs: null };
+  }
+
+  const brs = profile.business_registration_status;
+  return {
+    id: targetId,
+    email: targetUser.email ?? "",
+    role: targetRole,
+    fullName:
+      profile.full_name ??
+      (typeof targetUser.user_metadata?.full_name === "string"
+        ? targetUser.user_metadata.full_name
+        : null),
+    businessRegistrationStatus:
+      brs === "pending" || brs === "approved" || brs === "rejected"
+        ? brs
+        : null,
+    isStaff: true,
+    actingAs: {
+      staffId: realUser.id,
+      staffEmail: realUser.email,
+      staffName: realUser.fullName ?? null,
+    },
   };
 }
 
@@ -531,11 +622,15 @@ async function readDevAuthUserFromCookies(): Promise<CookieAuthUser | null> {
  * @param options.throwOnNetworkError Distingue "sin sesión" de "sin conexión": con `true`
  * los fallos de red se propagan en lugar de devolver `null` (que los guards interpretarían
  * como falta de permisos). Los layouts públicos lo omiten para seguir renderizando offline.
+ * @param options.skipActAs Devuelve al usuario REAL aunque sea personal
+ * actuando por un cliente (guards de la consola del personal y login).
  */
 export async function repoGetSessionUser(options?: {
   throwOnNetworkError?: boolean;
+  skipActAs?: boolean;
 }): Promise<SessionUser | null> {
   const throwOnNetworkError = options?.throwOnNetworkError ?? false;
+  const skipActAs = options?.skipActAs ?? false;
 
   // ─── DESARROLLO ──────────────────────────────────────────────────────────────
   // En dev cada server action y API crea un createSupabaseServerClient() que,
@@ -575,7 +670,7 @@ export async function repoGetSessionUser(options?: {
     const role: SessionUser["role"] = fromProfile ?? fromMeta ?? "CLIENT";
     const brs = profile?.business_registration_status;
 
-    return {
+    const realUser: SessionUser = {
       id: cookieUser.id,
       email: cookieUser.email ?? "",
       role,
@@ -589,6 +684,7 @@ export async function repoGetSessionUser(options?: {
           ? brs
           : null,
     };
+    return applyStaffActAs(realUser, cookieUser.app_metadata, skipActAs);
   }
 
   // ─── PRODUCCIÓN ──────────────────────────────────────────────────────────────
@@ -642,7 +738,7 @@ export async function repoGetSessionUser(options?: {
       ? brs
       : null;
 
-  return {
+  const realUser: SessionUser = {
     id: user.id,
     email: user.email ?? "",
     role,
@@ -653,6 +749,7 @@ export async function repoGetSessionUser(options?: {
         : null),
     businessRegistrationStatus,
   };
+  return applyStaffActAs(realUser, user.app_metadata, skipActAs);
 }
 
 export async function repoGetBusinessLoginBlockReason(

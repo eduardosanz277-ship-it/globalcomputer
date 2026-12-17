@@ -17,6 +17,7 @@ import {
   resolveStorefrontUnitPrice,
 } from "@/lib/storefront-pricing";
 import { getCurrentUserService } from "@/modules/auth/auth.service";
+import type { SessionUser } from "@/modules/auth/auth.types";
 import { storefrontProductDisplayName } from "@/modules/catalog/storefront-product.shared";
 import { getStorefrontProductsByIds } from "@/modules/catalog/storefront-products.service";
 import {
@@ -1013,13 +1014,20 @@ export type CreatePickupOrderInput = {
 };
 
 /**
- * Orden «Recoger en tienda» de una cuenta de compañía (Miami, recogida local).
+ * Orden «Recoger en tienda» (Miami, recogida local).
  *
- * Solo cuentas BUSINESS aprobadas: la orden nace `pending` (pendiente de
- * confirmación) con precios de compañía, sin pago, sin envío y sin sesión de
- * Stripe, así que NO entra al puente de ventas pagadas (GoHighLevel) ni al
- * flujo de Shopify. Jose la confirma desde el panel admin; el pago se hace
- * después, con el método que la compañía elija.
+ * Para el propio cliente: solo cuentas BUSINESS aprobadas — la orden nace
+ * `pending` (pendiente de confirmación) con precios de compañía, sin pago,
+ * sin envío y sin sesión de Stripe, así que NO entra al puente de ventas
+ * pagadas (GoHighLevel) ni al flujo de Shopify. Jose la confirma desde el
+ * panel admin; el pago se hace después, con el método que la compañía elija.
+ *
+ * Desde la cuenta especial del personal (`staffId` presente, sesión
+ * actuando por el cliente): la puede crear para CUALQUIER cliente,
+ * empresa o final, con los precios de ese cliente, y la fila de creación
+ * del historial lleva `changed_by` = el empleado, que es la auditoría.
+ * Una compañía aún no aprobada por Jose no recibe órdenes del personal
+ * con precios de compañía.
  *
  * Representación: `shipping_method = 'manual'` + nota de historial
  * `pickup_order` (ver `lib/store-order-pickup.ts`).
@@ -1028,9 +1036,39 @@ export async function createPickupOrder(
   payload: CreatePickupOrderInput,
 ): Promise<SiteOrderRow> {
   const user = await getCurrentUserService();
-  if (!user || user.role !== "BUSINESS") {
+  if (!user) {
     throw new SiteOrderError(
       "La recogida en tienda solo está disponible para cuentas de compañía.",
+      403,
+    );
+  }
+  return createPickupOrderForUser({
+    user,
+    staffId: user.actingAs?.staffId ?? null,
+    payload,
+  });
+}
+
+export async function createPickupOrderForUser(input: {
+  user: SessionUser;
+  staffId?: string | null;
+  payload: CreatePickupOrderInput;
+}): Promise<SiteOrderRow> {
+  const { user, payload } = input;
+  const staffId = input.staffId ?? null;
+  if (user.role !== "BUSINESS" && !staffId) {
+    throw new SiteOrderError(
+      "La recogida en tienda solo está disponible para cuentas de compañía.",
+      403,
+    );
+  }
+  if (
+    staffId &&
+    user.role === "BUSINESS" &&
+    user.businessRegistrationStatus !== "approved"
+  ) {
+    throw new SiteOrderError(
+      "Esta compañía aún no está aprobada: todavía no puede recibir órdenes con precios de compañía.",
       403,
     );
   }
@@ -1125,6 +1163,9 @@ export async function createPickupOrder(
     orderId: order.id,
     status: "pending",
     previousStatus: null,
+    // Auditoría de la súper cuenta: si la creó el personal actuando por
+    // el cliente, la fila de creación guarda qué empleado fue.
+    changedBy: staffId,
     note: PICKUP_ORDER_HISTORY_NOTE,
     supabase,
   });

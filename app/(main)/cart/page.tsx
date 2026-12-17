@@ -4,6 +4,7 @@ import { LocalizedText } from "@/components/i18n/LocalizedText";
 import { MarketingBreadcrumb } from "@/components/marketing/MarketingBreadcrumb";
 import { HomeSectionHeading } from "@/components/marketing/HomeSectionHeading";
 import { StoreCartView } from "@/components/store/StoreCartView";
+import { StaffOrderActions } from "@/components/staff/StaffOrderActions";
 import { getServerLocale } from "@/lib/i18n/server-locale";
 import { resolveStorefrontPriceTier } from "@/lib/storefront-pricing";
 import { getCurrentUserService } from "@/modules/auth/auth.service";
@@ -60,6 +61,11 @@ export default async function CarritoPage() {
         </div>
       </div>
       <StoreCartView tier={tier} isGuest={!user} />
+      {user?.actingAs ? (
+        <div className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-8">
+          <StaffOrderActions clientName={user.fullName?.trim() || user.email} />
+        </div>
+      ) : null}
     </div>
   );
 }

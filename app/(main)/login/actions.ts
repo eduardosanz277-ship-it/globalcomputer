@@ -45,7 +45,7 @@ export async function sendLoginOtpAction(
 }
 
 export type VerifyLoginOtpResult =
-  | { ok: true }
+  | { ok: true; staff: boolean }
   | { ok: false; message: string };
 
 /** Devuelve `{ ok: false, message }` en lugar de lanzar (Next.js oculta throws en prod). */
@@ -57,8 +57,8 @@ export async function verifyLoginOtpAction(
   const resolvedLocale =
     recognizedAppLocale(locale) ?? (await getServerLocale());
   try {
-    await verifyLoginOtpService(email, code, resolvedLocale);
-    return { ok: true };
+    const { isStaff } = await verifyLoginOtpService(email, code, resolvedLocale);
+    return { ok: true, staff: isStaff };
   } catch (e: unknown) {
     return {
       ok: false,

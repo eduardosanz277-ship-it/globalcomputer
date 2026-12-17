@@ -57,6 +57,7 @@ import {
 import { resolveShopifyVariantBySkuLive } from "@/lib/shopify/resolve-variant";
 import {
   resolveStorefrontUnitPrice,
+  type StorefrontPriceTier,
 } from "@/lib/storefront-pricing";
 import { getCurrentUserService } from "@/modules/auth/auth.service";
 import {
@@ -120,28 +121,35 @@ function money(amount: number): { amount: string; currencyCode: "USD" } {
   return { amount: roundUsd(amount).toFixed(2), currencyCode: "USD" };
 }
 
-/**
- * Si el comprador es una compañía aprobada y el interruptor está activo,
- * crea el draft order de pago y devuelve `{ url: invoiceUrl }`.
- * Devuelve null cuando la vía no aplica (interruptor apagado o comprador
- * que no es compañía aprobada) para que la ruta siga su flujo normal.
- */
-export async function resolveBusinessDraftCheckout(
-  items: GcCartItem[],
-  locale: "es" | "en" = "es",
-): Promise<{ url: string } | null> {
-  if (!isShopifyBusinessDraftCheckoutEnabled()) {
-    return null;
-  }
+export type ClientDraftOrderResult = {
+  invoiceUrl: string;
+  draftOrderId: string;
+  draftOrderName: string | null;
+  subtotal: number;
+  discountUsd: number;
+  shippingTotal: number;
+  total: number;
+};
 
-  const user = await getCurrentUserService();
-  if (
-    !user ||
-    user.role !== "BUSINESS" ||
-    user.businessRegistrationStatus !== "approved"
-  ) {
-    return null;
-  }
+/**
+ * Núcleo de creación del draft order de Shopify para UN comprador
+ * concreto, a los precios de SU nivel (compañía o cliente final):
+ * `priceOverride` por línea con el precio exacto del nivel y
+ * `shippingLine` con el importe del motor web de su audiencia. Lo usan
+ * el checkout de compañía aprobada (`resolveBusinessDraftCheckout`) y
+ * la cuenta especial del personal al crear el enlace de pago de un
+ * cliente (módulo `modules/staff`). El llamante decide los guardas; aquí
+ * solo se crea el borrador.
+ */
+export async function createDraftOrderForBuyer(input: {
+  buyerEmail: string;
+  tier: StorefrontPriceTier;
+  items: GcCartItem[];
+  locale: "es" | "en";
+  note: string;
+  tags: string[];
+}): Promise<ClientDraftOrderResult> {
+  const { items, locale, tier } = input;
 
   if (!items.length) {
     throw new CheckoutSessionError("El carrito está vacío.");
@@ -178,7 +186,7 @@ export async function resolveBusinessDraftCheckout(
       throw new CheckoutSessionError("Cantidad no válida en una línea del pedido.");
     }
 
-    const unitUsd = roundUsd(cartLineUnitPrice(product, "business", line.variantSku));
+    const unitUsd = roundUsd(cartLineUnitPrice(product, tier, line.variantSku));
     if (unitUsd < 0.01) {
       throw new CheckoutSessionError(
         `El producto «${product.name}» no tiene un importe válido para cobrar.`,
@@ -193,7 +201,7 @@ export async function resolveBusinessDraftCheckout(
 
     // El motor de envío recibe el subtotal a precio de producto, igual
     // que en buildCartQuote y en la ruta /api/shop/shipping/quote.
-    const shippingUnit = resolveStorefrontUnitPrice(product, "business");
+    const shippingUnit = resolveStorefrontUnitPrice(product, tier);
     shippingBasisSubtotal += shippingUnit * line.qty;
     shippingLines.push({
       productId: product.id,
@@ -215,7 +223,7 @@ export async function resolveBusinessDraftCheckout(
     lines: shippingLines,
     offer,
     locale,
-    audience: "business",
+    audience: tier,
   });
 
   if (shippingQuote.requiresQuote) {
@@ -252,13 +260,10 @@ export async function resolveBusinessDraftCheckout(
     }
   }
 
-  const input: Record<string, unknown> = {
-    email: user.email,
-    note:
-      locale === "en"
-        ? "Web payment — business account"
-        : "Pago web — cuenta de compañía",
-    tags: ["pago-web-compania"],
+  const draftInput: Record<string, unknown> = {
+    email: input.buyerEmail,
+    note: input.note,
+    tags: input.tags,
     lineItems,
     shippingLine: {
       title:
@@ -273,7 +278,7 @@ export async function resolveBusinessDraftCheckout(
     },
   };
   if (discountUsd > 0) {
-    input.appliedDiscount = {
+    draftInput.appliedDiscount = {
       title: locale === "en" ? "Website offer" : "Oferta del sitio",
       value: roundUsd(discountUsd),
       valueType: "FIXED_AMOUNT",
@@ -283,7 +288,7 @@ export async function resolveBusinessDraftCheckout(
   let data: DraftOrderCreateData;
   try {
     data = await adminFetch<DraftOrderCreateData>(DRAFT_ORDER_CREATE, {
-      input,
+      input: draftInput,
     });
   } catch (e) {
     if (e instanceof ShopifyConfigError) {
@@ -315,13 +320,59 @@ export async function resolveBusinessDraftCheckout(
     );
   }
 
-  console.info("[checkout/session] draft order de compañía creado", {
+  return {
+    invoiceUrl,
     draftOrderId: result.draftOrder.id,
     draftOrderName: result.draftOrder.name,
     subtotal,
     discountUsd: roundUsd(discountUsd),
     shippingTotal,
+    total: roundUsd(subtotal - discountUsd + shippingTotal),
+  };
+}
+
+/**
+ * Si el comprador es una compañía aprobada y el interruptor está activo,
+ * crea el draft order de pago y devuelve `{ url: invoiceUrl }`.
+ * Devuelve null cuando la vía no aplica (interruptor apagado o comprador
+ * que no es compañía aprobada) para que la ruta siga su flujo normal.
+ */
+export async function resolveBusinessDraftCheckout(
+  items: GcCartItem[],
+  locale: "es" | "en" = "es",
+): Promise<{ url: string } | null> {
+  if (!isShopifyBusinessDraftCheckoutEnabled()) {
+    return null;
+  }
+
+  const user = await getCurrentUserService();
+  if (
+    !user ||
+    user.role !== "BUSINESS" ||
+    user.businessRegistrationStatus !== "approved"
+  ) {
+    return null;
+  }
+
+  const draft = await createDraftOrderForBuyer({
+    buyerEmail: user.email,
+    tier: "business",
+    items,
+    locale,
+    note:
+      locale === "en"
+        ? "Web payment — business account"
+        : "Pago web — cuenta de compañía",
+    tags: ["pago-web-compania"],
   });
 
-  return { url: invoiceUrl };
+  console.info("[checkout/session] draft order de compañía creado", {
+    draftOrderId: draft.draftOrderId,
+    draftOrderName: draft.draftOrderName,
+    subtotal: draft.subtotal,
+    discountUsd: draft.discountUsd,
+    shippingTotal: draft.shippingTotal,
+  });
+
+  return { url: draft.invoiceUrl };
 }

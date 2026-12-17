@@ -24,11 +24,31 @@ export interface RegisterBusinessPayload {
   locale?: Locale;
 }
 
+/** Empleado que está actuando por la cuenta de un cliente (súper cuenta). */
+export interface StaffActingAsContext {
+  staffId: string;
+  staffEmail: string;
+  staffName: string | null;
+}
+
 export interface SessionUser {
   id: string;
   email: string;
   role: UserRole;
   fullName?: string | null;
   businessRegistrationStatus?: BusinessRegistrationStatus | null;
+  /**
+   * Personal de la tienda. Se resuelve SOLO desde `app_metadata.role`
+   * de Auth (ver `lib/staff-act-as.ts`); el perfil nunca lo guarda
+   * (la tabla `profiles` solo admite CLIENT, BUSINESS y ADMIN).
+   */
+  isStaff?: boolean;
+  /**
+   * Si el personal está actuando por un cliente, la sesión efectiva ES
+   * la del cliente (id, correo, rol y precios son los suyos) y este
+   * campo guarda qué empleado lo está haciendo, para la auditoría.
+   * En cualquier otra sesión es `null`/ausente.
+   */
+  actingAs?: StaffActingAsContext | null;
 }
 

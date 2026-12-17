@@ -263,10 +263,13 @@ function LoginPageContent() {
     },
     {
       errorMessage: t("login.errors.default"),
-      onSuccess: () => {
+      onSuccess: (res) => {
         markLoginSuccessToast();
         // Si vino desde el cartel del carrito, vuelve a su carrito intacto.
-        router.push(gcTakeAuthNext() ?? "/");
+        // El personal (marca interna de la acción, sin señal visible en
+        // la interfaz) va directo a su consola.
+        const authNext = gcTakeAuthNext();
+        router.push(authNext ?? (res.staff ? "/staff" : "/"));
         // En producción hace falta refrescar el árbol RSC para que el layout
         // vea la cookie nueva. En local ese segundo fetch, sumado al proxy,
         // dispara el rate limit de Auth justo después del OTP.
