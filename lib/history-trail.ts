@@ -92,6 +92,27 @@ function writeHistoryTrail(trail: HistoryTrail): void {
 export type HistorySyncKind = "init" | "push" | "pop";
 
 /**
+ * ¿El documento actual ES una travesía atrás/adelante con recarga
+ * completa? El tipo de navegación del propio documento (`back_forward`)
+ * es la señal que sobrevive a la recarga: el `popstate` pudo dispararse
+ * en el documento anterior (que persistió la llegada) o no llegar a
+ * ningún listener si la travesía restauró el documento desde la caché
+ * de atrás/adelante. Es la misma señal que el catálogo usa para su
+ * clave de llegada `bf:` en `backArrivalKey`.
+ */
+function isBackForwardDocumentLoad(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const entry = window.performance?.getEntriesByType?.(
+      "navigation",
+    )?.[0] as PerformanceNavigationTiming | undefined;
+    return entry?.type === "back_forward";
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Índice de la ocurrencia de `href` en la pila más cercana a `index`
  * (ante empate, la anterior: volver atrás es el caso común), o -1.
  */
@@ -124,6 +145,15 @@ function nearestStackIndex(stack: string[], href: string, index: number): number
  *   destino en la pila (la búsqueda ya no se limita a las entradas
  *   adyacentes: un índice desfasado por un paso no registrado se corrige
  *   aquí en vez de quedarse mal para el siguiente «Volver»).
+ *
+ * Si el destino de una travesía (en `pop`, o en `init` cuando el
+ * documento es una recarga por travesía) NO está en la pila —el caso
+ * sistemático es una entrada que `commitHistoryBackStep` desapiló al
+ * confirmar un «Volver» del sitio y que el historial real conserva—,
+ * la pantalla mostrada se inserta tras la posición actual y pasa a
+ * ser el tope, en vez de sobrescribir la entrada vigente o dejar el
+ * índice desfasado: su «Volver» apunta a la pantalla que se acaba de
+ * dejar (segunda reapertura del 2026-12-17).
  */
 export function syncHistoryTrail(href: string, kind: HistorySyncKind): void {
   if (typeof window === "undefined" || !href) return;
@@ -143,9 +173,35 @@ export function syncHistoryTrail(href: string, kind: HistorySyncKind): void {
   if (kind === "pop") {
     if (trail.stack[trail.index] !== href) {
       const found = nearestStackIndex(trail.stack, href, trail.index);
-      if (found >= 0) trail.index = found;
-      /** Sin coincidencia se conserva la pila: el índice se corrige en la
-       *  siguiente sincronización con coincidencia. */
+      if (found >= 0) {
+        trail.index = found;
+      } else {
+        /**
+         * Reparación (segunda reapertura del 2026-12-17): la travesía
+         * aterrizó en una URL que el rastro NO tiene. La causa
+         * sistemática es el propio `commitHistoryBackStep`: al
+         * confirmar un «Volver» del sitio desapila el rastro hasta el
+         * destino, y las entradas quitadas siguen existiendo en el
+         * historial real de la pestaña; un atrás del navegador que las
+         * alcanza (con el documento restaurado de la caché de
+         * atrás/adelante, donde no hay sincronización `init` que
+         * repare) dejaba el índice sobre la entrada anterior a ellas.
+         * El tope del rastro quedaba diciendo «ficha» con la pantalla
+         * en el catálogo, y el push siguiente a esa misma ficha se lo
+         * tragaba la guarda de «ya está en el tope»: el «Volver»
+         * posterior apuntaba una entrada más abajo (el catálogo en su
+         * página 1) en vez de a la pantalla de la que se venía.
+         *
+         * En el modelo de secuencia de pantallas, la pantalla que la
+         * travesía acaba de mostrar se inserta tras la posición
+         * actual y pasa a ser el tope: su «Volver» apunta a la
+         * pantalla que se acaba de dejar, que es el camino real. Las
+         * entradas que la travesía saltó por encima quedan fuera del
+         * rastro, igual que las desapila un paso confirmado.
+         */
+        trail.stack.splice(trail.index + 1, 0, href);
+        trail.index += 1;
+      }
     }
     writeHistoryTrail({ ...trail, lastHistoryLength: historyLength });
     return;
@@ -191,6 +247,38 @@ export function syncHistoryTrail(href: string, kind: HistorySyncKind): void {
        *  el índice a la ocurrencia más cercana, como en un `pop`. */
       trail.index = nearestStackIndex(trail.stack, href, trail.index);
     }
+  } else if (
+    kind === "init" &&
+    (isFreshPopArrivalTo(href) || isBackForwardDocumentLoad())
+  ) {
+    /**
+     * Travesía atrás/adelante con recarga completa hacia una URL que
+     * el rastro NO tiene (segunda reapertura del 2026-12-17, la otra
+     * mitad del defecto de la rama `pop`): tras un «Volver» del sitio
+     * confirmado, el rastro quedó desapilado hasta el catálogo y la
+     * ficha salió de la pila, pero sigue en el historial real; el
+     * atrás del navegador la recarga como documento nuevo y esta
+     * sincronización `init`, sin coincidencia en la pila ni
+     * crecimiento del historial, caía en el `replace` de abajo y
+     * SOBRESCRIBÍA la entrada del catálogo con la de la ficha. El
+     * «Volver» de esa ficha apuntaba entonces a lo que hubiera antes
+     * del catálogo (su página 1, con su posición guardada al pie),
+     * que es el aterrizaje cazado en la sesión viva.
+     *
+     * Las señales de travesía son las de siempre: la llegada «pop»
+     * persistida por el documento anterior al dispararse el
+     * `popstate`, o el tipo de navegación `back_forward` del propio
+     * documento. Una redirección canónica o un `replace` del
+     * navegador (el caso del `replace` de abajo) no trae ninguna de
+     * las dos: su tipo es `navigate`/`reload` y nadie persistió una
+     * llegada a su destino. Siendo travesía, la pantalla mostrada se
+     * inserta tras la posición actual y pasa a ser el tope, como en
+     * la reparación de la rama `pop`: su «Volver» apunta a la
+     * pantalla que se acaba de dejar (el catálogo con su página y su
+     * posición), que es el camino real.
+     */
+    trail.stack.splice(trail.index + 1, 0, href);
+    trail.index += 1;
   } else {
     /** `replace`: la entrada actual cambia de URL (query de filtros u
      *  orden del catálogo) sin crear un paso nuevo en el historial. */

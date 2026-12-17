@@ -221,7 +221,20 @@ function stripCatalogLocalePrefix(href: string): string {
   return href.replace(/^\/(?:es|en)(?=\/|\?|$)/, "") || "/";
 }
 
-type SizeAnchorEntry = { slug: string; href: string; at: number };
+type SizeAnchorEntry = {
+  slug: string;
+  href: string;
+  at: number;
+  /**
+   * Tamaño y página DESTINO según la query del servidor. El consumo
+   * los exige contra la `query` que trae la página renderizada: sin
+   * esta guarda, el intento podía consumir el ancla contra la lista
+   * VIEJA (ver el consumo más abajo), porque el producto ancla está
+   * en las dos listas por construcción.
+   */
+  pageSize: number;
+  page: number;
+};
 
 function saveSizeAnchor(entry: SizeAnchorEntry): void {
   try {
@@ -246,7 +259,30 @@ function readSizeAnchor(): SizeAnchorEntry | null {
     ) {
       return null;
     }
-    return { slug: parsed.slug, href: parsed.href, at: parsed.at };
+    /**
+     * Las entradas guardadas por la versión anterior no traen el
+     * destino (`pageSize`/`page`): se deriva de la propia URL destino
+     * (el parámetro `size` ausente es el tamaño por defecto y `page`
+     * es 1-based en la URL y 0-based en la query), para que la guarda
+     * del consumo les aplique igual en vez de quedar sin ancla.
+     */
+    let { pageSize, page } = parsed;
+    if (typeof pageSize !== "number" || typeof page !== "number") {
+      const params = new URLSearchParams(
+        parsed.href.includes("?")
+          ? parsed.href.slice(parsed.href.indexOf("?") + 1)
+          : "",
+      );
+      const sizeParam = Number(params.get("size"));
+      pageSize =
+        Number.isFinite(sizeParam) && sizeParam > 0
+          ? sizeParam
+          : DEFAULT_PAGE_SIZE;
+      const pageParam = Number(params.get("page"));
+      page =
+        Number.isFinite(pageParam) && pageParam > 0 ? pageParam - 1 : 0;
+    }
+    return { slug: parsed.slug, href: parsed.href, at: parsed.at, pageSize, page };
   } catch {
     return null;
   }
@@ -533,6 +569,8 @@ function StorefrontProductCatalogInner({
       slug: anchorProduct.slug,
       href: qs ? `${pathname}?${qs}` : pathname,
       at: Date.now(),
+      pageSize: next.pageSize,
+      page: next.page,
     });
     navigate(next);
   };
@@ -1166,12 +1204,38 @@ function StorefrontProductCatalogInner({
    * tarjeta ancla (en el árbol dinámico los productos llegan con el
    * refetch del servidor; en el público, el documento nuevo ya los
    * trae). Al consumirla, la vista se posiciona sobre la tarjeta del
-   * último producto visto, con reaplicaciones cortas que ganan al
+   * último producto visto, con reaplicaciones que ganan al
    * crecimiento de la altura mientras cargan las imágenes; si el
    * usuario toma el control tras el cambio, las reaplicaciones se
    * detienen (la intención registrada DESPUÉS de crear el ancla es la
    * que manda: la del propio clic en el selector es anterior y no
    * cuenta).
+   *
+   * La guarda que faltaba (segunda reapertura del 2026-12-17): el
+   * intento exigía la URL destino y que la tarjeta ancla estuviera en
+   * `products`, pero el producto ancla está en las DOS listas por
+   * construcción (es el último de la página vieja y cae dentro de la
+   * nueva), así que un commit con la URL ya cambiada y los datos del
+   * servidor todavía viejos —la ventana que este mismo componente
+   * documenta para la query optimista: la URL refleja el cambio
+   * mientras el servidor devuelve la página nueva— consumía y
+   * BORRABA el ancla contra la lista vieja, posicionando sobre la
+   * misma tarjeta que el usuario ya veía. El único rescate eran las
+   * reaplicaciones fijas hasta los 2 s, y la página destino de 100 es
+   * la más lenta que sirve el catálogo (del orden de 1–1,6 s solo de
+   * escaneo del RPC, medido en este mismo reporte, más la
+   * hidratación): si pintaba después de la última reaplicación, ya no
+   * quedaba ancla y la vista se asentaba arriba de la lista larga.
+   * En el sentido contrario (100 → 20) la página destino es la más
+   * rápida y la reaplicación de los 350 ms caía ya sobre la lista
+   * nueva: por eso el ancla funcionaba en un sentido y no en el otro,
+   * y por eso el fallo era intermitente (dependía de la latencia).
+   * Ahora el consumo exige además que la `query` DEL SERVIDOR de la
+   * página renderizada sea ya la destino (tamaño y página del
+   * ancla): con los datos viejos no se consume ni se borra nada, el
+   * ancla sobrevive a la ventana de transición y se aplica sobre la
+   * lista real en cuanto pinta, y las reaplicaciones se extienden a
+   * 5 s para ganar también a la hidratación de la lista larga.
    */
   const attemptSizeAnchorRef = useRef<() => boolean>(() => false);
 
@@ -1188,13 +1252,22 @@ function StorefrontProductCatalogInner({
     ) {
       return false;
     }
+    if (query.pageSize !== entry.pageSize || query.page !== entry.page) {
+      /**
+       * La URL ya es la destino pero la página renderizada sigue
+       * siendo la anterior (su `query` de servidor no ha cambiado):
+       * NO consumir. El ancla queda guardada para el commit en el que
+       * la lista destino pinte de verdad.
+       */
+      return false;
+    }
     if (!products.some((product) => product.slug === entry.slug)) {
       return false;
     }
     clearSizeAnchor();
     const slug = entry.slug;
     scrollToListingProductAnchor(slug);
-    for (const delay of [350, 1_000, 2_000]) {
+    for (const delay of [350, 1_000, 2_000, 3_500, 5_000]) {
       window.setTimeout(() => {
         if (lastUserIntentAtRef.current > entry.at + 300) return;
         scrollToListingProductAnchor(slug);
