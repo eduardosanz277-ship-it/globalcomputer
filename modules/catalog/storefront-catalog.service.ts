@@ -665,6 +665,28 @@ async function tokenSearchFallback(input: {
     });
     return score;
   };
+  // Posición de la clase pedida dentro del nombre localizado: un
+  // accesorio «para cámara domo» menciona la clase al final, como
+  // propósito, mientras la cámara domo real la nombra al principio.
+  // Sin este desempate, el orden alfabético ponía las cajas de
+  // conexiones y bases (B/C) por delante de las cámaras domo reales
+  // en «camara domo hikvison» (ronda UX 20, 2026-12-16, cazado en
+  // sesión de navegador y confirmado por HTTP limpio).
+  const classPosition = (p: StorefrontProduct) => {
+    const name = nameOf(p);
+    let best = 1000;
+    tokenVariantRes.forEach((res, idx) => {
+      for (const re of res) {
+        const m = re.exec(name);
+        if (m) {
+          const pos = idx === 0 ? m.index : 500 + m.index;
+          if (pos < best) best = pos;
+          break;
+        }
+      }
+    });
+    return best;
+  };
   const byName = (a: StorefrontProduct, b: StorefrontProduct) =>
     nameOf(a).localeCompare(nameOf(b)) || a.id.localeCompare(b.id);
   products.sort((a, b) => {
@@ -685,6 +707,7 @@ async function tokenSearchFallback(input: {
         return (
           tokenHitScore(b) - tokenHitScore(a) ||
           (matchedCount.get(b.id) ?? 0) - (matchedCount.get(a.id) ?? 0) ||
+          classPosition(a) - classPosition(b) ||
           byName(a, b)
         );
     }
