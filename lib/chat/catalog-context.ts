@@ -6897,26 +6897,26 @@ async function buildChatCatalogContextInner(
       if (giftCardTopic) {
         note +=
           locale === "en"
-            ? " The customer asks about GIFT CARDS. KEY FACT (Jose's definition, 2026-12-16): the store does NOT sell gift cards for now. Say that plainly and briefly, and do not show or mention products in this reply (in particular, do not show access-control cards: the customer means a gift card)."
-            : " El cliente pregunta por TARJETAS DE REGALO. DATO CLAVE (definición de Jose, 2026-12-16): la tienda NO vende tarjetas de regalo por ahora. Dilo claro y breve, y no muestres ni menciones productos en esta respuesta (en particular, no muestres tarjetas de control de acceso: el cliente habla de una tarjeta de regalo).";
+            ? " The customer asks about GIFT CARDS. KEY FACT (Global Computers USA's definition, 2026-12-16): the store does NOT sell gift cards for now. Say that plainly and briefly, and do not show or mention products in this reply (in particular, do not show access-control cards: the customer means a gift card)."
+            : " El cliente pregunta por TARJETAS DE REGALO. DATO CLAVE (definición de Global Computers USA, 2026-12-16): la tienda NO vende tarjetas de regalo por ahora. Dilo claro y breve, y no muestres ni menciones productos en esta respuesta (en particular, no muestres tarjetas de control de acceso: el cliente habla de una tarjeta de regalo).";
       }
       if (parkingTopic) {
         note +=
           locale === "en"
-            ? " The customer asks about PARKING. KEY FACT (Jose's definition, 2026-12-16): YES, there is customer parking in front of the store, at 11629 SW 216th St, Miami, FL 33170. Do not show or mention products in this reply."
-            : " El cliente pregunta por el PARQUEO. DATO CLAVE (definición de Jose, 2026-12-16): SÍ, hay parqueo para clientes frente a la tienda, en 11629 SW 216th St, Miami, FL 33170. No muestres ni menciones productos en esta respuesta.";
+            ? " The customer asks about PARKING. KEY FACT (Global Computers USA's definition, 2026-12-16): YES, there is customer parking in front of the store, at 11629 SW 216th St, Miami, FL 33170. Do not show or mention products in this reply."
+            : " El cliente pregunta por el PARQUEO. DATO CLAVE (definición de Global Computers USA, 2026-12-16): SÍ, hay parqueo para clientes frente a la tienda, en 11629 SW 216th St, Miami, FL 33170. No muestres ni menciones productos en esta respuesta.";
       }
       if (usedEquipmentTopic) {
         note +=
           locale === "en"
-            ? " The customer asks about USED or refurbished equipment. KEY FACT (Jose's definition, 2026-12-16): the store does NOT sell used or refurbished equipment: everything it sells is NEW, with warranty. Say that plainly, and do not show or mention products in this reply."
-            : " El cliente pregunta por equipos USADOS o reacondicionados. DATO CLAVE (definición de Jose, 2026-12-16): la tienda NO vende equipos usados ni reacondicionados: todo lo que vende es NUEVO, con garantía. Dilo claro, y no muestres ni menciones productos en esta respuesta.";
+            ? " The customer asks about USED or refurbished equipment. KEY FACT (Global Computers USA's definition, 2026-12-16): the store does NOT sell used or refurbished equipment: everything it sells is NEW, with warranty. Say that plainly, and do not show or mention products in this reply."
+            : " El cliente pregunta por equipos USADOS o reacondicionados. DATO CLAVE (definición de Global Computers USA, 2026-12-16): la tienda NO vende equipos usados ni reacondicionados: todo lo que vende es NUEVO, con garantía. Dilo claro, y no muestres ni menciones productos en esta respuesta.";
       }
       if (layawayTopic) {
         note +=
           locale === "en"
-            ? " The customer asks about LAYAWAY (setting a product aside / holding it). KEY FACT (Jose's definition, 2026-12-16): the store does NOT hold or set aside products. The alternative: online they can pay in 4 interest-free payments with Shop Pay Installments on purchases of $50 or more. Never promise to hold a product, and do not show or mention products in this reply."
-            : " El cliente pregunta por APARTAR un producto. DATO CLAVE (definición de Jose, 2026-12-16): la tienda NO aparta productos. La alternativa: en línea puede pagar en 4 pagos sin intereses con Shop Pay Installments en compras desde $50. Nunca prometas apartar un producto, y no muestres ni menciones productos en esta respuesta.";
+            ? " The customer asks about LAYAWAY (setting a product aside / holding it). KEY FACT (Global Computers USA's definition, 2026-12-16): the store does NOT hold or set aside products. The alternative: online they can pay in 4 interest-free payments with Shop Pay Installments on purchases of $50 or more. Never promise to hold a product, and do not show or mention products in this reply."
+            : " El cliente pregunta por APARTAR un producto. DATO CLAVE (definición de Global Computers USA, 2026-12-16): la tienda NO aparta productos. La alternativa: en línea puede pagar en 4 pagos sin intereses con Shop Pay Installments en compras desde $50. Nunca prometas apartar un producto, y no muestres ni menciones productos en esta respuesta.";
       }
       if (installServiceTopic) {
         note +=
