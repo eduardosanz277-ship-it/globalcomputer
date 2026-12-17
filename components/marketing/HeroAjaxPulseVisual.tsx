@@ -50,6 +50,7 @@ const IMAGES = [
   "/images/hero/cameras_devices.png",
   "/images/hero/control.png",
   "/images/hero/soporte.png",
+  "/images/hero/audio_devices.png",
 ] as const;
 
 /**
@@ -120,6 +121,7 @@ const IMAGE_BOX_WIDTH_PX: Record<(typeof IMAGES)[number], number> = {
   "/images/hero/cameras_devices.png": BOX_WIDTH_PX,
   "/images/hero/control.png": GOLD_BOX_WIDTH_PX,
   "/images/hero/soporte.png": BOX_WIDTH_PX,
+  "/images/hero/audio_devices.png": BOX_WIDTH_PX,
 };
 
 const IMAGE_CLIP_PATH: Record<(typeof IMAGES)[number], string> = {
@@ -127,6 +129,7 @@ const IMAGE_CLIP_PATH: Record<(typeof IMAGES)[number], string> = {
   "/images/hero/cameras_devices.png": PHOTO_BOX_CLIP_PATH,
   "/images/hero/control.png": GOLD_CLIP_PATH,
   "/images/hero/soporte.png": PHOTO_BOX_CLIP_PATH,
+  "/images/hero/audio_devices.png": PHOTO_BOX_CLIP_PATH,
 };
 
 /** El pack Ajax queda más ancho que el de cámaras, así que se corre un poco más a la izquierda para no verse tan pegado al círculo azul. */
@@ -135,6 +138,7 @@ const EXTRA_RIGHT_INSET_PX: Record<(typeof IMAGES)[number], number> = {
   "/images/hero/cameras_devices.png": 0,
   "/images/hero/control.png": 0,
   "/images/hero/soporte.png": 0.04 * BOX_WIDTH_PX,
+  "/images/hero/audio_devices.png": 0,
 };
 
 /** El pack de cámaras queda flotando un poco alto respecto al pack Ajax; se baja un poco. */
@@ -143,6 +147,7 @@ const EXTRA_TRANSLATE_Y: Record<(typeof IMAGES)[number], string> = {
   "/images/hero/cameras_devices.png": "7px",
   "/images/hero/control.png": "-5px",
   "/images/hero/soporte.png": "0px",
+  "/images/hero/audio_devices.png": "0px",
 };
 
 const EXTRA_TRANSLATE_X: Record<(typeof IMAGES)[number], string> = {
@@ -150,6 +155,7 @@ const EXTRA_TRANSLATE_X: Record<(typeof IMAGES)[number], string> = {
   "/images/hero/cameras_devices.png": "1px",
   "/images/hero/control.png": "-57px",
   "/images/hero/soporte.png": "0px",
+  "/images/hero/audio_devices.png": "0px",
 };
 
 /**
@@ -165,6 +171,7 @@ const EXTRA_SCALE: Record<(typeof IMAGES)[number], number> = {
   "/images/hero/cameras_devices.png": 1,
   "/images/hero/control.png": 0.96,
   "/images/hero/soporte.png": 0.8,
+  "/images/hero/audio_devices.png": 1,
 };
 
 type CircleSpec = {

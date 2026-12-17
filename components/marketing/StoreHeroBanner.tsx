@@ -41,12 +41,13 @@ const HERO_VISUAL_DESIGN_HEIGHT = 500;
 const MOBILE_VISUAL_HEIGHT = 255;
 const TABLET_VISUAL_HEIGHT = 330;
 
-/** Debe coincidir en orden con IMAGES de HeroAjaxPulseVisual (ajax, cámaras, control, soporte). */
+/** Debe coincidir en orden con IMAGES de HeroAjaxPulseVisual (ajax, cámaras, control, soporte, audio). */
 const HERO_CATEGORY_LABELS = [
   { es: "Alarmas de Seguridad", en: "Security Alarms" },
   { es: "Cámaras de Seguridad", en: "Security Cameras" },
   { es: "Control de Acceso", en: "Access Control" },
   { es: "Mantenimiento y Soporte", en: "Maintenance & Support" },
+  { es: "Sistemas de Audio", en: "Audio Systems" },
 ] as const;
 
 /** Índice par → entra desde arriba hacia abajo y se retira hacia arriba. Índice impar → entra desde abajo hacia arriba y se retira hacia abajo. Se alternan en orden, igual que antes con solo 2 textos. */
@@ -81,6 +82,7 @@ function HeroRotatingCategoryLabel({
   triggerRef: React.MutableRefObject<(() => void) | null>;
 }) {
   const controls = [
+    useAnimation(),
     useAnimation(),
     useAnimation(),
     useAnimation(),
