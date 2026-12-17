@@ -2312,315 +2312,353 @@ export function SelfBuildConfigurator() {
         </div>
       </div>
 
-      {/* Formulario de cotización: los MISMOS datos que pide el
-          formulario de estimado de las páginas de servicio. */}
       {quoteOpen ? (
-        <section
+        <div
           ref={quoteRef}
-          aria-labelledby="self-build-quote-title"
-          className="mt-6 scroll-mt-[calc(var(--site-header-height)+16px)] rounded-2xl border border-border/60 bg-card p-5 shadow-soft sm:p-8"
+          className="mt-6 scroll-mt-24 rounded-2xl border border-border/60 bg-card p-4 shadow-soft sm:p-6"
         >
           <h3
-            id="self-build-quote-title"
-            className={cn(
-              inter.className,
-              "text-lg font-bold text-foreground sm:text-xl",
-            )}
+            className={cn(inter.className, "text-lg font-bold text-foreground")}
           >
             {quoteMode === "reference"
               ? t("servicePage.selfBuild.quote.referenceTitle")
               : t("servicePage.selfBuild.quote.title")}
           </h3>
-          <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
             {quoteMode === "reference"
               ? t("servicePage.selfBuild.quote.referenceDescription")
               : t("servicePage.selfBuild.quote.description")}
           </p>
-
-          <form className="mt-5" noValidate onSubmit={doSubmitQuote}>
-            <input
-              type="text"
-              name="website"
-              tabIndex={-1}
-              autoComplete="off"
-              value={form.website}
-              onChange={(e) => updateForm("website", e.target.value)}
-              className="hidden"
-              aria-hidden
-            />
+          {quoteMode === "reference" ? (
+            <p className="mt-3 rounded-xl border border-secondary/50 bg-accent px-4 py-3 text-sm font-semibold text-accent-foreground">
+              {en ? "Reference: " : "Referencia: "}
+              <span className="font-mono">{missingRef}</span>
+            </p>
+          ) : null}
+          <form onSubmit={onQuoteSubmit} className="mt-4 space-y-4" noValidate>
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="grid gap-1.5 text-sm font-semibold text-foreground">
-                {t("servicePage.estimate.name")}
+              <div className="space-y-2">
+                <Label htmlFor="self-build-name">
+                  {t("servicePage.estimate.nameLabel")}
+                </Label>
                 <input
-                  value={form.name}
-                  onChange={(e) => updateForm("name", e.target.value)}
+                  id="self-build-name"
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
                   placeholder={t("servicePage.estimate.namePlaceholder")}
                   autoComplete="name"
-                  className="h-11 rounded-xl border border-border/70 bg-white px-3.5 text-[15px] font-normal text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
+                  className={cn(INPUT_CLASS, formErrors.name && ERROR_CLASS)}
                 />
                 {fieldError("name")}
-              </label>
-              <label className="grid gap-1.5 text-sm font-semibold text-foreground">
-                {t("servicePage.estimate.phone")}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="self-build-phone">
+                  {t("servicePage.estimate.phoneLabel")}
+                </Label>
                 <input
-                  value={form.phone}
-                  onChange={(e) => updateForm("phone", e.target.value)}
+                  id="self-build-phone"
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
                   placeholder={t("servicePage.estimate.phonePlaceholder")}
                   autoComplete="tel"
-                  inputMode="tel"
-                  className="h-11 rounded-xl border border-border/70 bg-white px-3.5 text-[15px] font-normal text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
+                  className={cn(INPUT_CLASS, formErrors.phone && ERROR_CLASS)}
                 />
                 {fieldError("phone")}
-              </label>
-            </div>
-
-            <label className="mt-4 grid gap-1.5 text-sm font-semibold text-foreground">
-              {t("servicePage.estimate.email")}
-              <input
-                value={form.email}
-                onChange={(e) => updateForm("email", e.target.value)}
-                placeholder={t("servicePage.estimate.emailPlaceholder")}
-                autoComplete="email"
-                inputMode="email"
-                className="h-11 rounded-xl border border-border/70 bg-white px-3.5 text-[15px] font-normal text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
-              />
-              {fieldError("email")}
-            </label>
-
-            <div className="mt-4">
-              <p className="text-sm font-semibold text-foreground">
-                {t("servicePage.estimate.serviceType")}
-              </p>
-              <div className="mt-2 grid grid-cols-2 gap-2 lg:grid-cols-4">
-                {CONTACT_SERVICE_OPTIONS.map((option) => {
-                  const selected = form.serviceType === option.value;
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      onClick={() => updateForm("serviceType", option.value)}
-                      aria-pressed={selected}
-                      className={cn(
-                        "flex min-h-[52px] items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-center text-[13px] font-semibold leading-tight transition",
-                        selected
-                          ? "border-primary bg-primary/[0.07] text-foreground ring-1 ring-primary/30"
-                          : "border-border/70 bg-white text-foreground hover:border-primary/40",
-                      )}
-                    >
-                      <ContactServiceIcon option={option.value} />
-                      {t(option.labelKey)}
-                    </button>
-                  );
-                })}
               </div>
-              {fieldError("serviceType")}
+              <div className="space-y-2">
+                <Label htmlFor="self-build-email">
+                  {t("servicePage.estimate.emailLabel")}
+                </Label>
+                <input
+                  id="self-build-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder={t("servicePage.estimate.emailPlaceholder")}
+                  autoComplete="email"
+                  className={cn(INPUT_CLASS, formErrors.email && ERROR_CLASS)}
+                />
+                {fieldError("email")}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="self-build-city">
+                  {t("servicePage.estimate.cityLabel")}
+                </Label>
+                <input
+                  id="self-build-city"
+                  type="text"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder={t("servicePage.estimate.cityPlaceholder")}
+                  autoComplete="address-level2"
+                  className={cn(INPUT_CLASS, formErrors.city && ERROR_CLASS)}
+                />
+                {fieldError("city")}
+              </div>
             </div>
 
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <label className="grid gap-1.5 text-sm font-semibold text-foreground">
-                {t("servicePage.estimate.address")}
-                <input
-                  value={form.address}
-                  onChange={(e) => updateForm("address", e.target.value)}
-                  placeholder={t("servicePage.estimate.addressPlaceholder")}
-                  autoComplete="street-address"
-                  className="h-11 rounded-xl border border-border/70 bg-white px-3.5 text-[15px] font-normal text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
-                />
-                {fieldError("address")}
-              </label>
-              <label className="grid gap-1.5 text-sm font-semibold text-foreground">
-                {t("servicePage.estimate.zone")}
-                <select
-                  value={form.zone}
-                  onChange={(e) => updateForm("zone", e.target.value)}
-                  className="h-11 rounded-xl border border-border/70 bg-white px-3.5 text-[15px] font-normal text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
-                >
-                  <option value="">
-                    {t("servicePage.estimate.zonePlaceholder")}
-                  </option>
-                  {ESTIMATE_ZONES.map((zone) => (
-                    <option key={zone} value={zone}>
-                      {zone}
-                    </option>
-                  ))}
-                </select>
-                {fieldError("zone")}
-              </label>
+            <div className="space-y-2">
+              <Label>{t("servicePage.estimate.propertyLabel")}</Label>
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    {
+                      value: "residencial" as ContactPropertyTypeValue,
+                      label: t("servicePage.estimate.propertyHome"),
+                    },
+                    {
+                      value: "comercial" as ContactPropertyTypeValue,
+                      label: t("servicePage.estimate.propertyBusiness"),
+                    },
+                  ] as const
+                ).map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => setPropertyType(option.value)}
+                    aria-pressed={propertyType === option.value}
+                    className={cn(
+                      "min-h-[44px] rounded-full border px-4 py-2.5 text-sm font-semibold transition",
+                      propertyType === option.value
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border/80 bg-white text-foreground hover:border-primary/40",
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {quoteMode === "reference" ? (
-              <label className="mt-4 grid gap-1.5 text-sm font-semibold text-foreground">
-                {t("servicePage.selfBuild.quote.referenceLabel")}
-                <input
-                  value={form.reference}
-                  onChange={(e) => updateForm("reference", e.target.value)}
-                  className="h-11 rounded-xl border border-border/70 bg-white px-3.5 font-mono text-[15px] font-normal text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
-                />
-                {fieldError("reference")}
-              </label>
-            ) : null}
-
-            <label className="mt-4 grid gap-1.5 text-sm font-semibold text-foreground">
-              {t("servicePage.estimate.message")}
+            <div className="space-y-2">
+              <Label htmlFor="self-build-message">
+                {t("servicePage.estimate.messageLabel")}
+              </Label>
               <textarea
-                value={form.message}
-                onChange={(e) => updateForm("message", e.target.value)}
+                id="self-build-message"
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                disabled={isSubmitting}
+                maxLength={1200}
+                className={TEXTAREA_CLASS}
                 placeholder={t("servicePage.estimate.messagePlaceholder")}
-                rows={3}
-                className="rounded-xl border border-border/70 bg-white px-3.5 py-3 text-[15px] font-normal text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
+            </div>
+
+            <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={smsConsent}
+                onChange={(e) => setSmsConsent(e.target.checked)}
+                disabled={isSubmitting}
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-border accent-primary"
+              />
+              <span>{t("contactPage.smsConsentLabel")}</span>
             </label>
 
-            {/* Cuenta de cliente: el registro es OFRECIDO, nunca
-                obligatorio. Sin cuenta el envío sale igual, como
-                invitado, y llega al correo de la tienda. */}
-            <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-border/60 bg-muted/40 px-4 py-3">
+            <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-muted-foreground">
               <input
                 type="checkbox"
                 checked={createAccount}
                 onChange={(e) => setCreateAccount(e.target.checked)}
-                className="mt-0.5 h-5 w-5 shrink-0 accent-[#357fd2]"
+                disabled={isSubmitting}
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-border accent-primary"
               />
-              <span>
-                <span className="block text-sm font-bold text-foreground">
-                  {t("servicePage.selfBuild.quote.createAccountLabel")}
-                </span>
-                <span className="mt-0.5 block text-[13px] leading-snug text-muted-foreground">
-                  {t("servicePage.selfBuild.quote.createAccountDesc")}
-                </span>
-              </span>
+              <span>{t("servicePage.selfBuild.quote.createAccountLabel")}</span>
             </label>
 
-            {formError ? (
-              <p className="mt-4 text-sm text-destructive" role="alert">
-                {formError}
+            {registering ? (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                {t("servicePage.selfBuild.quote.registeringAccount")}
               </p>
             ) : null}
-            {needsCaptchaRetry ? (
-              <p className="mt-4 text-sm font-semibold text-primary" role="status">
-                {t("servicePage.estimate.captchaRetry")}
-              </p>
-            ) : null}
-            <div className="mt-4">
-              <TurnstileWidget
+
+            <div ref={turnstileBoxRef}>
+              <TurnstileFit
+                key={turnstileEpoch}
                 ref={turnstileRef}
                 siteKey={TURNSTILE_SITE_KEY}
-                onToken={handleTurnstileToken}
-                onExpire={() => setTurnstileToken("")}
-                onError={() => setTurnstileToken("")}
+                onSuccess={(token) => {
+                  setTurnstileToken(token);
+                  setTurnstileFailed(false);
+                  setTurnstileNotice(false);
+                }}
+                onExpire={() => {
+                  setTurnstileToken(null);
+                  turnstileRef.current?.reset();
+                }}
+                onError={() => {
+                  setTurnstileToken(null);
+                  setTurnstileFailed(true);
+                }}
+                options={{
+                  theme: "light",
+                  language: locale === "es" ? "es" : "en",
+                  size: "flexible",
+                }}
               />
+              {!turnstileToken && (turnstileFailed || turnstileNotice) ? (
+                <div
+                  role="alert"
+                  className="mt-3 rounded-xl border border-secondary/60 bg-accent px-4 py-3 text-sm text-accent-foreground"
+                >
+                  <p>{t("servicePage.estimate.errors.turnstilePending")}</p>
+                  <button
+                    type="button"
+                    onClick={retryTurnstile}
+                    className="mt-2 font-semibold text-primary underline underline-offset-2"
+                  >
+                    {t("servicePage.estimate.errors.turnstileRetry")}
+                  </button>
+                </div>
+              ) : null}
             </div>
-            <Button
-              type="submit"
-              disabled={isSubmitting}
-              aria-busy={isSubmitting}
-              className="mt-4 h-12 w-full rounded-xl text-[15px] font-semibold"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
-                  {t("servicePage.estimate.sending")}
-                </>
-              ) : (
-                <>
-                  <SendHorizontal className="mr-2 h-4 w-4" aria-hidden />
-                  {t("servicePage.selfBuild.quote.submit")}
-                </>
-              )}
-            </Button>
-            <p className="mt-3 text-center text-xs leading-relaxed text-muted-foreground">
-              {t("servicePage.estimate.privacy")}
-            </p>
+
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <Button
+                type="submit"
+                className="h-11 rounded-xl px-6 text-sm font-semibold"
+                disabled={isSubmitting}
+                aria-busy={isSubmitting}
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
+                    {t("servicePage.estimate.sending")}
+                  </>
+                ) : (
+                  <>
+                    <SendHorizontal className="mr-2 h-4 w-4" aria-hidden />
+                    {t("servicePage.selfBuild.quote.submit")}
+                  </>
+                )}
+              </Button>
+              <button
+                type="button"
+                onClick={() => setQuoteOpen(false)}
+                className="inline-flex h-11 items-center justify-center px-4 text-sm font-semibold text-muted-foreground transition hover:text-foreground"
+              >
+                {t("servicePage.selfBuild.quote.backToBuild")}
+              </button>
+            </div>
           </form>
-        </section>
+        </div>
       ) : null}
 
-      {/* Hoja imprimible: SOLO precios públicos, con los datos de
-          la tienda y la nota de instalación aparte. */}
-      {hasBuild ? (
-        <div className="gc-print-sheet" aria-hidden>
-          <div className="gc-print-head">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.png" alt="" className="gc-print-logo" />
-            <div className="gc-print-store">
-              <p className="gc-print-name">Global Computers USA</p>
-              <p>
-                {en
-                  ? "11629 SW 216th St, Miami, FL 33170 · Phone 786-395-1076"
-                  : "11629 SW 216th St, Miami, FL 33170 · Teléfono 786-395-1076"}
-              </p>
+      {/* Hoja de cotización imprimible (fuera de pantalla; solo papel/PDF) */}
+      {items.length > 0 ? (
+        <div
+          id="self-build-quote-sheet"
+          aria-hidden
+          className="pointer-events-none fixed -left-[9999px] top-0 w-[760px] bg-white text-[#2a2c30]"
+        >
+          <div className="border-b-4 border-primary pb-4">
+            <div className="flex items-center gap-4">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/logos/logo.png"
+                alt={SITE_BRAND_NAME}
+                className="h-14 w-auto"
+              />
+              <div>
+                <p className="text-xl font-bold" translate="no">
+                  {SITE_BRAND_NAME}
+                </p>
+                <p className="text-sm text-[#6e7073]">
+                  {SITE_CONTACT_ADDRESS} · {SITE_CONTACT_PHONE_DISPLAY}
+                </p>
+              </div>
             </div>
           </div>
-          <h2 className="gc-print-title">
-            {t("servicePage.selfBuild.print.title")}
-          </h2>
-          <p className="gc-print-date">
-            {t("servicePage.selfBuild.print.date")}: {printDate}
-          </p>
-          <table className="gc-print-table">
+          <div className="flex items-baseline justify-between pt-4">
+            <h2 className="text-lg font-bold text-primary">
+              {t("servicePage.selfBuild.print.sheetTitle")}
+            </h2>
+            <p className="text-sm text-[#6e7073]">
+              {t("servicePage.selfBuild.print.issuedOn")}:{" "}
+              {new Intl.DateTimeFormat(en ? "en-US" : "es-US", {
+                dateStyle: "long",
+              }).format(new Date())}
+            </p>
+          </div>
+          <table className="mt-4 w-full border-collapse text-sm">
             <thead>
-              <tr>
-                <th>{t("servicePage.selfBuild.print.sku")}</th>
-                <th>{t("servicePage.selfBuild.print.product")}</th>
-                <th className="gc-print-num">
-                  {t("servicePage.selfBuild.print.qty")}
+              <tr className="bg-[#eef0f4] text-left">
+                <th className="border border-[#d8d8d9] px-2.5 py-2 font-bold">
+                  {t("servicePage.selfBuild.print.colReference")}
                 </th>
-                <th className="gc-print-num">
-                  {t("servicePage.selfBuild.print.unit")}
+                <th className="border border-[#d8d8d9] px-2.5 py-2 font-bold">
+                  {t("servicePage.selfBuild.print.colProduct")}
                 </th>
-                <th className="gc-print-num">
-                  {t("servicePage.selfBuild.print.subtotal")}
+                <th className="border border-[#d8d8d9] px-2.5 py-2 text-center font-bold">
+                  {t("servicePage.selfBuild.print.colQty")}
+                </th>
+                <th className="border border-[#d8d8d9] px-2.5 py-2 text-right font-bold">
+                  {t("servicePage.selfBuild.print.colUnit")}
+                </th>
+                <th className="border border-[#d8d8d9] px-2.5 py-2 text-right font-bold">
+                  {t("servicePage.selfBuild.print.colSubtotal")}
                 </th>
               </tr>
             </thead>
             <tbody>
-              {items.map((item) => (
-                <tr key={`print-${itemKey(item)}`}>
-                  <td>{item.sku}</td>
-                  <td>
-                    {item.name}
-                    {item.similarTo ? (
-                      <span className="gc-print-similar">
+              {quoteSheetRows(items, disks, en ? "en" : "es").map((row) => (
+                <tr key={`${row.sku}-${row.name}-${row.variantSku ?? ""}`}>
+                  <td className="border border-[#d8d8d9] px-2.5 py-2 font-mono text-xs">
+                    {row.sku || "—"}
+                  </td>
+                  <td className="border border-[#d8d8d9] px-2.5 py-2">
+                    {row.name}
+                    {row.variantSku ? (
+                      <span className="block text-xs text-[#6e7073]">
+                        {t("servicePage.selfBuild.print.defaultConfig")}:{" "}
+                        {row.variantSku}
+                      </span>
+                    ) : null}
+                    {row.similarTo ? (
+                      <span className="block text-xs font-semibold text-[#8a6d38]">
                         {t("servicePage.selfBuild.print.similarMark").replace(
                           "{ref}",
-                          item.similarTo,
+                          row.similarTo,
                         )}
                       </span>
                     ) : null}
                   </td>
-                  <td className="gc-print-num">{item.qty}</td>
-                  <td className="gc-print-num">
-                    {formatMoney(item.unitPrice)}
+                  <td className="border border-[#d8d8d9] px-2.5 py-2 text-center tabular-nums">
+                    {row.qty}
                   </td>
-                  <td className="gc-print-num">
-                    {formatMoney(item.unitPrice * item.qty)}
+                  <td className="border border-[#d8d8d9] px-2.5 py-2 text-right tabular-nums">
+                    {formatMoney(row.unitPrice)}
                   </td>
-                </tr>
-              ))}
-              {disks.map((disk) => (
-                <tr key={`print-disk-${disk.tb}`}>
-                  <td>{disk.tb} TB</td>
-                  <td>{diskLineName(disk.tb, en ? "en" : "es")}</td>
-                  <td className="gc-print-num">{disk.qty}</td>
-                  <td className="gc-print-num">
-                    {formatMoney(diskOptionPrice(disk.tb) ?? 0)}
-                  </td>
-                  <td className="gc-print-num">
-                    {formatMoney((diskOptionPrice(disk.tb) ?? 0) * disk.qty)}
+                  <td className="border border-[#d8d8d9] px-2.5 py-2 text-right tabular-nums font-semibold">
+                    {formatMoney(row.subtotal)}
                   </td>
                 </tr>
               ))}
-            </tbody>
-            <tfoot>
               <tr>
-                <td colSpan={4}>{t("servicePage.selfBuild.print.total")}</td>
-                <td className="gc-print-num">{formatMoney(total)}</td>
+                <td
+                  colSpan={4}
+                  className="border border-[#d8d8d9] bg-[#eef0f4] px-2.5 py-2.5 text-right font-bold text-primary"
+                >
+                  {t("servicePage.selfBuild.print.totalLabel")}
+                </td>
+                <td className="border border-[#d8d8d9] bg-[#eef0f4] px-2.5 py-2.5 text-right text-base font-bold tabular-nums text-primary">
+                  {formatMoney(total)}
+                </td>
               </tr>
-            </tfoot>
+            </tbody>
           </table>
-          <p className="gc-print-note">
-            {t("servicePage.selfBuild.print.note")}
-          </p>
+          <div className="mt-4 border-t-2 border-secondary pt-3 text-sm">
+            <p className="font-bold">
+              {t("servicePage.selfBuild.print.footerInstall")}
+            </p>
+            <p className="mt-1 text-[#6e7073]">
+              {t("servicePage.selfBuild.print.footerPrices")}
+            </p>
+          </div>
         </div>
       ) : null}
     </div>
