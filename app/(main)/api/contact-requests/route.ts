@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { formatServerErrorMessage } from "@/lib/errors/format-server-error";
 import { isNetworkActionError } from "@/lib/errors/network-action-error";
@@ -24,8 +25,37 @@ import {
 } from "@/lib/email/lead-alert";
 import { splitFullName, upsertGhlContact } from "@/lib/ghl";
 
+/**
+ * Todo POST rechazado queda registrado con su motivo en una línea
+ * estructurada `[contact-rejected]`, consultable en los logs de
+ * runtime de Vercel (antes, los rechazos de validación y de Turnstile
+ * salían sin dejar rastro y un envío perdido era indiagnosticable,
+ * caza de Jose del 2026-12-16). Sin datos personales en claro: el
+ * correo va como hash corto.
+ */
+function logContactRejection(
+  reason: string,
+  details: Record<string, unknown> = {},
+): void {
+  console.warn(`[contact-rejected] ${JSON.stringify({ reason, ...details })}`);
+}
+
+function shortEmailHash(email: string | undefined): string | undefined {
+  if (!email) return undefined;
+  return createHash("sha256")
+    .update(email.trim().toLowerCase())
+    .digest("hex")
+    .slice(0, 12);
+}
+
 export async function POST(req: Request) {
+  const remoteIp =
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+    req.headers.get("x-real-ip") ??
+    undefined;
+
   if (!isSameOriginFormRequest(req)) {
+    logContactRejection("FORBIDDEN", { ip: remoteIp });
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -33,6 +63,7 @@ export async function POST(req: Request) {
   try {
     payload = await req.json();
   } catch {
+    logContactRejection("BAD_JSON", { ip: remoteIp });
     return NextResponse.json(
       { error: "El cuerpo de la solicitud debe ser JSON válido." },
       { status: 400 },
@@ -41,6 +72,15 @@ export async function POST(req: Request) {
 
   const parsed = contactRequestFormSchema.safeParse(payload);
   if (!parsed.success) {
+    logContactRejection("VALIDATION", {
+      ip: remoteIp,
+      emailHash: shortEmailHash(
+        typeof (payload as Record<string, unknown>)?.email === "string"
+          ? ((payload as Record<string, unknown>).email as string)
+          : undefined,
+      ),
+      fields: parsed.error.issues.map((issue) => issue.path.join(".")),
+    });
     return NextResponse.json(
       { error: "Datos no válidos para la solicitud de contacto." },
       { status: 400 },
@@ -72,12 +112,13 @@ export async function POST(req: Request) {
     typeof (payload as Record<string, unknown>)?.cf_turnstile_response === "string"
       ? ((payload as Record<string, unknown>).cf_turnstile_response as string)
       : null;
-  const remoteIp =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-    req.headers.get("x-real-ip") ??
-    undefined;
   const turnstile = await verifyTurnstileToken(turnstileToken, remoteIp);
   if (!turnstile.success) {
+    logContactRejection("TURNSTILE", {
+      ip: remoteIp,
+      emailHash: shortEmailHash(parsed.data.email),
+      errorCodes: turnstile.errorCodes,
+    });
     return NextResponse.json(
       {
         error: translate(locale, "contactPage.errors.turnstileFailed"),
@@ -189,6 +230,10 @@ export async function POST(req: Request) {
     );
   } catch (error) {
     if (error instanceof ContactRateLimitError) {
+      logContactRejection("RATE_LIMIT", {
+        ip: remoteIp,
+        emailHash: shortEmailHash(parsed.data.email),
+      });
       return NextResponse.json(
         {
           error: translate(locale, "contactPage.errors.rateLimit"),

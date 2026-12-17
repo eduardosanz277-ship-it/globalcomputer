@@ -420,6 +420,9 @@ export const es = {
           "Has enviado demasiadas solicitudes. Espera un momento e inténtalo de nuevo.",
         turnstileFailed:
           "No se pudo verificar que eres humano. Recarga la página e inténtalo de nuevo.",
+        turnstilePending:
+          "Falta completar la verificación de seguridad. Si no carga, toca «Reintentar verificación». Tus datos quedan guardados en el formulario, no se pierde nada.",
+        turnstileRetry: "Reintentar verificación",
       },
     },
     build: {
@@ -432,6 +435,9 @@ export const es = {
       continue: "Continuar",
       send: "Pedir mi estimado gratis",
       sending: "Enviando solicitud",
+      startOver: "Empezar de nuevo",
+      startOverConfirm: "¿Borrar todo?",
+      buildAnother: "Armar otro sistema",
       step1: {
         title: "¿Qué quieres proteger?",
         description: "Elige el tipo de propiedad para personalizar tu sistema.",

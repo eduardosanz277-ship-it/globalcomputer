@@ -12,6 +12,7 @@ import {
   Home,
   KeyRound,
   Loader2,
+  RotateCcw,
   SendHorizontal,
   Speaker,
   Video,
@@ -45,6 +46,7 @@ import {
 } from "@/components/services/ServiceDetailFields";
 import {
   WIZARD_DRAFT_KEY,
+  createEmptyWizardDraft,
   parseWizardDraft,
   serializeWizardDraft,
   type WizardDraft,
@@ -124,6 +126,15 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
   const [needsError, setNeedsError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
+  /**
+   * Confirmación en dos toques del botón «Empezar de nuevo»: el
+   * primer toque lo arma («¿Borrar todo?») por unos segundos y solo
+   * el segundo borra; un toque accidental nunca pierde el trabajo.
+   */
+  const [confirmingStartOver, setConfirmingStartOver] = useState(false);
+  const startOverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   /** Espejo de `sent` para el manejador de `popstate`, que se registra una sola vez. */
   const sentRef = useRef(false);
   /**
@@ -137,6 +148,35 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
   const wizardPathRef = useRef<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const turnstileRef = useRef<TurnstileInstance>(null);
+  /**
+   * Recuperación de la verificación de humano (caza de Jose en vivo,
+   * 2026-12-16 20:02: llenó TODO el asistente y su solicitud nunca
+   * salió del navegador: el widget de Turnstile no le resolvió y el
+   * botón de enviar quedaba deshabilitado EN SILENCIO por
+   * `!turnstileToken`, sin explicación ni salida; en los logs del
+   * servidor no entró ni un solo POST). Reglas desde entonces:
+   * - El botón de enviar NUNCA se deshabilita por falta de token.
+   * - Si el cliente toca enviar sin token, se muestra el aviso
+   *   visible junto al widget, se relanza el reto y, cuando el token
+   *   llega, el envío sale SOLO (sendRequestedRef + efecto).
+   * - Si el widget falla (onError), se ofrece «Reintentar
+   *   verificación», que lo REMONTA con una llave nueva
+   *   (turnstileEpoch): un reset no siempre recupera un widget cuyo
+   *   script no cargó.
+   * - Si el token expira, se relanza el reto automáticamente.
+   * Los datos nunca se pierden: el borrador persiste y el estado del
+   * asistente solo se limpia tras un envío aceptado.
+   */
+  const [turnstileEpoch, setTurnstileEpoch] = useState(0);
+  const [turnstileFailed, setTurnstileFailed] = useState(false);
+  const [turnstileNotice, setTurnstileNotice] = useState(false);
+  const sendRequestedRef = useRef(false);
+  const turnstileBoxRef = useRef<HTMLDivElement>(null);
+
+  const retryTurnstile = () => {
+    setTurnstileFailed(false);
+    setTurnstileEpoch((epoch) => epoch + 1);
+  };
 
   // Borrador persistente (Jose en vivo, 2026-12-16 19:24 y 19:27:
   // llegó al final, tocó atrás para corregir y el asistente
@@ -411,6 +451,103 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
     setStep(target);
   };
 
+  /**
+   * «Empezar de nuevo» (pedido de Jose en vivo, 2026-12-16 20:11):
+   * la persistencia del borrador hacía que al reentrar a armar
+   * OTRO sistema todo saliera pre-llenado, sin forma visible de
+   * empezar de cero. Este reinicio es el camino explícito: borra
+   * el borrador de sessionStorage, limpia TODAS las respuestas y
+   * vuelve al paso 1. La persistencia NO se toca: salir y reentrar
+   * a mitad de flujo sigue restaurando; solo este botón borra.
+   *
+   * El historial se colapsa de una vez a la entrada base del
+   * asistente (mismo gesto que tras enviar el lead): si solo se
+   * cambiara el paso en memoria, las entradas de los pasos
+   * anteriores quedarían bajo la actual y un «Atrás» posterior
+   * resucitaría pasos de un flujo ya borrado. El `popstate`
+   * resultante aterriza en el marcador 0 y adopta el paso 1.
+   * Sirve igual desde la pantalla de éxito («Armar otro sistema»):
+   * ahí primero se apaga la bandera de enviado para que el
+   * asistente vuelva a ser un flujo vivo en el paso 1.
+   */
+  const startOver = () => {
+    if (startOverTimerRef.current) {
+      clearTimeout(startOverTimerRef.current);
+      startOverTimerRef.current = null;
+    }
+    setConfirmingStartOver(false);
+    sendRequestedRef.current = false;
+    sentRef.current = false;
+    setSent(false);
+    setIsSubmitting(false);
+    const empty = createEmptyWizardDraft();
+    setPropertyType(empty.propertyType);
+    setNeeds(empty.needs);
+    setCameraDetail(empty.cameraDetail);
+    setAlarmDetail(empty.alarmDetail);
+    setAccessDetail(empty.accessDetail);
+    setAudioDetail(empty.audioDetail);
+    setNotes(empty.notes);
+    setZone(empty.zone);
+    setCity(empty.city);
+    setName(empty.name);
+    setPhone(empty.phone);
+    setEmail(empty.email);
+    setSmsConsent(empty.smsConsent);
+    setContactErrors({});
+    setNeedsError(false);
+    // La verificación de humano arranca fresca: un token viejo (o
+    // ya consumido por el envío anterior) no pasa al sistema nuevo.
+    setTurnstileToken(null);
+    setTurnstileFailed(false);
+    setTurnstileNotice(false);
+    setTurnstileEpoch((epoch) => epoch + 1);
+    try {
+      window.sessionStorage.removeItem(WIZARD_DRAFT_KEY);
+    } catch {
+      // Sin almacenamiento disponible: el reinicio en memoria manda.
+    }
+    if (step > 0 && historyStepRef.current === step) {
+      historyStepRef.current = 0;
+      setStep(0);
+      try {
+        window.history.go(-step);
+      } catch {
+        /* Sin historial disponible: el paso ya quedó en 1. */
+      }
+      return;
+    }
+    replaceWizardStepEntry(0);
+    historyStepRef.current = 0;
+    setStep(0);
+  };
+
+  /** Primer toque: arma la confirmación; segundo toque: borra todo. */
+  const onStartOverTap = () => {
+    if (!confirmingStartOver) {
+      setConfirmingStartOver(true);
+      if (startOverTimerRef.current) {
+        clearTimeout(startOverTimerRef.current);
+      }
+      startOverTimerRef.current = setTimeout(() => {
+        setConfirmingStartOver(false);
+        startOverTimerRef.current = null;
+      }, 4000);
+      return;
+    }
+    startOver();
+  };
+
+  // El temporizador de la confirmación no sobrevive al desmontaje.
+  useEffect(() => {
+    return () => {
+      if (startOverTimerRef.current) {
+        clearTimeout(startOverTimerRef.current);
+        startOverTimerRef.current = null;
+      }
+    };
+  }, []);
+
   const primaryService = (): ContactServiceValue => {
     if (needs.includes("alarmas")) return "alarmas";
     if (needs.includes("camaras")) return "camaras";
@@ -422,7 +559,16 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
   const onSend = async () => {
     if (isSubmitting || sent) return;
     if (!turnstileToken) {
-      toast.error(t("servicePage.estimate.errors.turnstileFailed"));
+      // Sin token NO se pierde nada ni se bloquea en silencio: se
+      // avisa junto al widget, se relanza el reto y el envío sale
+      // solo en cuanto el token llega (efecto bajo onSend).
+      sendRequestedRef.current = true;
+      setTurnstileNotice(true);
+      turnstileRef.current?.reset();
+      turnstileBoxRef.current?.scrollIntoView({
+        block: "center",
+        behavior: "smooth",
+      });
       return;
     }
     const needLabelsEs: Record<NeedValue, string> = {
@@ -512,6 +658,20 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
     toast.success(t("contactPage.toastSent"));
   };
 
+  // Envío diferido por la verificación: si el cliente tocó «enviar»
+  // sin token y el reto de Turnstile resuelve después, la solicitud
+  // sale sola sin obligarlo a tocar de nuevo (ni a rellenar nada).
+  const onSendRef = useRef(onSend);
+  useEffect(() => {
+    onSendRef.current = onSend;
+  });
+  useEffect(() => {
+    if (turnstileToken && sendRequestedRef.current) {
+      sendRequestedRef.current = false;
+      void onSendRef.current();
+    }
+  }, [turnstileToken]);
+
   const optionCardClass = (selected: boolean) =>
     cn(
       "flex w-full items-start gap-3 rounded-2xl border p-4 text-left transition sm:p-5",
@@ -537,6 +697,18 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
         <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
           {t("servicePage.build.successDescription")}
         </p>
+        {/* Camino visible para cotizar otro espacio sin salir de la
+            página (pedido de Jose, 2026-12-16 20:11): el borrador
+            ya se limpió al enviar, pero el cliente necesita el
+            botón que lo lleva al asistente limpio en el paso 1. */}
+        <Button
+          type="button"
+          onClick={startOver}
+          className="mt-6 h-11 rounded-xl px-5 text-sm font-semibold"
+        >
+          <RotateCcw className="mr-2 h-4 w-4" aria-hidden />
+          {t("servicePage.build.buildAnother")}
+        </Button>
       </div>
     );
   }
@@ -569,17 +741,44 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
         variant="outline"
         onClick={goBack}
         disabled={step === 0 || isSubmitting}
-        className={navButtonClass}
+        className={cn(navButtonClass, "order-1")}
       >
         <ArrowLeft className="mr-2 h-4 w-4" aria-hidden />
         {t("servicePage.build.back")}
+      </Button>
+      {/* «Empezar de nuevo» (pedido de Jose, 2026-12-16 20:11):
+          visible en TODOS los pasos dentro de la misma barra
+          pegajosa. En móvil ocupa su propia fila a todo el ancho
+          bajo Atrás/Continuar para que nunca quede apretado ni
+          escondido; desde sm va centrado entre ambos. La
+          confirmación es en dos toques dentro del mismo botón:
+          el primero lo pone en «¿Borrar todo?» por unos segundos
+          y solo el segundo ejecuta el reinicio. */}
+      <Button
+        type="button"
+        variant="ghost"
+        onClick={onStartOverTap}
+        disabled={isSubmitting}
+        aria-live="polite"
+        className={cn(
+          navButtonClass,
+          "order-3 w-full justify-center sm:order-2 sm:w-auto",
+          confirmingStartOver
+            ? "bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive"
+            : "text-muted-foreground hover:text-foreground",
+        )}
+      >
+        <RotateCcw className="mr-2 h-4 w-4" aria-hidden />
+        {confirmingStartOver
+          ? t("servicePage.build.startOverConfirm")
+          : t("servicePage.build.startOver")}
       </Button>
       {step < TOTAL_STEPS - 1 ? (
         <Button
           type="button"
           onClick={goNext}
           disabled={!canContinue()}
-          className={navButtonClass}
+          className={cn(navButtonClass, "order-2 sm:order-3")}
         >
           {t("servicePage.build.continue")}
           <ArrowRight className="ml-2 h-4 w-4" aria-hidden />
@@ -588,9 +787,9 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
         <Button
           type="button"
           onClick={onSend}
-          disabled={isSubmitting || !turnstileToken}
+          disabled={isSubmitting}
           aria-busy={isSubmitting}
-          className={navButtonClass}
+          className={cn(navButtonClass, "order-2 sm:order-3")}
         >
           {isSubmitting ? (
             <>
@@ -640,7 +839,7 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
           interna a la tarjeta, así que no choca con la barra fija
           inferior de las páginas de servicio ni con el chat. */}
       <div className="sticky top-[var(--site-header-height)] z-30 -mx-5 mt-4 border-b border-border/60 bg-card px-5 py-3 sm:-mx-8 sm:top-[calc(var(--site-header-height)+var(--site-back-band-height))] sm:px-8">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           {stepNav}
         </div>
       </div>
@@ -1082,19 +1281,45 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
                 {t("servicePage.build.summary.outsideNote")}
               </p>
             ) : null}
-            <div className="mt-5">
+            <div className="mt-5" ref={turnstileBoxRef}>
               <TurnstileFit
+                key={turnstileEpoch}
                 ref={turnstileRef}
                 siteKey={TURNSTILE_SITE_KEY}
-                onSuccess={(token) => setTurnstileToken(token)}
-                onExpire={() => setTurnstileToken(null)}
-                onError={() => setTurnstileToken(null)}
+                onSuccess={(token) => {
+                  setTurnstileToken(token);
+                  setTurnstileFailed(false);
+                  setTurnstileNotice(false);
+                }}
+                onExpire={() => {
+                  setTurnstileToken(null);
+                  turnstileRef.current?.reset();
+                }}
+                onError={() => {
+                  setTurnstileToken(null);
+                  setTurnstileFailed(true);
+                }}
                 options={{
                   theme: "light",
                   language: locale === "es" ? "es" : "en",
                   size: "flexible",
                 }}
               />
+              {!turnstileToken && (turnstileFailed || turnstileNotice) ? (
+                <div
+                  role="alert"
+                  className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+                >
+                  <p>{t("servicePage.estimate.errors.turnstilePending")}</p>
+                  <button
+                    type="button"
+                    onClick={retryTurnstile}
+                    className="mt-2 font-semibold text-primary underline underline-offset-2"
+                  >
+                    {t("servicePage.estimate.errors.turnstileRetry")}
+                  </button>
+                </div>
+              ) : null}
             </div>
           </div>
         )}

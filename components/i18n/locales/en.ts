@@ -416,6 +416,9 @@ export const en = {
           "You have sent too many requests. Wait a moment and try again.",
         turnstileFailed:
           "We couldn't verify you're human. Reload the page and try again.",
+        turnstilePending:
+          "The security check still needs to be completed. If it doesn't load, tap “Retry verification”. Your details stay in the form, nothing is lost.",
+        turnstileRetry: "Retry verification",
       },
     },
     build: {
@@ -428,6 +431,9 @@ export const en = {
       continue: "Continue",
       send: "Request my free estimate",
       sending: "Sending request",
+      startOver: "Start over",
+      startOverConfirm: "Tap again to clear",
+      buildAnother: "Build another system",
       step1: {
         title: "What do you want to protect?",
         description: "Choose the property type so we can tailor your system.",

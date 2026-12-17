@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { TurnstileInstance } from "@marsidev/react-turnstile";
 import {
@@ -108,6 +108,23 @@ export function ServiceEstimateForm({
   const [sent, setSent] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const turnstileRef = useRef<TurnstileInstance>(null);
+  // Recuperación de la verificación de humano: mismo callejón sin
+  // salida que cazó Jose en el asistente (2026-12-16 20:02) — el
+  // botón quedaba deshabilitado en silencio si el widget no
+  // resolvía y la solicitud nunca salía del navegador. El botón ya
+  // no se deshabilita por falta de token; sin token se avisa junto
+  // al widget, se relanza el reto y el envío sale solo al llegar el
+  // token; si el widget falla, «Reintentar verificación» lo remonta.
+  const [turnstileEpoch, setTurnstileEpoch] = useState(0);
+  const [turnstileFailed, setTurnstileFailed] = useState(false);
+  const [turnstileNotice, setTurnstileNotice] = useState(false);
+  const sendRequestedRef = useRef(false);
+  const turnstileBoxRef = useRef<HTMLDivElement>(null);
+
+  const retryTurnstile = () => {
+    setTurnstileFailed(false);
+    setTurnstileEpoch((epoch) => epoch + 1);
+  };
 
   const serviceLabelKey: Record<ContactServiceValue, string> = {
     camaras: "contactPage.serviceCameras",
@@ -141,12 +158,19 @@ export function ServiceEstimateForm({
     return Object.keys(next).length === 0;
   };
 
-  const onSubmit = async (event: FormEvent) => {
-    event.preventDefault();
+  const doSubmit = async () => {
     if (isSubmitting || sent) return;
     if (!validate()) return;
     if (!turnstileToken) {
-      toast.error(t("servicePage.estimate.errors.turnstileFailed"));
+      // Sin token no se pierde nada: aviso visible junto al widget,
+      // reto relanzado y envío automático cuando el token llega.
+      sendRequestedRef.current = true;
+      setTurnstileNotice(true);
+      turnstileRef.current?.reset();
+      turnstileBoxRef.current?.scrollIntoView({
+        block: "center",
+        behavior: "smooth",
+      });
       return;
     }
 
@@ -213,6 +237,24 @@ export function ServiceEstimateForm({
     setSent(true);
     toast.success(t("contactPage.toastSent"));
   };
+
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    void doSubmit();
+  };
+
+  // Envío diferido por la verificación: si el cliente tocó «enviar»
+  // sin token y el reto resuelve después, la solicitud sale sola.
+  const doSubmitRef = useRef(doSubmit);
+  useEffect(() => {
+    doSubmitRef.current = doSubmit;
+  });
+  useEffect(() => {
+    if (turnstileToken && sendRequestedRef.current) {
+      sendRequestedRef.current = false;
+      void doSubmitRef.current();
+    }
+  }, [turnstileToken]);
 
   const fieldError = (field: keyof FieldErrors) =>
     errors[field] ? (
@@ -465,23 +507,53 @@ export function ServiceEstimateForm({
                   <span>{t("contactPage.smsConsentLabel")}</span>
                 </label>
 
-                <TurnstileFit
-                  ref={turnstileRef}
-                  siteKey={TURNSTILE_SITE_KEY}
-                  onSuccess={(token) => setTurnstileToken(token)}
-                  onExpire={() => setTurnstileToken(null)}
-                  onError={() => setTurnstileToken(null)}
-                  options={{
-                    theme: "light",
-                    language: locale === "es" ? "es" : "en",
-                    size: "flexible",
-                  }}
-                />
+                <div ref={turnstileBoxRef}>
+                  <TurnstileFit
+                    key={turnstileEpoch}
+                    ref={turnstileRef}
+                    siteKey={TURNSTILE_SITE_KEY}
+                    onSuccess={(token) => {
+                      setTurnstileToken(token);
+                      setTurnstileFailed(false);
+                      setTurnstileNotice(false);
+                    }}
+                    onExpire={() => {
+                      setTurnstileToken(null);
+                      turnstileRef.current?.reset();
+                    }}
+                    onError={() => {
+                      setTurnstileToken(null);
+                      setTurnstileFailed(true);
+                    }}
+                    options={{
+                      theme: "light",
+                      language: locale === "es" ? "es" : "en",
+                      size: "flexible",
+                    }}
+                  />
+                  {!turnstileToken && (turnstileFailed || turnstileNotice) ? (
+                    <div
+                      role="alert"
+                      className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+                    >
+                      <p>
+                        {t("servicePage.estimate.errors.turnstilePending")}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={retryTurnstile}
+                        className="mt-2 font-semibold text-primary underline underline-offset-2"
+                      >
+                        {t("servicePage.estimate.errors.turnstileRetry")}
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
 
                 <Button
                   type="submit"
                   className="h-11 w-full rounded-xl font-semibold sm:w-auto sm:px-8"
-                  disabled={isSubmitting || !turnstileToken}
+                  disabled={isSubmitting}
                   aria-busy={isSubmitting}
                 >
                   {isSubmitting ? (

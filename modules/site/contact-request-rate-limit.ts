@@ -1,8 +1,30 @@
 import { createHash } from "node:crypto";
 import { createSupabaseAdminClient } from "@/lib/supabaseAdmin";
 
-const PER_MINUTE = 1;
-const PER_HOUR = 5;
+/**
+ * Límites del formulario de contacto, en dos pisos (principio de Jose,
+ * 2026-12-16: un formulario NUNCA pierde la solicitud de un cliente
+ * real):
+ *
+ * - Piso BLANDO (1/min, 5/h por IP y por correo): al superarlo SOLO se
+ *   registra el aviso estructurado `[contact-rate-limit]` en logs y la
+ *   solicitud sigue su curso. Este módulo se invoca DESPUÉS de que el
+ *   servidor ya validó el Turnstile, así que todo lo que llega aquí
+ *   trae una verificación de humano válida: un cliente que reintenta
+ *   (corrigió un dato, envió dos formularios seguidos, probó varias
+ *   veces) jamás pierde su solicitud por el contador blando.
+ * - Piso DURO (20/min, 60/h por IP y por correo): es el techo
+ *   anti-abuso real; solo ahí se responde 429.
+ *
+ * Los contadores SOLO cuentan envíos ACEPTADOS:
+ * `recordContactRequestSubmission` se llama al final del camino feliz,
+ * así que los intentos rechazados antes (400 de validación, 403,
+ * Turnstile fallido) nunca consumen cuota de nadie.
+ */
+const SOFT_PER_MINUTE = 1;
+const SOFT_PER_HOUR = 5;
+const HARD_PER_MINUTE = 20;
+const HARD_PER_HOUR = 60;
 
 export class ContactRateLimitError extends Error {
   readonly code = "RATE_LIMIT" as const;
@@ -43,7 +65,8 @@ async function countRecent(
 }
 
 /**
- * 1 envío por minuto y 5 por hora, por IP y por email.
+ * Aplica los dos pisos de límite. Solo lanza ContactRateLimitError al
+ * superar el piso DURO; el blando se registra y se deja pasar.
  * Si la tabla aún no existe, no bloquea el formulario.
  */
 export async function enforceContactRequestRateLimit(
@@ -65,8 +88,29 @@ export async function enforceContactRequestRateLimit(
     const perMinute = await countRecent(admin, check.scope, keyHash, minuteAgo);
     const perHour = await countRecent(admin, check.scope, keyHash, hourAgo);
     if (perMinute == null || perHour == null) return;
-    if (perMinute >= PER_MINUTE || perHour >= PER_HOUR) {
+    if (perMinute >= HARD_PER_MINUTE || perHour >= HARD_PER_HOUR) {
+      console.warn(
+        `[contact-rate-limit] ${JSON.stringify({
+          level: "hard",
+          scope: check.scope,
+          perMinute,
+          perHour,
+        })}`,
+      );
       throw new ContactRateLimitError();
+    }
+    if (perMinute >= SOFT_PER_MINUTE || perHour >= SOFT_PER_HOUR) {
+      // Piso blando superado con Turnstile válido: se registra y la
+      // solicitud se guarda y dispara su aviso igual que las demás.
+      console.warn(
+        `[contact-rate-limit] ${JSON.stringify({
+          level: "soft-exceeded",
+          scope: check.scope,
+          perMinute,
+          perHour,
+          action: "allowed",
+        })}`,
+      );
     }
   }
 }
