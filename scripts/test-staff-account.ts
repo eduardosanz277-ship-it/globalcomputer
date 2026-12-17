@@ -27,6 +27,7 @@
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import type { SessionUser } from "@/modules/auth/auth.types";
 
 const envPath =
   process.env.STAFF_TEST_ENV ?? path.join(process.cwd(), ".env.production.local");
@@ -62,6 +63,9 @@ async function main(): Promise<number> {
   const { getStorefrontProductsByIds } = await import(
     "@/modules/catalog/storefront-products.service"
   );
+  const { storefrontProductDisplayName } = await import(
+    "@/modules/catalog/storefront-product.shared"
+  );
   const { resolveStorefrontUnitPrice } = await import("@/lib/storefront-pricing");
   const { cartLineUnitPrice } = await import("@/components/store/cart-line-price");
   const { computeSiteOfferOnSubtotal } = await import("@/lib/site-offer-discount");
@@ -94,7 +98,7 @@ async function main(): Promise<number> {
       for (const item of input.items) {
         const p = byId[item.productId];
         if (!p) throw new Error("producto no encontrado en el doble");
-        subtotal += cartLineUnitPrice(p, input.tier, item.variantSku) * item.qty;
+        subtotal += cartLineUnitPrice(p, input.tier, item.variantSku ?? undefined) * item.qty;
         const shippingUnit = resolveStorefrontUnitPrice(p, input.tier);
         shippingBasisSubtotal += shippingUnit * item.qty;
         shippingLines.push({
@@ -102,7 +106,7 @@ async function main(): Promise<number> {
           quantity: item.qty,
           shippingType: p.shipping_type ?? "standard",
           shippingSurchargePerUnit: p.shipping_surcharge_per_unit ?? 0,
-          productName: p.name_en || p.name_es || p.sku,
+          productName: storefrontProductDisplayName(p, input.locale ?? "es"),
           unitPrice: shippingUnit,
         });
       }
