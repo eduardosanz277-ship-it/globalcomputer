@@ -561,10 +561,17 @@ export async function handleChatMessage(
     const priceLabel = locale === "en" ? "price" : "precio";
     const lines = effectiveCards
       .slice(0, 4)
-      .map(
-        (c) =>
-          `- ${c.name} (SKU ${c.sku}, ${c.brand}) — ${priceLabel} $${c.price.toFixed(2)}`,
-      )
+      .map((c) => {
+        // Con configuración resuelta, la línea dice cámaras
+        // incluidas y disco: nada de «8 canales» ambiguo en el
+        // texto (defecto 2026-12-17).
+        const configLabel = c.config
+          ? locale === "en"
+            ? ` — configuration: ${c.config.cameras} cameras included, ${kitDiskLabel(c.config.hardDrive, locale)}`
+            : ` — configuración: ${c.config.cameras} cámaras incluidas, ${kitDiskLabel(c.config.hardDrive, locale)}`
+          : "";
+        return `- ${c.name} (SKU ${c.sku}, ${c.brand}) — ${priceLabel} $${c.price.toFixed(2)}${configLabel}`;
+      })
       .join("\n");
     const claimsMatch =
       catalog.verified === true || interpretedResult;
@@ -757,10 +764,15 @@ export async function handleChatMessage(
       ) {
         return true;
       }
+      // El token de modelo PRINCIPAL del nombre (el más largo con
+      // dígito): los tokens secundarios se comparten entre kits
+      // hermanos (el mismo grabador aparece en varios nombres) y
+      // dejaban pasar tarjetas que el texto no citaba.
       const modelTokens = normalizeText(card.name)
         .split(/[^a-z0-9]+/)
-        .filter((tok) => tok.length >= 5 && /\d/.test(tok));
-      return modelTokens.some((tok) => text.includes(tok));
+        .filter((tok) => tok.length >= 5 && /\d/.test(tok))
+        .sort((a, b) => b.length - a.length);
+      return modelTokens.length > 0 && text.includes(modelTokens[0]);
     };
     const kept = finalCards.filter(
       (card, idx) => idx === 0 || card.id === catalog.kitConfigCard?.id || cited(card),
