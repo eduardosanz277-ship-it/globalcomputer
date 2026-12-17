@@ -61,6 +61,7 @@ const VALID_ROOT_SEGMENTS: ReadonlySet<string> = new Set([
   "register",
   "services",
   "shipping-returns",
+  "staff",
   "terms",
   "warranty",
 ]);
