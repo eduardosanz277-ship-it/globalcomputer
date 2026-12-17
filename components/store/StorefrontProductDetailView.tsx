@@ -901,7 +901,32 @@ export function StorefrontProductDetailView({
   useEffect(() => {
     setCartQty(1);
     setActiveIdx(0);
-    setSelectedVariantSku(null);
+    // Apertura con configuración pedida (corrección UX 2026-12-17,
+    // rondas 24-27): un enlace con `?v=<sku de variante>` (el que
+    // genera la tarjeta del chat cuando el cliente pidió una
+    // configuración exacta de kit) abre la ficha EN esa variante,
+    // con su precio y su SKU, no en la configuración por defecto.
+    // Un `v` que no sea variante de este producto se ignora y la
+    // ficha abre como siempre. Se lee de `window.location` en el
+    // efecto (nunca en el render) para no romper la hidratación:
+    // el HTML del servidor sigue siendo el de la configuración
+    // por defecto y el ajuste ocurre al montar.
+    let initialVariantSku: string | null = null;
+    if (typeof window !== "undefined") {
+      const requested = new URLSearchParams(window.location.search).get(
+        "v",
+      );
+      if (
+        requested &&
+        productVariants.some((variant) => variant.sku === requested)
+      ) {
+        initialVariantSku = requested;
+      }
+    }
+    setSelectedVariantSku(initialVariantSku);
+    // Solo al cambiar de producto: `productVariants` deriva del
+    // mismo producto y no debe reiniciar la selección del cliente.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [product.id]);
 
   // Historial «Vistos recientemente» (mejora UX 2026-12-14,

@@ -366,6 +366,14 @@ async function resolveKitConfigurations(
         hardDrive: chosen.option_values.hardDrive ?? "",
         variantSku: chosen.sku,
       };
+      // La tarjeta debe ATERRIZAR en la configuración pedida
+      // (defecto crítico UX 2026-12-17, rondas 24-27: la tarjeta
+      // citaba 6 cámaras/$980 pero su enlace abría la ficha en la
+      // configuración por defecto de 8/$1,150). La variante elegida
+      // viaja en la URL (`?v=<sku de la variante>`) y la ficha la
+      // aplica al abrir; sin el parámetro, la ficha abre en su
+      // configuración por defecto de siempre.
+      card.url = `${card.url}${card.url.includes("?") ? "&" : "?"}v=${encodeURIComponent(chosen.sku)}`;
       configured += 1;
     } catch (error) {
       console.error("[chat] fallo resolviendo la configuración del kit:", error);
