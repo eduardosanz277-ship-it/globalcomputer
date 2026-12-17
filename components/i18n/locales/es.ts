@@ -924,6 +924,7 @@ export const es = {
     chat: {
       openAria: "Abrir el chat de ayuda",
       closeAria: "Cerrar el chat",
+      clearAria: "Borrar la conversación",
       title: "Asistente de la tienda",
       subtitle: "Productos, precios y envío",
       greeting:

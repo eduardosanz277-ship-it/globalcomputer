@@ -916,6 +916,7 @@ export const en = {
     chat: {
       openAria: "Open the help chat",
       closeAria: "Close the chat",
+      clearAria: "Clear the conversation",
       title: "Store assistant",
       subtitle: "Products, prices and shipping",
       greeting:

@@ -10,6 +10,7 @@ import {
   ImagePlus,
   Loader2,
   Send,
+  Trash2,
   X,
 } from "lucide-react";
 import { useI18n } from "@/components/i18n/I18nProvider";
@@ -608,6 +609,26 @@ export function StoreChatWidget() {
                 {t("storefront.chat.whatsappShort")}
               </span>
             </a>
+            {messages.length > 1 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  window.localStorage.removeItem(TRANSCRIPT_KEY);
+                  setExpandedMsgs(new Set());
+                  setMessages([
+                    {
+                      role: "assistant",
+                      content: t("storefront.chat.greeting"),
+                    },
+                  ]);
+                }}
+                aria-label={t("storefront.chat.clearAria")}
+                title={t("storefront.chat.clearAria")}
+                className="shrink-0 rounded-full p-1 transition hover:bg-white/15"
+              >
+                <Trash2 className="h-5 w-5" aria-hidden />
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => setOpen(false)}
