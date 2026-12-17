@@ -559,12 +559,57 @@ export const es = {
           "Agrega por referencia lo que falte: cables, fuentes, soportes y conectores.",
         optionalStep:
           "Este paso es opcional: si no necesitas nada más, continúa.",
-        alarmPickTitle: "Arma tu alarma por referencias",
-        alarmPickDescription:
-          "Busca cada componente por su referencia: panel, sensores, teclado y sirenas, y agrégalo con su cantidad.",
-        accessPickTitle: "Arma tu control de acceso por referencias",
-        accessPickDescription:
-          "Busca cada equipo por su referencia: lectores, controladores, cerraduras y botones, y agrégalo con su cantidad.",
+        alarmPanelTitle: "Elige el panel o hub de tu alarma",
+        alarmPanelDescription:
+          "Busca por su referencia el cerebro de la alarma: el panel o hub al que se conectan todos los componentes. Si prefieres un kit que ya trae el panel, búscalo aquí.",
+        alarmContactsTitle: "Sensores de puertas y ventanas",
+        alarmContactsDescription:
+          "Busca cada contacto magnético por su referencia y agrégalo con su cantidad.",
+        alarmMotionTitle: "Sensores de movimiento",
+        alarmMotionDescription:
+          "Busca cada detector de movimiento por su referencia y agrégalo con su cantidad.",
+        alarmSmokeTitle: "Sensores de humo",
+        alarmSmokeDescription:
+          "Busca los detectores de humo, calor y monóxido por su referencia y agrégalos con su cantidad.",
+        alarmFloodTitle: "Sensores de inundación y agua",
+        alarmFloodDescription:
+          "Busca cada detector de fuga de agua por su referencia y agrégalo con su cantidad.",
+        alarmGlassTitle: "Sensores de rotura de cristal",
+        alarmGlassDescription:
+          "Busca cada detector de rotura de cristal por su referencia y agrégalo con su cantidad.",
+        alarmKeypadTitle: "El teclado de la alarma",
+        alarmKeypadDescription:
+          "Busca el teclado por su referencia: con él se activa y desactiva la alarma en el sitio.",
+        alarmSirenIndoorTitle: "Sirena interior",
+        alarmSirenIndoorDescription:
+          "Busca la sirena de interior por su referencia y agrégala con su cantidad.",
+        alarmSirenOutdoorTitle: "Sirena exterior",
+        alarmSirenOutdoorDescription:
+          "Busca la sirena de exterior por su referencia y agrégala con su cantidad.",
+        alarmOtherTitle: "Otros componentes de la alarma",
+        alarmOtherDescription:
+          "Repetidores de señal, módulos, controles, botones de pánico y demás componentes: búscalos aquí por su referencia y agrégalos con su cantidad.",
+        accessControllerTitle: "Elige la controladora de tu acceso",
+        accessControllerDescription:
+          "Busca por su referencia el cerebro del sistema: la controladora o panel al que se conectan los lectores y las cerraduras de cada puerta. Si prefieres un kit que ya la trae, búscalo aquí.",
+        accessReadersTitle: "Lectores y terminales",
+        accessReadersDescription:
+          "Busca cada lector, terminal facial o de huella y teclado de acceso por su referencia y agrégalo con su cantidad.",
+        accessLocksTitle: "Cerraduras y electroimanes",
+        accessLocksDescription:
+          "Busca cada cerradura eléctrica, electroimán o contrachapa por su referencia y agrégala con su cantidad.",
+        accessExitTitle: "Botones de salida",
+        accessExitDescription:
+          "Busca cada botón de salida, pulsador o botón de emergencia por su referencia y agrégalo con su cantidad.",
+        accessCredentialsTitle: "Tarjetas, llaveros y credenciales",
+        accessCredentialsDescription:
+          "Busca cada tarjeta, llavero o tag por su referencia y agrégalo con su cantidad.",
+        accessIntercomTitle: "Videoporteros e intercomunicadores",
+        accessIntercomDescription:
+          "Busca la estación de puerta, el monitor interior o el videoportero por su referencia y agrégalo con su cantidad.",
+        accessOtherTitle: "Otros componentes del control de acceso",
+        accessOtherDescription:
+          "Torniquetes, barreras vehiculares, operadores de portón, fuentes de poder, soportes y demás componentes: búscalos aquí por su referencia y agrégalos con su cantidad.",
         summaryTitle: "Tu sistema",
         summaryDescription:
           "Revisa tu lista completa con cantidades y precios. Al final compras solo los equipos o nos pides la cotización de la instalación.",

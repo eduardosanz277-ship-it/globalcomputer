@@ -162,6 +162,9 @@ export function selfBuildTotal(items: SelfBuildItem[]): number {
  * Aquí vive la lógica pura del flujo (orden de pasos, ámbito de
  * búsqueda de cada paso y contador de cámaras) para probarla por
  * ejecución; el componente solo la pinta.
+ *
+ * (La secuencia de acceso por componentes se sumó el 2026-12-17
+ * con el mismo patrón; ver SELF_BUILD_ACCESS_STEPS.)
  */
 
 /** Sistemas que esta vía puede armar (el audio sigue fuera). */
@@ -182,9 +185,80 @@ export type SelfBuildStepId =
   | "cam-recorder"
   | "cam-storage"
   | "cam-accessories"
-  | "alarm-pick"
-  | "access-pick"
+  | "alarm-panel"
+  | "alarm-contacts"
+  | "alarm-motion"
+  | "alarm-smoke"
+  | "alarm-flood"
+  | "alarm-glass"
+  | "alarm-keypad"
+  | "alarm-siren-indoor"
+  | "alarm-siren-outdoor"
+  | "alarm-other"
+  | "access-controller"
+  | "access-readers"
+  | "access-locks"
+  | "access-exit"
+  | "access-credentials"
+  | "access-intercom"
+  | "access-other"
   | "summary";
+
+/**
+ * La secuencia de la alarma por componentes (Jose, 2026-12-17:
+ * «Al de la Alarma también le faltan los pasos de los componentes,
+ * no está como el de las cámaras de completo. Es un buscador»). La
+ * alarma deja de ser un buscador suelto y pasa a tener UN PASO POR
+ * COMPONENTE, espejo de la secuencia de cámaras: primero el panel
+ * o hub (su «grabador»: el cerebro al que se conecta todo) y
+ * después cada componente principal de la lista que el asistente
+ * guiado ya usa para la alarma (contactos, movimiento, humo,
+ * inundación, rotura de cristal, teclado y las sirenas separadas
+ * en interior y exterior, orden de Jose del 2026-12-16 18:40).
+ * Cierra «otros componentes» para que ningún producto real de la
+ * categoría quede fuera de la vía (repetidores, módulos, controles
+ * y botones no son componentes principales, pero se venden).
+ */
+export const SELF_BUILD_ALARM_STEPS: readonly SelfBuildStepId[] = [
+  "alarm-panel",
+  "alarm-contacts",
+  "alarm-motion",
+  "alarm-smoke",
+  "alarm-flood",
+  "alarm-glass",
+  "alarm-keypad",
+  "alarm-siren-indoor",
+  "alarm-siren-outdoor",
+  "alarm-other",
+];
+
+/**
+ * La secuencia del control de acceso por componentes (Jose,
+ * 2026-12-17: «maestros de servicios de control [de acceso],
+ * pero revisarlo y que quede parecido a los otros dos»). El
+ * acceso era el último buscador suelto de la vía: un solo paso
+ * para toda la categoría. Pasa a tener UN PASO POR COMPONENTE,
+ * espejo de cámaras y de la alarma: primero la controladora (su
+ * «grabador» y su «panel»: el cerebro al que se conecta cada
+ * puerta) y después los componentes de una puerta que la tienda
+ * vende (lectores y terminales, cerraduras y electroimanes,
+ * botones de salida, credenciales) y la intercomunicación, que
+ * vive en esta misma categoría (estaciones de puerta y monitores
+ * Akuvox, Hikvision y Uniview). Cierra «otros componentes» para
+ * que ningún producto real de la categoría quede fuera de la vía
+ * (torniquetes, barreras vehiculares, operadores de portón,
+ * fuentes, soportes y repuestos no son componentes de puerta,
+ * pero se venden).
+ */
+export const SELF_BUILD_ACCESS_STEPS: readonly SelfBuildStepId[] = [
+  "access-controller",
+  "access-readers",
+  "access-locks",
+  "access-exit",
+  "access-credentials",
+  "access-intercom",
+  "access-other",
+];
 
 /**
  * La lista de pasos según los sistemas marcados: lugar y sistemas
@@ -204,8 +278,8 @@ export function buildSelfBuildSteps(
       "cam-accessories",
     );
   }
-  if (systems.includes("alarmas")) steps.push("alarm-pick");
-  if (systems.includes("acceso")) steps.push("access-pick");
+  if (systems.includes("alarmas")) steps.push(...SELF_BUILD_ALARM_STEPS);
+  if (systems.includes("acceso")) steps.push(...SELF_BUILD_ACCESS_STEPS);
   steps.push("summary");
   return steps;
 }
@@ -215,8 +289,358 @@ export type SelfBuildPickStepId =
   | "cam-pick"
   | "cam-recorder"
   | "cam-accessories"
-  | "alarm-pick"
-  | "access-pick";
+  | "alarm-panel"
+  | "alarm-contacts"
+  | "alarm-motion"
+  | "alarm-smoke"
+  | "alarm-flood"
+  | "alarm-glass"
+  | "alarm-keypad"
+  | "alarm-siren-indoor"
+  | "alarm-siren-outdoor"
+  | "alarm-other"
+  | "access-controller"
+  | "access-readers"
+  | "access-locks"
+  | "access-exit"
+  | "access-credentials"
+  | "access-intercom"
+  | "access-other";
+
+/**
+ * Componente de alarma al que pertenece un producto de la
+ * categoría. «siren» es la sirena sin marca de interior/exterior
+ * en su nombre (una sirena cableada sirve en ambos sitios): se
+ * ofrece en los DOS pasos de sirena. «other» recoge lo que no es
+ * componente principal (repetidores, módulos, controles, botones).
+ */
+export type SelfBuildAlarmComponent =
+  | "panel"
+  | "contacts"
+  | "motion"
+  | "smoke"
+  | "flood"
+  | "glass"
+  | "keypad"
+  | "siren-indoor"
+  | "siren-outdoor"
+  | "siren"
+  | "other";
+
+/** Normaliza para clasificar: minúsculas y sin acentos. */
+function normalizeForClassify(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase();
+}
+
+/**
+ * Palabras de tipo de cada componente, tomadas de los nombres
+ * REALES del catálogo de alarmas (Ajax, Hikvision AX PRO,
+ * Honeywell y Epcom, revisados producto a producto el
+ * 2026-12-17): la categoría Alarmas no usa subcategorías, así que
+ * el paso filtra por las palabras de tipo que los propios nombres
+ * usan, igual que la pestaña de accesorios del API filtra por sus
+ * palabras de tipo. Es un filtro de presentación sobre datos
+ * reales, no una clasificación inventada: lo que no calza con
+ * ningún componente cae en «otros componentes», nunca se pierde.
+ * El orden de las reglas manda: primero lo más específico (un
+ * detector PIR «con rotura de cristal» es de movimiento, porque
+ * su nombre manda por el PIR; el de cristal puro no trae PIR).
+ */
+const ALARM_COMPONENT_RULES: readonly {
+  component: Exclude<SelfBuildAlarmComponent, "siren" | "other">;
+  words: readonly string[];
+}[] = [
+  {
+    component: "panel",
+    words: [
+      "panel de alarma",
+      "panel de control",
+      "kit de alarma",
+      "kit de panel",
+      "ds-pwa",
+    ],
+  },
+  { component: "keypad", words: ["keypad", "teclado"] },
+  {
+    component: "siren-outdoor",
+    words: ["streetsiren", "street siren", "sirena exterior", "outdoor siren"],
+  },
+  {
+    component: "siren-indoor",
+    words: ["homesiren", "home siren", "sirena interior", "sirena interna", "indoor siren"],
+  },
+  {
+    component: "flood",
+    words: [
+      "leaksprotect",
+      "waterstop",
+      "inundacion",
+      "fuga de agua",
+      "water leak",
+      "detector de agua",
+      "sensor de agua",
+    ],
+  },
+  {
+    component: "smoke",
+    words: [
+      "fireprotect",
+      "detector de humo",
+      "smoke detector",
+      "detector termico",
+      "detector de calor",
+      "monoxido",
+      "heat detector",
+      "detector multicriterio",
+    ],
+  },
+  {
+    component: "motion",
+    words: [
+      "motionprotect",
+      "motioncam",
+      "combiprotect",
+      "dualcurtain",
+      "detector de movimiento",
+      "detector pir",
+      "pir detector",
+      "detector de doble tecnologia",
+      "motion sensor",
+      "motion detector",
+      "ds-pdc",
+      "ds-pdtt",
+    ],
+  },
+  {
+    component: "contacts",
+    words: [
+      "doorprotect",
+      "contacto magnetico",
+      "magnetic contact",
+      "sensor de apertura",
+      "door contact",
+      "contacto de puerta",
+    ],
+  },
+];
+
+/** Palabras de sirena sin sitio marcado (sirve en interior y exterior). */
+const ALARM_GENERIC_SIREN_WORDS: readonly string[] = [
+  "sirena",
+  "siren",
+  "estroboscopica",
+  "strobe",
+  "bocina",
+  "sounder",
+];
+
+/**
+ * Clasifica un producto de alarma por su nombre y su referencia.
+ * El «hub» de Ajax se detecta como palabra suelta (ningún otro
+ * producto de la categoría lo trae). La rotura de cristal solo
+ * manda si el producto NO es un detector de movimiento con esa
+ * función extra (los que la traen se nombran por el PIR).
+ */
+export function classifyAlarmComponent(product: {
+  name: string;
+  sku: string;
+}): SelfBuildAlarmComponent {
+  const text = normalizeForClassify(`${product.name} ${product.sku}`);
+  if (/\bhub\b/.test(text)) return "panel";
+  const motionLed =
+    text.includes("pir") ||
+    text.includes("movimiento") ||
+    text.includes("motion");
+  const isGlass =
+    text.includes("glassprotect") ||
+    ((text.includes("rotura de cristal") || text.includes("glass break")) &&
+      !motionLed);
+  if (isGlass) return "glass";
+  for (const rule of ALARM_COMPONENT_RULES) {
+    if (rule.words.some((word) => text.includes(word))) {
+      return rule.component;
+    }
+  }
+  if (ALARM_GENERIC_SIREN_WORDS.some((word) => text.includes(word))) {
+    return "siren";
+  }
+  return "other";
+}
+
+/** ¿El producto pertenece al componente que el paso está armando? */
+export function alarmComponentMatchesStep(
+  productComponent: SelfBuildAlarmComponent,
+  stepComponent: SelfBuildAlarmComponent,
+): boolean {
+  if (productComponent === stepComponent) return true;
+  // La sirena sin sitio marcado se ofrece en los dos pasos de sirena.
+  if (
+    productComponent === "siren" &&
+    (stepComponent === "siren-indoor" || stepComponent === "siren-outdoor")
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Componente de control de acceso al que pertenece un producto
+ * de la categoría. Sin solapamientos entre pasos (ningún
+ * componente se ofrece en dos pasos, a diferencia de la sirena
+ * de la alarma): cada producto cae en UN componente o en
+ * «other».
+ */
+export type SelfBuildAccessComponent =
+  | "controller"
+  | "readers"
+  | "locks"
+  | "exit"
+  | "credentials"
+  | "intercom"
+  | "other";
+
+/** Torniquetes y barreras peatonales: no son componentes de puerta. */
+const ACCESS_TURNGATE_WORDS: readonly string[] = [
+  "torniquete",
+  "swing barrier",
+  "barrera oscilante",
+  "barrera peatonal",
+];
+
+/**
+ * Palabras de tipo de la intercomunicación, que en este catálogo
+ * vive DENTRO de la categoría de control de acceso (Akuvox,
+ * Hikvision, Uniview y los paneles de entrada CAME BPT/Thangram).
+ * Va ANTES que lectores y controladora: la estación de puerta que
+ * trae lector de tarjetas sigue siendo la estación de puerta, y
+ * la fuente «para sistemas de intercomunicadores» es de
+ * intercomunicación, no la controladora del acceso.
+ */
+const ACCESS_INTERCOM_WORDS: readonly string[] = [
+  "estacion de puerta",
+  "door station",
+  "estacion interior",
+  "monitor interior",
+  "indoor station",
+  "intercomunicador",
+  "intercom",
+  "videoportero",
+  "panel de entrada",
+  "placa de entrada",
+  "panel de audio",
+  "panel delantero",
+  "thangram",
+  "doorbell",
+];
+
+const ACCESS_LOCK_WORDS: readonly string[] = [
+  "cerradura",
+  "electroiman",
+  "maglock",
+  "contrachapa",
+  "contra chapa",
+];
+
+const ACCESS_EXIT_WORDS: readonly string[] = [
+  "boton de salida",
+  "boton pulsador",
+  "boton de emergencia",
+  "boton de acceso",
+  "exit button",
+];
+
+/**
+ * Palabras de credencial: SOLO las formas que nombran la
+ * credencial misma. «Tarjeta» a secas NO vale: las tarjetas de
+ * control de las barreras y los operadores (CAME, DoorKing) son
+ * placas electrónicas, no credenciales, y caen en «otros».
+ */
+const ACCESS_CREDENTIAL_WORDS: readonly string[] = [
+  "tarjeta de proximidad",
+  "tarjetas de proximidad",
+  "tarjeta uhf",
+  "tarjetas pvc",
+  "tarjeta magnetica",
+  "tarjeta mifare",
+  "tarjeta de acceso",
+  "llavero",
+  "keyfob",
+  "key fob",
+  "tag uhf",
+  "portatarjetas",
+  "ajax pass",
+  "ajax tag",
+];
+
+/**
+ * Clasifica un producto de control de acceso por su nombre y su
+ * referencia, con las palabras de tipo que los propios nombres
+ * REALES del catálogo usan (revisados producto a producto el
+ * 2026-12-17 sobre los 1,018 activos de la categoría: AccessPRO,
+ * Akuvox, CAME, DoorKing, HID, Hikvision, OCB, Uniview y
+ * ZKTeco). Igual que en la alarma: es un filtro de presentación
+ * sobre datos reales, no una clasificación inventada; lo que no
+ * calza con ningún componente cae en «otros componentes», nunca
+ * se pierde. El orden de las reglas manda:
+ * - El torniquete se aparta primero: sus pedestales traen lector
+ *   y «cerradura de llave» en el nombre y no son de ningún paso
+ *   de puerta.
+ * - La controladora cede ante dos nombres que mandan por otra
+ *   palabra: el «lector controlador» se nombra por el lector, y
+ *   el controlador «de portón» es del operador vehicular.
+ * - En lectores, el «tablero terminal» de los soportes CAME no
+ *   es una terminal, y el «teclado» suelto solo vale fuera de
+ *   los módulos y adaptadores de intercomunicación.
+ */
+export function classifyAccessComponent(product: {
+  name: string;
+  sku: string;
+}): SelfBuildAccessComponent {
+  const text = normalizeForClassify(`${product.name} ${product.sku}`);
+  if (ACCESS_TURNGATE_WORDS.some((word) => text.includes(word))) {
+    return "other";
+  }
+  if (ACCESS_INTERCOM_WORDS.some((word) => text.includes(word))) {
+    return "intercom";
+  }
+  const isController =
+    (text.includes("controlador") || text.includes("controller")) &&
+    !text.includes("porton") &&
+    !text.includes("lector controlador");
+  if (isController) return "controller";
+  if (ACCESS_LOCK_WORDS.some((word) => text.includes(word))) {
+    return "locks";
+  }
+  if (ACCESS_EXIT_WORDS.some((word) => text.includes(word))) {
+    return "exit";
+  }
+  const isReader =
+    text.includes("lector") ||
+    text.includes("reader") ||
+    text.includes("keypad") ||
+    text.includes("teclado de control de acceso") ||
+    text.includes("teclado wiegand") ||
+    (text.includes("terminal") && !text.includes("tablero terminal")) ||
+    (text.includes("teclado") &&
+      !text.includes("modulo") &&
+      !text.includes("adaptador"));
+  if (isReader) return "readers";
+  if (ACCESS_CREDENTIAL_WORDS.some((word) => text.includes(word))) {
+    return "credentials";
+  }
+  return "other";
+}
+
+/** ¿El producto pertenece al componente que el paso está armando? */
+export function accessComponentMatchesStep(
+  productComponent: SelfBuildAccessComponent,
+  stepComponent: SelfBuildAccessComponent,
+): boolean {
+  return productComponent === stepComponent;
+}
 
 /**
  * Ámbito de búsqueda de cada paso de equipos: el buscador del paso
@@ -224,26 +648,75 @@ export type SelfBuildPickStepId =
  * también valen los kits, que son sistemas de cámaras; el contador
  * de cantidad solo cuenta cámaras sueltas). El ámbito «camaras»
  * del API cubre cámaras, grabadores, kits y almacenamiento, y el
- * filtro por familia deja el paso en lo suyo.
+ * filtro por familia deja el paso en lo suyo. Los pasos de alarma
+ * añaden su componente: dentro de la familia alarmas, el paso solo
+ * deja los productos de SU componente. Los de control de acceso
+ * igual: dentro de la familia acceso, cada paso solo deja los
+ * productos de SU componente.
  */
 export const SELF_BUILD_STEP_SEARCH: Record<
   SelfBuildPickStepId,
-  { scope: "all" | "camaras" | "alarmas" | "acceso"; families: readonly SelfBuildFamily[] }
+  {
+    scope: "all" | "camaras" | "alarmas" | "acceso";
+    families: readonly SelfBuildFamily[];
+    alarmComponent?: SelfBuildAlarmComponent;
+    accessComponent?: SelfBuildAccessComponent;
+  }
 > = {
   "cam-pick": { scope: "camaras", families: ["camaras", "kits"] },
   "cam-recorder": { scope: "camaras", families: ["grabadores"] },
   "cam-accessories": { scope: "all", families: ["accesorios"] },
-  "alarm-pick": { scope: "alarmas", families: ["alarmas"] },
-  "access-pick": { scope: "acceso", families: ["acceso"] },
+  "alarm-panel": { scope: "alarmas", families: ["alarmas"], alarmComponent: "panel" },
+  "alarm-contacts": { scope: "alarmas", families: ["alarmas"], alarmComponent: "contacts" },
+  "alarm-motion": { scope: "alarmas", families: ["alarmas"], alarmComponent: "motion" },
+  "alarm-smoke": { scope: "alarmas", families: ["alarmas"], alarmComponent: "smoke" },
+  "alarm-flood": { scope: "alarmas", families: ["alarmas"], alarmComponent: "flood" },
+  "alarm-glass": { scope: "alarmas", families: ["alarmas"], alarmComponent: "glass" },
+  "alarm-keypad": { scope: "alarmas", families: ["alarmas"], alarmComponent: "keypad" },
+  "alarm-siren-indoor": { scope: "alarmas", families: ["alarmas"], alarmComponent: "siren-indoor" },
+  "alarm-siren-outdoor": { scope: "alarmas", families: ["alarmas"], alarmComponent: "siren-outdoor" },
+  "alarm-other": { scope: "alarmas", families: ["alarmas"], alarmComponent: "other" },
+  "access-controller": { scope: "acceso", families: ["acceso"], accessComponent: "controller" },
+  "access-readers": { scope: "acceso", families: ["acceso"], accessComponent: "readers" },
+  "access-locks": { scope: "acceso", families: ["acceso"], accessComponent: "locks" },
+  "access-exit": { scope: "acceso", families: ["acceso"], accessComponent: "exit" },
+  "access-credentials": { scope: "acceso", families: ["acceso"], accessComponent: "credentials" },
+  "access-intercom": { scope: "acceso", families: ["acceso"], accessComponent: "intercom" },
+  "access-other": { scope: "acceso", families: ["acceso"], accessComponent: "other" },
 };
 
-/** Deja en la lista solo los productos de la familia del paso. */
-export function filterProductsForStep<T extends { family: SelfBuildFamily }>(
+/**
+ * Deja en la lista solo los productos del paso: primero por
+ * familia y, en los pasos de alarma y de control de acceso,
+ * también por componente (el paso de contactos no puede traer un
+ * hub, como el de grabador no puede traer una cámara ni el de
+ * cerraduras una controladora).
+ */
+export function filterProductsForStep<
+  T extends { family: SelfBuildFamily; name: string; sku: string },
+>(
   products: readonly T[],
   step: SelfBuildPickStepId,
 ): T[] {
-  const families = SELF_BUILD_STEP_SEARCH[step].families;
-  return products.filter((p) => families.includes(p.family));
+  const config = SELF_BUILD_STEP_SEARCH[step];
+  const byFamily = products.filter((p) => config.families.includes(p.family));
+  if (config.alarmComponent) {
+    return byFamily.filter((p) =>
+      alarmComponentMatchesStep(
+        classifyAlarmComponent(p),
+        config.alarmComponent as SelfBuildAlarmComponent,
+      ),
+    );
+  }
+  if (config.accessComponent) {
+    return byFamily.filter((p) =>
+      accessComponentMatchesStep(
+        classifyAccessComponent(p),
+        config.accessComponent as SelfBuildAccessComponent,
+      ),
+    );
+  }
+  return byFamily;
 }
 
 /**
@@ -432,7 +905,10 @@ export function parseSelfBuildDraft(raw: string | null): SelfBuildDraft | null {
     items,
     disks,
     gatePassed: data.gatePassed === true,
-    stepIndex: Math.min(Math.max(stepIndexRaw, 0), 20),
+    // Tope holgado sobre el máximo real de pasos (2 + 5 de cámaras
+    // + 10 de alarma + 7 de acceso + resumen = 25 desde que el
+    // acceso tiene sus pasos por componente, 2026-12-17).
+    stepIndex: Math.min(Math.max(stepIndexRaw, 0), 30),
     placeChosen: data.placeChosen === true,
     systems,
     cameraCount:

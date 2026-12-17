@@ -7,9 +7,13 @@
  * Correr: node --import /tmp/wiztest/register.mjs scripts/test-self-build-state.ts
  */
 import {
+  SELF_BUILD_ACCESS_STEPS,
+  SELF_BUILD_ALARM_STEPS,
   SELF_BUILD_DISK_OPTIONS,
   SELF_BUILD_STEP_SEARCH,
   buildSelfBuildSteps,
+  classifyAccessComponent,
+  classifyAlarmComponent,
   composeSelfBuildLead,
   composeSelfBuildShareText,
   createEmptySelfBuildDraft,
@@ -466,14 +470,39 @@ check(
     ]),
 );
 check(
-  "solo alarmas: un paso de componentes, sin pasos inventados",
+  "solo alarmas: un paso por componente, como cámaras (Jose 2026-12-17)",
   JSON.stringify(buildSelfBuildSteps(["alarmas"])) ===
-    JSON.stringify(["place", "systems", "alarm-pick", "summary"]),
+    JSON.stringify([
+      "place",
+      "systems",
+      "alarm-panel",
+      "alarm-contacts",
+      "alarm-motion",
+      "alarm-smoke",
+      "alarm-flood",
+      "alarm-glass",
+      "alarm-keypad",
+      "alarm-siren-indoor",
+      "alarm-siren-outdoor",
+      "alarm-other",
+      "summary",
+    ]),
 );
 check(
-  "solo acceso: un paso de equipos",
+  "solo acceso: un paso por componente, como cámaras y la alarma (Jose 2026-12-17)",
   JSON.stringify(buildSelfBuildSteps(["acceso"])) ===
-    JSON.stringify(["place", "systems", "access-pick", "summary"]),
+    JSON.stringify([
+      "place",
+      "systems",
+      "access-controller",
+      "access-readers",
+      "access-locks",
+      "access-exit",
+      "access-credentials",
+      "access-intercom",
+      "access-other",
+      "summary",
+    ]),
 );
 check(
   "los tres sistemas: cámaras, alarmas, acceso, en ese orden aunque se marquen al revés",
@@ -486,8 +515,8 @@ check(
       "cam-recorder",
       "cam-storage",
       "cam-accessories",
-      "alarm-pick",
-      "access-pick",
+      ...SELF_BUILD_ALARM_STEPS,
+      ...SELF_BUILD_ACCESS_STEPS,
       "summary",
     ]),
 );
@@ -496,8 +525,23 @@ check(
   SELF_BUILD_STEP_SEARCH["cam-pick"].scope === "camaras" &&
     SELF_BUILD_STEP_SEARCH["cam-recorder"].scope === "camaras" &&
     SELF_BUILD_STEP_SEARCH["cam-accessories"].scope === "all" &&
-    SELF_BUILD_STEP_SEARCH["alarm-pick"].scope === "alarmas" &&
-    SELF_BUILD_STEP_SEARCH["access-pick"].scope === "acceso",
+    SELF_BUILD_STEP_SEARCH["access-controller"].scope === "acceso",
+);
+check(
+  "cada paso de alarma busca en el ámbito alarmas y declara su componente",
+  SELF_BUILD_ALARM_STEPS.every((step) => {
+    const config =
+      SELF_BUILD_STEP_SEARCH[step as keyof typeof SELF_BUILD_STEP_SEARCH];
+    return config?.scope === "alarmas" && Boolean(config?.alarmComponent);
+  }),
+);
+check(
+  "cada paso de acceso busca en el ámbito acceso y declara su componente",
+  SELF_BUILD_ACCESS_STEPS.every((step) => {
+    const config =
+      SELF_BUILD_STEP_SEARCH[step as keyof typeof SELF_BUILD_STEP_SEARCH];
+    return config?.scope === "acceso" && Boolean(config?.accessComponent);
+  }),
 );
 
 const mkProduct = (
@@ -543,10 +587,204 @@ check(
     .join(",") === "ACC-1",
 );
 check(
-  "el paso de alarmas solo deja alarmas",
-  filterProductsForStep(mixedResults, "alarm-pick")
+  "los pasos de alarma no dejan pasar otras familias (la genérica cae en otros)",
+  SELF_BUILD_ALARM_STEPS.every((step) => {
+    const found = filterProductsForStep(
+      mixedResults,
+      step as keyof typeof SELF_BUILD_STEP_SEARCH,
+    );
+    return step === "alarm-other"
+      ? found.map((p) => p.sku).join(",") === "ALM-1"
+      : found.length === 0;
+  }),
+);
+
+/* Componentes de alarma: nombres reales del catálogo (2026-12-17) */
+const mkAlarm = (
+  sku: string,
+  name: string,
+): import("@/modules/catalog/build-system.service").BuildSystemProduct => ({
+  ...mkProduct("alarmas", sku),
+  name,
+});
+const alarmResults = [
+  mkAlarm("44518.40.BL3", "Ajax Hub 2 (9NA) black"),
+  mkAlarm(
+    "DS-PWA32-HS",
+    "Panel de Alarma Inalámbrico Hikvision AX PRO de 32 Zonas 433 MHz DS-PWA32-HS",
+  ),
+  mkAlarm("26702.03.BL3", "Ajax DoorProtect (9NA) black"),
+  mkAlarm(
+    "DS-PDMC-EG2-WE",
+    "Contacto Magnético Inalámbrico Hikvision DS-PDMC-EG2-WE Tri-X 868 MHz para Puertas y Ventanas",
+  ),
+  mkAlarm("26802.09.BL3", "Ajax MotionProtect (9NA) black"),
+  mkAlarm(
+    "DS-PDPG12P-EG2-WB",
+    "Detector PIR con Rotura de Cristal Inalámbrico Hikvision Tri-X 433 MHz DS-PDPG12P-EG2-WB",
+  ),
+  mkAlarm("26316.05.BL3", "Ajax GlassProtect (9NA) black"),
+  mkAlarm("50555.137.WH3", "Ajax FireProtect 2 RB (Heat/Smoke/CO) (9NA) white"),
+  mkAlarm("28297.08.BL3", "Ajax LeaksProtect (9NA) black"),
+  mkAlarm("21504.12.BL3", "Ajax Keypad (9NA) black"),
+  mkAlarm("28274.11.BL3", "Ajax HomeSiren (9NA) black"),
+  mkAlarm("28314.07.BL3", "Ajax StreetSiren (9NA) black"),
+  mkAlarm("SF-1A", "Epcom SF-1A — Sirena de alarma"),
+  mkAlarm("27401.19.NC3", "Ajax Relay (9NA)"),
+  mkAlarm(
+    "DS-PDSMK-S-WB",
+    "Detector de Humo Fotoeléctrico Hikvision DS-PDSMK-S-WB Inalámbrico 433 MHz con Sirena Integrada",
+  ),
+];
+const skusForStep = (step: string) =>
+  filterProductsForStep(
+    alarmResults,
+    step as keyof typeof SELF_BUILD_STEP_SEARCH,
+  )
     .map((p) => p.sku)
-    .join(",") === "ALM-1",
+    .join(",");
+check(
+  "el paso de panel solo deja paneles y hubs (con sus kits)",
+  skusForStep("alarm-panel") === "44518.40.BL3,DS-PWA32-HS",
+);
+check(
+  "el paso de contactos solo deja contactos de puerta y ventana",
+  skusForStep("alarm-contacts") === "26702.03.BL3,DS-PDMC-EG2-WE",
+);
+check(
+  "el paso de movimiento deja el PIR con cristal como movimiento (manda el PIR)",
+  skusForStep("alarm-motion") === "26802.09.BL3,DS-PDPG12P-EG2-WB",
+);
+check(
+  "el paso de cristal solo deja el detector de cristal puro",
+  skusForStep("alarm-glass") === "26316.05.BL3",
+);
+check(
+  "el paso de humo deja FireProtect y el detector de humo con sirena integrada",
+  skusForStep("alarm-smoke") === "50555.137.WH3,DS-PDSMK-S-WB",
+);
+check(
+  "el paso de inundación solo deja detectores de agua",
+  skusForStep("alarm-flood") === "28297.08.BL3",
+);
+check(
+  "el paso de teclado solo deja teclados",
+  skusForStep("alarm-keypad") === "21504.12.BL3",
+);
+check(
+  "la sirena sin sitio marcado (Epcom) se ofrece en los dos pasos de sirena",
+  skusForStep("alarm-siren-indoor") === "28274.11.BL3,SF-1A" &&
+    skusForStep("alarm-siren-outdoor") === "28314.07.BL3,SF-1A",
+);
+check(
+  "el paso de otros componentes recoge lo que no es principal (relé)",
+  skusForStep("alarm-other") === "27401.19.NC3",
+);
+check(
+  "clasificación directa: el hub es panel y el repetidor cae en otros",
+  classifyAlarmComponent({ name: "Ajax Hub 2 Plus (9NA) white", sku: "44527.40.WH3" }) ===
+    "panel" &&
+    classifyAlarmComponent({ name: "Ajax ReX (9NA) black", sku: "28308.37.BL3" }) ===
+      "other",
+);
+check(
+  "los pasos de acceso no dejan pasar otras familias (la genérica cae en otros)",
+  SELF_BUILD_ACCESS_STEPS.every((step) => {
+    const found = filterProductsForStep(
+      [...mixedResults, mkProduct("acceso", "ACC-GEN")],
+      step as keyof typeof SELF_BUILD_STEP_SEARCH,
+    );
+    return step === "access-other"
+      ? found.map((p) => p.sku).join(",") === "ACC-GEN"
+      : found.length === 0;
+  }),
+);
+
+/* Componentes de control de acceso: nombres reales del catálogo (2026-12-17) */
+const mkAccess = (
+  sku: string,
+  name: string,
+): import("@/modules/catalog/build-system.service").BuildSystemProduct => ({
+  ...mkProduct("acceso", sku),
+  name,
+});
+const accessResults = [
+  mkAccess(
+    "DS-K2604T",
+    "Controlador de Acceso Hikvision DS-K2604T de 4 Puertas con TCP/IP, RS-485 y Wiegand",
+  ),
+  mkAccess("OER-501", "Uniview Single Door Access Controller – OER-501"),
+  mkAccess(
+    "DS-K1107AMK",
+    "Lector de Tarjetas Hikvision DS-K1107AMK M1 con Teclado, RS-485 y Wiegand",
+  ),
+  mkAccess(
+    "DS-K1T342DWX",
+    "Terminal de Reconocimiento Facial Hikvision DS-K1T342DWX con Pantalla Táctil de 4.3 Pulgadas, Tarjeta M1 y DESFire, PoE y Wi-Fi",
+  ),
+  mkAccess("MAG600NLED", "AccessPRO MAG600NLED — Cerradura electromagnética"),
+  mkAccess("PRO131A", "AccessPRO PRO131A — Contrachapa eléctrica"),
+  mkAccess("ACCESK1LTR", "AccessPRO ACCESK1LTR — Botón de salida"),
+  mkAccess("ISOPROX", "HID ISOPROX — Tarjeta de proximidad"),
+  mkAccess("38217.89.BL", "Ajax Pass ASP black"),
+  mkAccess("X915S", "Akuvox X915S — Estación de puerta"),
+  mkAccess(
+    "OEU-201S-HMK-W",
+    "Estación de Puerta Uniview OEU-201S-HMK-W para Villa con Botón Mecánico, Lector de Tarjetas, PoE y Wi-Fi, IP65",
+  ),
+  mkAccess("AP-1000-HD", "AccessPRO AP-1000-HD — Torniquete industrial"),
+  mkAccess(
+    "DS-K3B601-M/MPg-Dp65",
+    "Hikvision DS-K3B601-M/MPg-Dp65 — Torniquete batiente (swing barrier) pedestal central, carril de 650 mm, con lector IC y previsión para terminal facial con medición de temperatura",
+  ),
+  mkAccess("1473-121", "DoorKing 1473-121 — Tarjeta de control"),
+];
+const accessSkusForStep = (step: string) =>
+  filterProductsForStep(
+    accessResults,
+    step as keyof typeof SELF_BUILD_STEP_SEARCH,
+  )
+    .map((p) => p.sku)
+    .join(",");
+check(
+  "el paso de controladora solo deja controladoras (ES y EN)",
+  accessSkusForStep("access-controller") === "DS-K2604T,OER-501",
+);
+check(
+  "el paso de lectores deja lectores y terminales (el de tarjetas M1 no es credencial)",
+  accessSkusForStep("access-readers") === "DS-K1107AMK,DS-K1T342DWX",
+);
+check(
+  "el paso de cerraduras deja electroimanes y contrachapas",
+  accessSkusForStep("access-locks") === "MAG600NLED,PRO131A",
+);
+check(
+  "el paso de botones de salida solo deja botones de salida",
+  accessSkusForStep("access-exit") === "ACCESK1LTR",
+);
+check(
+  "el paso de credenciales deja tarjetas de proximidad y el Pass de Ajax",
+  accessSkusForStep("access-credentials") === "ISOPROX,38217.89.BL",
+);
+check(
+  "el paso de intercomunicación deja estaciones de puerta (aunque traigan lector)",
+  accessSkusForStep("access-intercom") === "X915S,OEU-201S-HMK-W",
+);
+check(
+  "el paso de otros componentes recoge torniquetes y placas (la tarjeta de control NO es credencial)",
+  accessSkusForStep("access-other") ===
+    "AP-1000-HD,DS-K3B601-M/MPg-Dp65,1473-121",
+);
+check(
+  "clasificación directa: el controlador de portón es vehicular (otros) y el lector controlador manda por el lector",
+  classifyAccessComponent({
+    name: "DoorKing 1800-500 — Controlador inteligente de portón",
+    sku: "1800-500",
+  }) === "other" &&
+    classifyAccessComponent({
+      name: "ZKTeco AMT-OMNI-AC20-M — Lector controlador biométrico",
+      sku: "AMT-OMNI-AC20-M",
+    }) === "readers",
 );
 
 /* Contador de cámaras contra la cantidad declarada */
@@ -611,7 +849,7 @@ const badFlow = parseSelfBuildDraft(
 );
 check(
   "borrador del flujo corrupto se sanea (paso acotado, audio fuera, cantidad fuera de rango descartada)",
-  badFlow?.stepIndex === 20 &&
+  badFlow?.stepIndex === 30 &&
     badFlow?.systems.join(",") === "camaras,alarmas" &&
     badFlow?.cameraCount === null &&
     badFlow?.storageChoice === null,

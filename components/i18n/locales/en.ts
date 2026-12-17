@@ -554,12 +554,57 @@ export const en = {
           "Add by reference whatever is missing: cables, power supplies, mounts and connectors.",
         optionalStep:
           "This step is optional: if you don't need anything else, just continue.",
-        alarmPickTitle: "Build your alarm by references",
-        alarmPickDescription:
-          "Look up each component by its reference: panel, sensors, keypad and sirens, and add it with its quantity.",
-        accessPickTitle: "Build your access control by references",
-        accessPickDescription:
-          "Look up each device by its reference: readers, controllers, locks and buttons, and add it with its quantity.",
+        alarmPanelTitle: "Pick your alarm panel or hub",
+        alarmPanelDescription:
+          "Look up the brain of the alarm by its reference: the panel or hub every component connects to. If you prefer a kit that already includes the panel, look it up here.",
+        alarmContactsTitle: "Door and window sensors",
+        alarmContactsDescription:
+          "Look up each magnetic contact by its reference and add it with its quantity.",
+        alarmMotionTitle: "Motion sensors",
+        alarmMotionDescription:
+          "Look up each motion detector by its reference and add it with its quantity.",
+        alarmSmokeTitle: "Smoke sensors",
+        alarmSmokeDescription:
+          "Look up smoke, heat and carbon monoxide detectors by their reference and add them with their quantity.",
+        alarmFloodTitle: "Water leak and flood sensors",
+        alarmFloodDescription:
+          "Look up each water leak detector by its reference and add it with its quantity.",
+        alarmGlassTitle: "Glass break sensors",
+        alarmGlassDescription:
+          "Look up each glass break detector by its reference and add it with its quantity.",
+        alarmKeypadTitle: "The alarm keypad",
+        alarmKeypadDescription:
+          "Look up the keypad by its reference: it arms and disarms the alarm on site.",
+        alarmSirenIndoorTitle: "Indoor siren",
+        alarmSirenIndoorDescription:
+          "Look up the indoor siren by its reference and add it with its quantity.",
+        alarmSirenOutdoorTitle: "Outdoor siren",
+        alarmSirenOutdoorDescription:
+          "Look up the outdoor siren by its reference and add it with its quantity.",
+        alarmOtherTitle: "Other alarm components",
+        alarmOtherDescription:
+          "Signal repeaters, modules, remotes, panic buttons and other components: look them up here by their reference and add them with their quantity.",
+        accessControllerTitle: "Choose your access controller",
+        accessControllerDescription:
+          "Look up the brain of the system by its reference: the controller or panel that the readers and locks of each door connect to. If you prefer a kit that already includes it, look it up here.",
+        accessReadersTitle: "Readers and terminals",
+        accessReadersDescription:
+          "Look up each reader, facial or fingerprint terminal and access keypad by its reference and add it with its quantity.",
+        accessLocksTitle: "Locks and magnetic locks",
+        accessLocksDescription:
+          "Look up each electric lock, magnetic lock or electric strike by its reference and add it with its quantity.",
+        accessExitTitle: "Exit buttons",
+        accessExitDescription:
+          "Look up each exit button, push button or emergency button by its reference and add it with its quantity.",
+        accessCredentialsTitle: "Cards, key fobs and credentials",
+        accessCredentialsDescription:
+          "Look up each card, key fob or tag by its reference and add it with its quantity.",
+        accessIntercomTitle: "Video door phones and intercoms",
+        accessIntercomDescription:
+          "Look up the door station, indoor monitor or video door phone by its reference and add it with its quantity.",
+        accessOtherTitle: "Other access control components",
+        accessOtherDescription:
+          "Turnstiles, vehicle barriers, gate operators, power supplies, mounts and other components: look them up here by their reference and add them with their quantity.",
         summaryTitle: "Your system",
         summaryDescription:
           "Review your full list with quantities and prices. At the end, buy just the equipment or ask us for the installation quote.",

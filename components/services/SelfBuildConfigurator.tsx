@@ -120,6 +120,102 @@ const PRINT_CSS = `
 }
 `;
 
+/**
+ * Textos de los pasos de la alarma por componentes (Jose,
+ * 2026-12-17): la alarma se arma paso a paso como las cámaras,
+ * un paso por componente con su buscador filtrado a ese
+ * componente (el filtro vive en SELF_BUILD_STEP_SEARCH). El
+ * panel abre la secuencia y no lleva nota de opcional: es el
+ * cerebro del sistema; los demás pasos sí, como el de
+ * accesorios de cámaras.
+ */
+const ALARM_STEP_TEXT_KEYS: Partial<
+  Record<SelfBuildStepId, { title: string; description: string }>
+> = {
+  "alarm-panel": {
+    title: "servicePage.selfBuild.steps.alarmPanelTitle",
+    description: "servicePage.selfBuild.steps.alarmPanelDescription",
+  },
+  "alarm-contacts": {
+    title: "servicePage.selfBuild.steps.alarmContactsTitle",
+    description: "servicePage.selfBuild.steps.alarmContactsDescription",
+  },
+  "alarm-motion": {
+    title: "servicePage.selfBuild.steps.alarmMotionTitle",
+    description: "servicePage.selfBuild.steps.alarmMotionDescription",
+  },
+  "alarm-smoke": {
+    title: "servicePage.selfBuild.steps.alarmSmokeTitle",
+    description: "servicePage.selfBuild.steps.alarmSmokeDescription",
+  },
+  "alarm-flood": {
+    title: "servicePage.selfBuild.steps.alarmFloodTitle",
+    description: "servicePage.selfBuild.steps.alarmFloodDescription",
+  },
+  "alarm-glass": {
+    title: "servicePage.selfBuild.steps.alarmGlassTitle",
+    description: "servicePage.selfBuild.steps.alarmGlassDescription",
+  },
+  "alarm-keypad": {
+    title: "servicePage.selfBuild.steps.alarmKeypadTitle",
+    description: "servicePage.selfBuild.steps.alarmKeypadDescription",
+  },
+  "alarm-siren-indoor": {
+    title: "servicePage.selfBuild.steps.alarmSirenIndoorTitle",
+    description: "servicePage.selfBuild.steps.alarmSirenIndoorDescription",
+  },
+  "alarm-siren-outdoor": {
+    title: "servicePage.selfBuild.steps.alarmSirenOutdoorTitle",
+    description: "servicePage.selfBuild.steps.alarmSirenOutdoorDescription",
+  },
+  "alarm-other": {
+    title: "servicePage.selfBuild.steps.alarmOtherTitle",
+    description: "servicePage.selfBuild.steps.alarmOtherDescription",
+  },
+};
+
+/**
+ * Textos de los pasos del control de acceso por componentes
+ * (Jose, 2026-12-17): el acceso se arma paso a paso como las
+ * cámaras y la alarma, un paso por componente con su buscador
+ * filtrado a ese componente (el filtro vive en
+ * SELF_BUILD_STEP_SEARCH). La controladora abre la secuencia y
+ * no lleva nota de opcional: es el cerebro del sistema; los
+ * demás pasos sí, como los de la alarma.
+ */
+const ACCESS_STEP_TEXT_KEYS: Partial<
+  Record<SelfBuildStepId, { title: string; description: string }>
+> = {
+  "access-controller": {
+    title: "servicePage.selfBuild.steps.accessControllerTitle",
+    description: "servicePage.selfBuild.steps.accessControllerDescription",
+  },
+  "access-readers": {
+    title: "servicePage.selfBuild.steps.accessReadersTitle",
+    description: "servicePage.selfBuild.steps.accessReadersDescription",
+  },
+  "access-locks": {
+    title: "servicePage.selfBuild.steps.accessLocksTitle",
+    description: "servicePage.selfBuild.steps.accessLocksDescription",
+  },
+  "access-exit": {
+    title: "servicePage.selfBuild.steps.accessExitTitle",
+    description: "servicePage.selfBuild.steps.accessExitDescription",
+  },
+  "access-credentials": {
+    title: "servicePage.selfBuild.steps.accessCredentialsTitle",
+    description: "servicePage.selfBuild.steps.accessCredentialsDescription",
+  },
+  "access-intercom": {
+    title: "servicePage.selfBuild.steps.accessIntercomTitle",
+    description: "servicePage.selfBuild.steps.accessIntercomDescription",
+  },
+  "access-other": {
+    title: "servicePage.selfBuild.steps.accessOtherTitle",
+    description: "servicePage.selfBuild.steps.accessOtherDescription",
+  },
+};
+
 type SearchState = {
   status: "idle" | "loading" | "error" | "done";
   query: string;
@@ -2052,21 +2148,35 @@ export function SelfBuildConfigurator() {
               </p>
               <div className="mt-4">{searchPanelFor("cam-accessories")}</div>
             </div>
-          ) : currentStep === "alarm-pick" ? (
+          ) : ALARM_STEP_TEXT_KEYS[currentStep] ? (
             <div>
               {stepHeading(
-                t("servicePage.selfBuild.steps.alarmPickTitle"),
-                t("servicePage.selfBuild.steps.alarmPickDescription"),
+                t(ALARM_STEP_TEXT_KEYS[currentStep]?.title ?? ""),
+                t(ALARM_STEP_TEXT_KEYS[currentStep]?.description ?? ""),
               )}
-              <div className="mt-5">{searchPanelFor("alarm-pick")}</div>
+              {currentStep !== "alarm-panel" ? (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {t("servicePage.selfBuild.steps.optionalStep")}
+                </p>
+              ) : null}
+              <div className="mt-4">
+                {searchPanelFor(currentStep as SelfBuildPickStepId)}
+              </div>
             </div>
-          ) : currentStep === "access-pick" ? (
+          ) : ACCESS_STEP_TEXT_KEYS[currentStep] ? (
             <div>
               {stepHeading(
-                t("servicePage.selfBuild.steps.accessPickTitle"),
-                t("servicePage.selfBuild.steps.accessPickDescription"),
+                t(ACCESS_STEP_TEXT_KEYS[currentStep]?.title ?? ""),
+                t(ACCESS_STEP_TEXT_KEYS[currentStep]?.description ?? ""),
               )}
-              <div className="mt-5">{searchPanelFor("access-pick")}</div>
+              {currentStep !== "access-controller" ? (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {t("servicePage.selfBuild.steps.optionalStep")}
+                </p>
+              ) : null}
+              <div className="mt-4">
+                {searchPanelFor(currentStep as SelfBuildPickStepId)}
+              </div>
             </div>
           ) : (
             <div id="tu-sistema">
