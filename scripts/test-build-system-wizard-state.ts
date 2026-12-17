@@ -22,6 +22,7 @@
  */
 import assert from "node:assert/strict";
 import {
+  createEmptyWizardDraft,
   parseWizardDraft,
   serializeWizardDraft,
   type WizardDraft,
@@ -233,5 +234,40 @@ ok("salir en el paso 6 y reentrar: vuelve al paso 6 con TODO intacto");
 // una visita nueva arranca el asistente desde cero.
 assert.equal(parseWizardDraft(null), null);
 ok("tras el envío con éxito no queda borrador: la próxima visita empieza limpia");
+
+// ---------- 8. «Empezar de nuevo» (pedido de Jose, 2026-12-16 20:11) ----------
+// Reentró a armar OTRO sistema y le salió todo pre-llenado, sin
+// forma visible de borrar. El botón aplica createEmptyWizardDraft
+// sobre el estado y quita el borrador guardado: el asistente queda
+// en el paso 1 con CERO respuestas, y la persistencia normal (salir
+// y reentrar a mitad de flujo) no se ve afectada.
+const startedOver = createEmptyWizardDraft();
+assert.equal(startedOver.step, 0);
+assert.equal(startedOver.propertyType, null);
+assert.deepEqual(startedOver.needs, []);
+assert.deepEqual(startedOver.cameraDetail, EMPTY_CAMERA_DETAIL);
+assert.deepEqual(startedOver.alarmDetail, EMPTY_ALARM_DETAIL);
+assert.deepEqual(startedOver.accessDetail, EMPTY_ACCESS_DETAIL);
+assert.deepEqual(startedOver.audioDetail, EMPTY_AUDIO_DETAIL);
+assert.equal(startedOver.zone, "");
+assert.equal(startedOver.city, "");
+assert.equal(startedOver.name, "");
+assert.equal(startedOver.phone, "");
+assert.equal(startedOver.email, "");
+assert.equal(startedOver.notes, "");
+assert.equal(startedOver.smsConsent, false);
+ok("empezar de nuevo: paso 1 y TODAS las respuestas en cero");
+// Los detalles del borrador vacío son copias: tocarlos no puede
+// mutar las constantes EMPTY compartidas ni otro borrador vacío.
+assert.notEqual(startedOver.cameraDetail, EMPTY_CAMERA_DETAIL);
+startedOver.cameraDetail.exterior = "9";
+assert.equal(EMPTY_CAMERA_DETAIL.exterior, "");
+assert.equal(createEmptyWizardDraft().cameraDetail.exterior, "");
+ok("el borrador vacío no comparte objetos con las constantes EMPTY");
+// Un remontaje tras empezar de nuevo restaura el asistente limpio,
+// y sin borrador guardado (parse de null) también arranca en cero.
+assert.deepEqual(remount(createEmptyWizardDraft()), createEmptyWizardDraft());
+assert.equal(parseWizardDraft(null), null);
+ok("tras empezar de nuevo, salir y reentrar mantiene el asistente limpio en el paso 1");
 
 console.log(`\nSUPERADA: ${checks} comprobaciones del recorrido ida y vuelta.`);

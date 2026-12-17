@@ -96,6 +96,33 @@ function sanitizeDetail<T extends Record<string, string>>(
   return out as T;
 }
 
+/**
+ * El asistente en cero: paso 1 y ninguna respuesta. Es el estado al
+ * que vuelve el botón «Empezar de nuevo» (pedido de Jose en vivo,
+ * 2026-12-16 20:11: reentró a armar OTRO sistema y le salió todo lo
+ * anterior pre-llenado, sin forma visible de empezar de cero). Los
+ * detalles son COPIAS de los EMPTY compartidos: mutar el resultado
+ * nunca debe tocar las constantes del módulo de opciones.
+ */
+export function createEmptyWizardDraft(): WizardDraft {
+  return {
+    step: 0,
+    propertyType: null,
+    needs: [],
+    cameraDetail: { ...EMPTY_CAMERA_DETAIL },
+    alarmDetail: { ...EMPTY_ALARM_DETAIL },
+    accessDetail: { ...EMPTY_ACCESS_DETAIL },
+    audioDetail: { ...EMPTY_AUDIO_DETAIL },
+    notes: "",
+    zone: "",
+    city: "",
+    name: "",
+    phone: "",
+    email: "",
+    smsConsent: false,
+  };
+}
+
 export function serializeWizardDraft(draft: WizardDraft): string {
   return JSON.stringify(draft);
 }
