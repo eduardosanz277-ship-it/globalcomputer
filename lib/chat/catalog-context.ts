@@ -11,6 +11,7 @@ import {
   storefrontLocalizedText,
   storefrontProductDisplayName,
 } from "@/modules/catalog/storefront-product.shared";
+import { listProductVariants } from "@/modules/catalog/storefront-product-variants.service";
 
 /**
  * Contexto de catálogo para el chatbot. REGLA DE SEGURIDAD: los DTO de
@@ -37,6 +38,21 @@ import {
  * candidatos ya elegidos, nunca la evidencia con la que se puntúa.
  */
 
+/**
+ * Configuración EXACTA de un kit configurable resuelta contra sus
+ * variantes: el cliente pidió N cámaras (y quizá un disco) y el
+ * precio de la tarjeta ya es el de ESA variante, no el de la
+ * configuración por defecto del producto (defecto 2026-12-17: al
+ * pedir 6 cámaras el chat citaba los $1,150 de la configuración de
+ * 8 cuando la de 6 cuesta $980).
+ */
+export type ChatKitConfig = {
+  cameras: number;
+  /** Valor del disco tal como lo nombra la variante («2TB», «No Hard Drive»). */
+  hardDrive: string;
+  variantSku: string;
+};
+
 export type ChatProductCard = {
   id: string;
   name: string;
@@ -45,6 +61,8 @@ export type ChatProductCard = {
   price: number;
   url: string;
   imageUrl: string | null;
+  /** Presente cuando el precio ya corresponde a la configuración pedida. */
+  config?: ChatKitConfig;
 };
 
 export type ChatCatalogContext = {
@@ -73,6 +91,21 @@ export type ChatCatalogContext = {
    * cuando la respuesta se queda sin resultado útil.
    */
   productSearch?: boolean;
+  /**
+   * La tarjeta principal cuya configuración exacta (cámaras y disco)
+   * se resolvió contra las variantes del producto: su `price` ya es
+   * el de la configuración que el cliente pidió. El servicio la usa
+   * para garantizar que el texto cite ESE precio y para no pegar
+   * tarjetas que el texto no cita (defectos 2026-12-17).
+   */
+  kitConfigCard?: ChatProductCard;
+  /**
+   * El turno es de RECOGIDA en tienda (puerta de políticas): el
+   * servicio garantiza que la respuesta final lleve siempre la
+   * dirección y el horario, también con historial previo, donde el
+   * modelo a veces daba solo el horario (defecto 2026-12-17).
+   */
+  pickupTopic?: boolean;
   /**
    * El resultado salió de la precedencia 1: el mejor candidato
    * cumple TODOS los atributos duros pedidos, verificados contra
@@ -268,6 +301,84 @@ async function searchCards(
 }
 
 /** Ficha resumida + accesorios documentados de un producto, como texto. */
+/** El disco de una configuración, en palabras del cliente. */
+export function kitDiskLabel(hardDrive: string, locale: Locale): string {
+  if (hardDrive === "No Hard Drive") {
+    return locale === "en" ? "no hard drive" : "sin disco duro";
+  }
+  return locale === "en" ? `hard drive ${hardDrive}` : `disco de ${hardDrive}`;
+}
+
+/** Etiqueta de la configuración resuelta de una tarjeta, para listados. */
+function kitConfigLabel(card: ChatProductCard, locale: Locale): string {
+  if (!card.config) return "";
+  const disk = kitDiskLabel(card.config.hardDrive, locale);
+  return locale === "en"
+    ? ` — configuration requested: ${card.config.cameras} cameras included, ${disk}`
+    : ` — configuración pedida: ${card.config.cameras} cámaras incluidas, ${disk}`;
+}
+
+/**
+ * CONFIGURACIÓN EXACTA DE KITS (defectos 2026-12-17): cuando el
+ * cliente pidió N cámaras, cada tarjeta configurable se resuelve
+ * contra las variantes del producto: la variante con N cámaras y el
+ * disco pedido (o, si no pidió disco, el disco de la configuración
+ * por defecto del producto). El precio de la tarjeta pasa a ser el
+ * de ESA variante y la tarjeta lleva `config`, para que ni el
+ * modelo ni el widget citen el precio de otra configuración (el
+ * caso verificado: kit de 6 cámaras citado a $1,150, el precio de
+ * la configuración de 8, cuando la de 6 cuesta $980). Devuelve las
+ * líneas de encabezado que fijan la regla para el modelo.
+ */
+async function resolveKitConfigurations(
+  cards: ChatProductCard[],
+  channels: number | null,
+  kitDisk: string | null,
+  locale: Locale,
+): Promise<string[]> {
+  if (channels === null || cards.length === 0) return [];
+  let configured = 0;
+  for (const card of cards) {
+    try {
+      const variants = await listProductVariants(card.id);
+      const withCameras = variants.filter(
+        (v) => v.option_values && typeof v.option_values.cameras === "string",
+      );
+      if (withCameras.length === 0) continue;
+      const candidates = withCameras.filter(
+        (v) => v.option_values.cameras === String(channels),
+      );
+      if (candidates.length === 0) continue;
+      // La configuración por defecto del producto es la variante
+      // cuyo precio coincide con el precio base de la tarjeta: su
+      // disco es el que se cita cuando el cliente no nombró disco.
+      const defaultVariant =
+        withCameras.find(
+          (v) => Math.abs(v.price_client - card.price) < 0.005,
+        ) ?? null;
+      const wantedDisk = kitDisk ?? defaultVariant?.option_values.hardDrive ?? null;
+      const chosen =
+        candidates.find((v) => v.option_values.hardDrive === wantedDisk) ??
+        candidates[0];
+      card.price = chosen.price_client;
+      card.config = {
+        cameras: channels,
+        hardDrive: chosen.option_values.hardDrive ?? "",
+        variantSku: chosen.sku,
+      };
+      configured += 1;
+    } catch (error) {
+      console.error("[chat] fallo resolviendo la configuración del kit:", error);
+    }
+  }
+  if (configured === 0) return [];
+  return [
+    locale === "en"
+      ? `EXACT CONFIGURATION (hard rule): the customer asked for ${channels} cameras. For each configurable kit below, the price shown IS the price of its configuration with ${channels} cameras and the hard drive stated in its line («configuration requested»): quote THAT price, say the kit INCLUDES the ${channels} cameras and name its hard drive. Do NOT quote the product's base price (it belongs to a different configuration) and do NOT present the kit size as «${channels} channels» alone: it is a kit of ${channels} cameras.`
+      : `CONFIGURACIÓN EXACTA (regla dura): el cliente pidió ${channels} cámaras. El precio de cada kit configurable de abajo YA es el de su configuración con ${channels} cámaras y el disco indicado en su línea («configuración pedida»): cita ESE precio, di que el kit INCLUYE las ${channels} cámaras y nombra el disco. NO cites el precio base del producto (es de otra configuración) y NO presentes el tamaño del kit como «${channels} canales» a secas: es un kit de ${channels} cámaras.`,
+  ];
+}
+
 async function productDetailText(
   card: ChatProductCard,
   locale: Locale,
@@ -290,9 +401,18 @@ async function productDetailText(
         : detail.specifications,
     ).slice(0, 1400);
 
+    // Con configuración resuelta, el precio que manda es el de la
+    // configuración pedida (el de la ficha base es de otra
+    // configuración y NO se le muestra al modelo: era la fuente de
+    // la cita errónea de $1,150 por un kit de 6 cámaras).
+    const priceLine = card.config
+      ? locale === "en"
+        ? `Price: $${card.price.toFixed(2)} — this is the price of the configuration the customer asked for: ${card.config.cameras} cameras included, ${kitDiskLabel(card.config.hardDrive, locale)} (variant ${card.config.variantSku}).`
+        : `Precio: $${card.price.toFixed(2)} — es el precio de la configuración que pidió el cliente: ${card.config.cameras} cámaras incluidas, ${kitDiskLabel(card.config.hardDrive, locale)} (variante ${card.config.variantSku}).`
+      : `Precio: $${detail.price_client.toFixed(2)}`;
     const lines = [
       `PRODUCTO: ${name} (SKU ${detail.sku}, marca ${brand})`,
-      `Precio: $${detail.price_client.toFixed(2)}`,
+      priceLine,
       "Tarjeta: el cliente ve este producto en una tarjeta con foto, precio y enlace bajo tu respuesta; no escribas su URL.",
     ];
     if (description) lines.push(`Descripción: ${description}`);
@@ -334,7 +454,7 @@ async function buildContextFromCards(
   const listing = cards
     .map(
       (c) =>
-        `- ${c.name} (SKU ${c.sku}, ${c.brand}) — precio $${c.price.toFixed(2)} — ${c.url}`,
+        `- ${c.name} (SKU ${c.sku}, ${c.brand}) — precio $${c.price.toFixed(2)}${kitConfigLabel(c, locale)} — ${c.url}`,
     )
     .join("\n");
 
@@ -347,7 +467,7 @@ async function buildContextFromCards(
       : []),
   ].join("\n");
 
-  return { cards, contextText };
+  return { cards, contextText, kitConfigCard: cards.find((c) => c.config) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -486,6 +606,15 @@ type DetectedAttributes = {
   alarmDevice: AlarmDevice | null;
   channels: number | null;
   /**
+   * Disco pedido para la configuración de un kit, tal como se nombra
+   * en las variantes («2TB», «No Hard Drive»…); null si el cliente no
+   * nombró disco. Solo se usa para resolver el precio de la
+   * configuración exacta de los kits configurables (defecto
+   * 2026-12-17: el chat citaba el precio de la configuración por
+   * defecto en vez del de la pedida).
+   */
+  kitDisk: string | null;
+  /**
    * La cantidad de cámaras salió de un patrón SUELTO (un número
    * junto a las cámaras sin unidad ni verbo de conteo claro): el
    * turno se marca para que el modelo presente el kit de esa
@@ -542,6 +671,7 @@ function emptyPartial(): PartialAttributes {
     kind: null,
     alarmDevice: null,
     channels: null,
+    kitDisk: null,
     cameraCountAmbiguous: false,
     ports: null,
     poe: false,
@@ -1391,6 +1521,24 @@ function parseAttributesFromText(text: string): PartialAttributes {
     attrs.channels = parseInt(channelsMatch[1], 10);
   }
 
+  // Disco de la configuración del kit: «sin disco», «con disco de
+  // 4tb», «disco duro de 2 tb». Se normaliza al valor que usan las
+  // variantes («2TB» / «No Hard Drive») para poder fijar el precio
+  // de la configuración EXACTA que el cliente pidió (defecto
+  // 2026-12-17). Solo se lee cuando el texto habla de disco o de un
+  // kit: un «4tb» suelto de otro tema no configura ningún kit.
+  if (/\bsin disco|sin disco duro|no hard drive|without (a )?hard drive/.test(t)) {
+    attrs.kitDisk = "No Hard Drive";
+  } else {
+    const diskMatch =
+      t.match(/(?:disco|hdd|hard drive)[^.?!]{0,24}?(\d{1,2})\s?tb\b/) ??
+      t.match(/(\d{1,2})\s?tb\b[^.?!]{0,24}?(?:disco|hdd|hard drive)/) ??
+      (/\bkit\b|camaras|cameras/.test(t)
+        ? t.match(/(\d{1,2})\s?tb\b/)
+        : null);
+    if (diskMatch) attrs.kitDisk = `${parseInt(diskMatch[1], 10)}TB`;
+  }
+
   // CORRECCIÓN DE CANTIDAD: el cliente corrige a mitad de
   // conversación («no, perdón, eran 6 no 8», «mejor 6», «make it
   // 6») y el dato corregido manda sobre el primero que se dijo.
@@ -1624,6 +1772,7 @@ async function detectAttributes(
           : (current.kind ?? fromHistory.kind),
         alarmDevice: current.alarmDevice ?? fromHistory.alarmDevice,
         channels: current.channels ?? fromHistory.channels,
+        kitDisk: current.kitDisk ?? fromHistory.kitDisk,
         // La ambigüedad cantidad/resolución es del turno ACTUAL:
         // no se hereda de turnos anteriores.
         cameraCountAmbiguous: current.cameraCountAmbiguous,
@@ -3250,7 +3399,13 @@ function scoreRow(
         : "auto tracking (seguimiento automático)",
     format: attrs.format ?? "",
     channels:
-      locale === "en" ? `${attrs.channels} channels` : `${attrs.channels} canales`,
+      attrs.kind === "kit"
+        ? locale === "en"
+          ? `${attrs.channels} cameras`
+          : `${attrs.channels} cámaras`
+        : locale === "en"
+          ? `${attrs.channels} channels`
+          : `${attrs.channels} canales`,
     solar: locale === "en" ? "solar power (solar panel)" : "energía solar (panel solar)",
     batteryPowered:
       locale === "en" ? "battery powered" : "alimentación a batería",
@@ -3951,6 +4106,16 @@ async function attributeSearch(
   const topHardOk = finalScored[0]?.result.hardOk ?? false;
   const top = finalScored.slice(0, MAX_CARDS).map((s) => s.result);
   const cards = top.map((s) => s.card);
+  // Configuración exacta de los kits (defectos 2026-12-17): el
+  // precio de cada tarjeta configurable pasa a ser el de la
+  // configuración pedida (cámaras y disco) ANTES de construir el
+  // listado y las fichas que ve el modelo.
+  const kitConfigNotes = await resolveKitConfigurations(
+    cards,
+    attrs.channels,
+    attrs.kitDisk,
+    locale,
+  );
 
   const requested: string[] = [];
   if (attrs.brandLabels.length > 0) requested.push(attrs.brandLabels.join(" / "));
@@ -3994,8 +4159,16 @@ async function attributeSearch(
     );
   if (attrs.format) requested.push(attrs.format);
   if (attrs.channels !== null)
+    // Para un KIT la cantidad son CÁMARAS incluidas, no «canales»
+    // a secas: la etiqueta ambigua era el defecto 2026-12-17.
     requested.push(
-      locale === "en" ? `${attrs.channels} channels` : `${attrs.channels} canales`,
+      attrs.kind === "kit"
+        ? locale === "en"
+          ? `kit with ${attrs.channels} cameras`
+          : `kit de ${attrs.channels} cámaras`
+        : locale === "en"
+          ? `${attrs.channels} channels`
+          : `${attrs.channels} canales`,
     );
   if (attrs.ports !== null)
     requested.push(
@@ -4071,6 +4244,7 @@ async function attributeSearch(
         ]
       : []),
     ...(countRule.note ? [countRule.note] : []),
+    ...kitConfigNotes,
     ...(attrs.excludedBrandLabels.length > 0
       ? [
           `MARCA EXCLUIDA POR EL CLIENTE: ${attrs.excludedBrandLabels.join(" / ")}. No presentes ni menciones productos de esa marca como opción.`,
@@ -4097,7 +4271,7 @@ async function attributeSearch(
       const notes: string[] = [];
       if (s.matched.length > 0) notes.push(`Cumple: ${s.matched.join(", ")}`);
       if (s.missing.length > 0) notes.push(`No consta: ${s.missing.join(", ")}`);
-      return `- ${s.card.name} (SKU ${s.card.sku}, ${s.card.brand}) — precio $${s.card.price.toFixed(2)} — ${s.card.url}${notes.length ? ` [${notes.join(" · ")}]` : ""}`;
+      return `- ${s.card.name} (SKU ${s.card.sku}, ${s.card.brand}) — precio $${s.card.price.toFixed(2)}${kitConfigLabel(s.card, locale)} — ${s.card.url}${notes.length ? ` [${notes.join(" · ")}]` : ""}`;
     })
     .join("\n");
 
@@ -4113,6 +4287,7 @@ async function attributeSearch(
   return {
     cards,
     contextText,
+    kitConfigCard: cards.find((c) => c.config),
     topScore: bestScore,
     topRescue,
     topHardOk,
@@ -4539,6 +4714,14 @@ async function conceptSearch(
   );
   const top = countRule.items.slice(0, MAX_CARDS);
   const cards = top.map((s) => s.base.card);
+  // Configuración exacta de los kits (defectos 2026-12-17), igual
+  // que en la vía por atributos: precio de la configuración pedida.
+  const kitConfigNotes = await resolveKitConfigurations(
+    cards,
+    effectiveAttrs.channels,
+    effectiveAttrs.kitDisk,
+    locale,
+  );
 
   // Honestidad sobre lo no cubierto: un concepto pedido que no
   // aparece en el registro de NINGÚN candidato validado (la «huella
@@ -4595,6 +4778,7 @@ async function conceptSearch(
   const headerLines = [
     `INTERPRETACIÓN DE LA CONSULTA: el cliente pide ${intent.productType ?? intent.concepts.join(", ")}. Los productos de abajo son los que el catálogo real tiene para eso: preséntalos como la respuesta a su pedido, con sus precios.`,
     ...(countRule.note ? [countRule.note] : []),
+    ...kitConfigNotes,
     ...(scenarioActive
       ? [
           locale === "en"
@@ -4637,7 +4821,7 @@ async function conceptSearch(
         notes.push(`Cumple: ${s.base.matched.join(", ")}`);
       if (s.base.missing.length > 0)
         notes.push(`No consta: ${s.base.missing.join(", ")}`);
-      return `- ${s.base.card.name} (SKU ${s.base.card.sku}, ${s.base.card.brand}) — precio $${s.base.card.price.toFixed(2)} — ${s.base.card.url}${notes.length ? ` [${notes.join(" · ")}]` : ""}`;
+      return `- ${s.base.card.name} (SKU ${s.base.card.sku}, ${s.base.card.brand}) — precio $${s.base.card.price.toFixed(2)}${kitConfigLabel(s.base.card, locale)} — ${s.base.card.url}${notes.length ? ` [${notes.join(" · ")}]` : ""}`;
     })
     .join("\n");
 
@@ -4654,6 +4838,7 @@ async function conceptSearch(
   return {
     cards,
     contextText,
+    kitConfigCard: cards.find((c) => c.config),
     interpretedFamily: effectiveAttrs.interpretedFamily,
     // La vía de conceptos también puntúa con scoreRow, que filtra
     // por familia/dispositivo: con familia fuerte o dispositivo
@@ -4754,6 +4939,7 @@ function emptyDetectedAttributes(): DetectedAttributes {
     kind: null,
     alarmDevice: null,
     channels: null,
+    kitDisk: null,
     cameraCountAmbiguous: false,
     ports: null,
     poe: false,
@@ -6549,10 +6735,10 @@ async function buildChatCatalogContextInner(
       // exige dirección y horario siempre, como la de visita.
       // Se excluye la cancelación de recogida, que tiene su
       // propia nota (orderCancelTopic).
-      if (
+      const pickupAsked =
         !orderCancelTopic &&
-        /\brecog\w*\b|\brecoj\w*\b|\bpickup\b|\bpick up\b/.test(st)
-      ) {
+        /\brecog\w*\b|\brecoj\w*\b|\bpickup\b|\bpick up\b/.test(st);
+      if (pickupAsked) {
         note +=
           locale === "en"
             ? " The customer is asking about PICKING UP an order at the store. Answer that ANY customer can pick up at the store and ALWAYS give the address (11629 SW 216th St, Miami, FL 33170) and the hours (Monday to Friday, 8 AM to 5 PM). Do not show or mention products in this reply."
@@ -6744,7 +6930,14 @@ async function buildChatCatalogContextInner(
             ? " The customer asks WHERE the store installs or provides service. KEY FACTS: products are sold and shipped anywhere in the U.S. and Puerto Rico, but INSTALLATION and service are only offered in these Florida areas: Miami-Dade, Broward, West Palm Beach, Cape Coral and Lehigh Acres (in Key Largo, installations of 8 cameras or more only). If the place they name is outside those areas, say clearly that installation is not offered there while purchase with shipping still is; if it is inside, confirm it and offer the free on-site estimate, normally scheduled for the next day. Never say you have no information about the service area, and do not show or mention products in this reply."
             : " El cliente pregunta DÓNDE instala la tienda o da servicio. DATOS CLAVE: los productos se venden y se envían a todo EE. UU. y Puerto Rico, pero la INSTALACIÓN y el servicio solo se ofrecen en estas zonas de Florida: Miami-Dade, Broward, West Palm Beach, Cape Coral y Lehigh Acres (en Key Largo, solo instalaciones de 8 cámaras en adelante). Si el lugar que nombra está fuera de esas zonas, dile con claridad que allí no se ofrece instalación, aunque sí puede comprar con envío; si está dentro, confírmalo y ofrece el estimado gratuito en sitio, que se agenda normalmente al día siguiente. Nunca digas que no tienes información sobre la zona de servicio, y no muestres ni menciones productos en esta respuesta.";
       }
-      return { cards: [], contextText: note, productSearch: false };
+      return {
+        cards: [],
+        contextText: note,
+        productSearch: false,
+        // La visita a la tienda también exige dirección y horario
+        // siempre: la misma garantía del servicio aplica.
+        pickupTopic: pickupAsked || storeVisitTopic,
+      };
     }
   }
   // PREGUNTA DE FUNCIONAMIENTO BAJO UNA CONDICIÓN, NO UNA COMPRA

@@ -6,6 +6,7 @@ import { createSupabaseAdminClient } from "@/lib/supabaseAdmin";
 import { splitFullName, upsertGhlContact } from "@/lib/ghl";
 import {
   buildChatCatalogContext,
+  kitDiskLabel,
   type ChatProductCard,
 } from "@/lib/chat/catalog-context";
 import {
@@ -633,6 +634,34 @@ export async function handleChatMessage(
     }
   }
 
+  // GARANTÍA DE LA CONFIGURACIÓN EXACTA (defectos 2026-12-17): si
+  // la capa de catálogo resolvió la configuración que el cliente
+  // pidió (N cámaras y disco) contra las variantes, el texto final
+  // tiene que citar el precio de ESA configuración y decir las
+  // cámaras incluidas y el disco. Si el modelo citó el precio de
+  // otra configuración (el caso verificado: $1,150 de la de 8
+  // cámaras por un kit de 6 que cuesta $980) o no citó el precio,
+  // se antepone la línea factual de la configuración pedida.
+  if (reply && catalog.kitConfigCard?.config) {
+    const kit = catalog.kitConfigCard;
+    const cfg = kit.config;
+    const pricePlain = kit.price.toFixed(2);
+    const priceGrouped = kit.price.toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    const citesConfigPrice =
+      reply.includes(pricePlain) || reply.includes(priceGrouped);
+    if (!citesConfigPrice) {
+      reply = [
+        locale === "en"
+          ? `The ${kit.name} (SKU ${kit.sku}, ${kit.brand}) with the ${cfg.cameras} cameras you asked for and ${kitDiskLabel(cfg.hardDrive, locale)} costs $${pricePlain}: the kit includes the ${cfg.cameras} cameras.`
+          : `El ${kit.name} (SKU ${kit.sku}, ${kit.brand}) con las ${cfg.cameras} cámaras que pediste y ${kitDiskLabel(cfg.hardDrive, locale)} cuesta $${pricePlain}: el kit incluye las ${cfg.cameras} cámaras.`,
+        reply,
+      ].join("\n\n");
+    }
+  }
+
   if (!reply) {
     // Respaldo amable (sin proveedor LLM o con fallo): no se fingen
     // respuestas; se muestran los resultados reales de la búsqueda del
@@ -698,6 +727,65 @@ export async function handleChatMessage(
         finalCards[exactIdx],
         ...finalCards.filter((_, i) => i !== exactIdx),
       ];
+    }
+  }
+
+  // SIN TARJETAS NO CITADAS EN LOS KITS POR CANTIDAD (defecto
+  // 2026-12-17): cuando el turno resolvió la configuración exacta
+  // pedida, las tarjetas que el texto final no cita de ninguna
+  // forma (ni SKU, ni precio, ni un modelo de su nombre) no se
+  // pegan: en la ronda nocturna salió una tarjeta extra que el
+  // texto ni mencionaba junto al kit de 6 cámaras. La tarjeta de
+  // la configuración pedida se conserva siempre y abre la fila.
+  if (reply && catalog.kitConfigCard && finalCards.length > 1) {
+    const text = normalizeText(reply);
+    const cited = (card: ChatProductCard): boolean => {
+      if (text.includes(normalizeText(card.sku))) return true;
+      if (
+        reply.includes(card.price.toFixed(2)) ||
+        reply.includes(
+          card.price.toLocaleString("en-US", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          }),
+        )
+      ) {
+        return true;
+      }
+      const modelTokens = normalizeText(card.name)
+        .split(/[^a-z0-9]+/)
+        .filter((tok) => tok.length >= 5 && /\d/.test(tok));
+      return modelTokens.some((tok) => text.includes(tok));
+    };
+    const kept = finalCards.filter(
+      (card, idx) => idx === 0 || card.id === catalog.kitConfigCard?.id || cited(card),
+    );
+    if (kept.length > 0) finalCards = kept;
+    const kitIdx = finalCards.findIndex(
+      (c) => c.id === catalog.kitConfigCard?.id,
+    );
+    if (kitIdx > 0) {
+      finalCards = [
+        finalCards[kitIdx],
+        ...finalCards.filter((_, i) => i !== kitIdx),
+      ];
+    }
+  }
+
+  // GARANTÍA DE RECOGIDA (defecto 2026-12-17): en un turno de
+  // recogida o visita, la respuesta final lleva SIEMPRE la
+  // dirección y el horario de la tienda. Con historial previo el
+  // modelo a veces daba solo el horario y omitía la dirección: si
+  // la dirección no está en el texto, se añade la línea factual.
+  if (reply && catalog.pickupTopic) {
+    const hasAddress = /11629|216th|216 st/i.test(reply);
+    if (!hasAddress) {
+      reply = [
+        reply,
+        locale === "en"
+          ? "You can pick it up at the store: 11629 SW 216th St, Miami, FL 33170, Monday to Friday, 8 AM to 5 PM."
+          : "Puedes recogerlo en la tienda: 11629 SW 216th St, Miami, FL 33170, de lunes a viernes, de 8 AM a 5 PM.",
+      ].join("\n\n");
     }
   }
 

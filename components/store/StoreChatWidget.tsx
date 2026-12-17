@@ -35,6 +35,12 @@ type ChatCard = {
   imageUrl: string | null;
   similarity?: number;
   highlights?: string[];
+  /**
+   * Configuración exacta resuelta por el servidor cuando el cliente
+   * pidió una cantidad de cámaras: el precio de la tarjeta ya es el
+   * de esa configuración y la línea se muestra en la tarjeta.
+   */
+  config?: { cameras: number; hardDrive: string; variantSku: string };
 };
 
 type ChatMessage = {
@@ -244,6 +250,7 @@ function ProductCards({
   onExpand: () => void;
   viewMoreLabel: string;
 }) {
+  const { locale } = useI18n();
   const visible = expanded ? cards : cards.slice(0, CARDS_PREVIEW);
   return (
     <div className="mt-2 space-y-2">
@@ -282,6 +289,17 @@ function ProductCards({
             <span className="mt-0.5 block text-[13px] font-bold text-primary">
               {formatUsd(card.price)}
             </span>
+            {card.config ? (
+              <span className="block text-[11px] font-medium text-muted-foreground">
+                {card.config.cameras}{" "}
+                {locale === "en" ? "cameras" : "cámaras"} ·{" "}
+                {card.config.hardDrive === "No Hard Drive"
+                  ? locale === "en"
+                    ? "No hard drive"
+                    : "Sin disco duro"
+                  : `${locale === "en" ? "Hard drive" : "Disco"} ${card.config.hardDrive}`}
+              </span>
+            ) : null}
           </span>
         </Link>
       ))}
