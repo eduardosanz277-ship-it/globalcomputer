@@ -386,10 +386,13 @@ async function listShopifyOrders(
   const out: StaffUnifiedOrder[] = [];
   let after: string | null = null;
   for (let page = 0; page < SHOPIFY_MAX_PAGES; page += 1) {
-    const data = await adminFetch<ShopifyOrdersData>(SHOPIFY_ORDERS_QUERY, {
-      first: SHOPIFY_PAGE_SIZE,
-      after,
-    });
+    const data: ShopifyOrdersData = await adminFetch<ShopifyOrdersData>(
+      SHOPIFY_ORDERS_QUERY,
+      {
+        first: SHOPIFY_PAGE_SIZE,
+        after,
+      },
+    );
     for (const edge of data.orders.edges) {
       const n = edge.node;
       const email = (
@@ -464,7 +467,7 @@ async function linkWebOrdersToShopify(
   const linkedShopifyNames = new Set<string>();
   for (const order of withDraft.slice(0, 50)) {
     try {
-      const data = await adminFetch<DraftOrderLookupData>(
+      const data: DraftOrderLookupData = await adminFetch<DraftOrderLookupData>(
         DRAFT_ORDER_LOOKUP_QUERY,
         { id: order.draftOrderId },
       );
