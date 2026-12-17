@@ -12,7 +12,18 @@ import Link from "next/link";
  * sin hacer scroll, junto a la foto, con el atajo al estimado gratis
  * de la misma página (ancla #estimado del ServiceEstimateForm).
  */
-export function ServiceHeroActions({ className }: { className?: string }) {
+export function ServiceHeroActions({
+  className,
+  wizardHref = "/services/arma-tu-sistema",
+}: {
+  className?: string;
+  /**
+   * Destino de «Arma tu sistema»: desde la página de un servicio
+   * lleva el sistema preseleccionado en la URL (`wizardHrefForSlug`
+   * en service-lead); sin prop, la entrada general.
+   */
+  wizardHref?: string;
+}) {
   return (
     <section
       aria-label="Acciones rápidas del servicio"
@@ -20,7 +31,7 @@ export function ServiceHeroActions({ className }: { className?: string }) {
     >
       <div className="flex flex-col gap-3 sm:flex-row">
         <Link
-          href="/services/arma-tu-sistema"
+          href={wizardHref}
           className={cn(
             buttonVariants({ size: "lg" }),
             inter.className,

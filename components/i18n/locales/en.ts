@@ -464,6 +464,8 @@ export const en = {
         doorsLabel: "How many doors will have access control?",
         notSure: "Not sure yet",
         orMore: "{n} or more",
+        presetBuilding: "You're building",
+        presetChange: "Change or add another system",
       },
       step4: {
         title: "Where is the property?",

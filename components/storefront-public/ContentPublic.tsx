@@ -34,7 +34,10 @@ import { ServiceHeroBanner } from "@/components/services/ServiceHeroBanner";
 import { ServiceMainPhoto } from "@/components/services/ServiceMainPhoto";
 import { ServiceOtherServicesSection } from "@/components/services/ServiceOtherServicesSection";
 import { ServiceProcessSection } from "@/components/services/ServiceProcessSection";
-import { serviceValueForSlug } from "@/components/services/service-lead";
+import {
+  serviceValueForSlug,
+  wizardHrefForSlug,
+} from "@/components/services/service-lead";
 import { ContactPageClient } from "@/components/site/ContactPageClient";
 import { assertRemoteOk } from "@/lib/errors/rsc-network-error";
 import { getPublicSiteContact } from "@/lib/site-contact.server";
@@ -346,6 +349,10 @@ export async function ServiceDetailPublic({
     { name: displayName },
   ]);
 
+  // Entradas al asistente desde ESTE servicio: llevan el sistema
+  // preseleccionado (agregado de Jose, 2026-12-17).
+  const wizardHref = wizardHrefForSlug(service.slug);
+
   const breadcrumbItems = [
     { label: <LocalizedText es="Inicio" en="Home" />, href: "/" },
     {
@@ -370,6 +377,7 @@ export async function ServiceDetailPublic({
         bannerDesktopUrl={service.banner_desktop_url}
         breadcrumbItems={breadcrumbItems}
         breadcrumbClassName={inter.className}
+        wizardHref={wizardHref}
       />
 
       <div className="relative z-10 w-full max-lg:-mt-4 max-lg:pb-8 lg:z-20 lg:-mt-12 lg:mx-auto lg:max-w-7xl lg:px-8 lg:pb-12">
@@ -383,7 +391,7 @@ export async function ServiceDetailPublic({
           serviceName={service.name}
           serviceNameEn={service.name_en}
         />
-        <ServiceHeroActions />
+        <ServiceHeroActions wizardHref={wizardHref} />
         <ServiceProcessSection />
         <ServiceEstimateForm
           defaultService={serviceValueForSlug(service.slug)}
@@ -399,9 +407,9 @@ export async function ServiceDetailPublic({
         />
       </div>
       <ServicePoliciesBlock />
-      <BuildSystemCta />
+      <BuildSystemCta wizardHref={wizardHref} />
       <ServiceOtherServicesSection services={otherServices} />
-      <ServiceStickyBar />
+      <ServiceStickyBar wizardHref={wizardHref} />
     </main>
   );
 }

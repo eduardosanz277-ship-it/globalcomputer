@@ -54,6 +54,47 @@ export function serviceValueForSlug(
   }
 }
 
+/** Sistemas que el asistente «Arma tu sistema» puede preseleccionar. */
+export type WizardNeedValue =
+  | "alarmas"
+  | "camaras"
+  | "control-acceso"
+  | "audio";
+
+export const WIZARD_NEED_VALUES: readonly WizardNeedValue[] = [
+  "alarmas",
+  "camaras",
+  "control-acceso",
+  "audio",
+];
+
+export function isWizardNeedValue(
+  value: string | null | undefined,
+): value is WizardNeedValue {
+  return (
+    value != null &&
+    (WIZARD_NEED_VALUES as readonly string[]).includes(value)
+  );
+}
+
+/**
+ * Entrada al asistente desde la página de UN servicio (agregado de
+ * Jose, 2026-12-17): quien ya está dentro de, p. ej., Alarma no
+ * tiene que volver a decir qué quiere armar; el enlace lleva el
+ * sistema en la URL (`?sistema=alarmas`) y el asistente lo
+ * preselecciona y salta el paso de elección. Los servicios sin
+ * sistema propio en el asistente (servicio técnico) y las entradas
+ * generales (menú, lista de servicios) van a la URL sin parámetro.
+ */
+export function wizardHrefForSlug(
+  slug: string | null | undefined,
+): string {
+  const value = serviceValueForSlug(slug);
+  return isWizardNeedValue(value)
+    ? `/services/arma-tu-sistema?sistema=${value}`
+    : "/services/arma-tu-sistema";
+}
+
 const NAME_PATTERN = /^[A-Za-zÁÉÍÓÚÜáéíóúüÑñ' -]+$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

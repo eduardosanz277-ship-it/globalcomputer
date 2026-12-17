@@ -10,7 +10,18 @@ import Link from "next/link";
  * (/services/arma-tu-sistema), visible desde la lista de servicios y
  * desde cada página de servicio (fase de mejora de Servicios, 2026-12-16).
  */
-export function BuildSystemCta({ className }: { className?: string }) {
+export function BuildSystemCta({
+  className,
+  wizardHref = "/services/arma-tu-sistema",
+}: {
+  className?: string;
+  /**
+   * Destino del botón: desde la página de un servicio lleva el
+   * sistema preseleccionado en la URL (`wizardHrefForSlug` en
+   * service-lead); sin prop, la entrada general.
+   */
+  wizardHref?: string;
+}) {
   return (
     <section
       className={cn(
@@ -46,7 +57,7 @@ export function BuildSystemCta({ className }: { className?: string }) {
           />
         </p>
         <Link
-          href="/services/arma-tu-sistema"
+          href={wizardHref}
           className={cn(
             buttonVariants({ size: "lg" }),
             inter.className,

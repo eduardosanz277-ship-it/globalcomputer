@@ -17,7 +17,16 @@ import Link from "next/link";
  * El espaciador en flujo compensa la altura de la barra para que no
  * tape el contenido final de la página.
  */
-export function ServiceStickyBar() {
+export function ServiceStickyBar({
+  wizardHref = "/services/arma-tu-sistema",
+}: {
+  /**
+   * Destino de «Arma tu sistema»: desde la página de un servicio
+   * lleva el sistema preseleccionado en la URL (`wizardHrefForSlug`
+   * en service-lead); sin prop, la entrada general.
+   */
+  wizardHref?: string;
+} = {}) {
   return (
     <>
       <div
@@ -46,7 +55,7 @@ export function ServiceStickyBar() {
             <LocalizedText es="Estimado gratis" en="Free estimate" />
           </a>
           <Link
-            href="/services/arma-tu-sistema"
+            href={wizardHref}
             className={cn(
               buttonVariants(),
               inter.className,

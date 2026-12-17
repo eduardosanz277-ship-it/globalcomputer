@@ -34,6 +34,7 @@ import {
   isValidLeadEmail,
   isValidLeadName,
   isValidLeadPhone,
+  isWizardNeedValue,
   stripUnsafeChars,
   submitServiceLead,
   type ServiceAreaZoneValue,
@@ -120,6 +121,15 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [smsConsent, setSmsConsent] = useState(false);
+  /**
+   * Sistema preseleccionado por la entrada (agregado de Jose,
+   * 2026-12-17): si el cliente llega desde la página de un servicio,
+   * la URL trae `?sistema=<need>` y el asistente entra directo al
+   * flujo de ese sistema, sin el paso de elección. Se fija una sola
+   * vez, en la hidratación; «Empezar de nuevo» lo limpia y el flujo
+   * vuelve a ser el general, con su paso de elección.
+   */
+  const [entryNeed, setEntryNeed] = useState<NeedValue | null>(null);
   const [contactErrors, setContactErrors] = useState<
     Partial<Record<"name" | "phone" | "email", string>>
   >({});
@@ -246,10 +256,12 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
 
   useEffect(() => {
     let restoredStep = 0;
+    let restoredDraft: WizardDraft | null = null;
     try {
       const restored = parseWizardDraft(
         window.sessionStorage.getItem(WIZARD_DRAFT_KEY),
       );
+      restoredDraft = restored;
       if (restored) {
         restoredStep = restored.step;
         setStep(restored.step);
@@ -269,6 +281,32 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
       }
     } catch {
       // sessionStorage no disponible: el asistente sigue en memoria.
+    }
+    // Entrada desde la página de un servicio (agregado de Jose,
+    // 2026-12-17): la URL trae `?sistema=<need>` y el asistente
+    // entra directo al flujo de ese sistema, sin pasar por el paso
+    // de elección. Solo manda en una entrada fresca: si el borrador
+    // ya trae sistemas elegidos por el propio cliente, su flujo se
+    // respeta tal cual; si trae exactamente el mismo sistema
+    // (recarga a mitad de flujo), la preselección se reafirma para
+    // que el salto del paso se mantenga.
+    try {
+      const param = new URLSearchParams(window.location.search).get(
+        "sistema",
+      );
+      if (isWizardNeedValue(param)) {
+        const draftNeeds = restoredDraft?.needs ?? [];
+        const sameAsEntry =
+          draftNeeds.length === 1 && draftNeeds[0] === param;
+        if (draftNeeds.length === 0 || sameAsEntry) {
+          if (draftNeeds.length === 0) {
+            setNeeds([param]);
+          }
+          setEntryNeed(param);
+        }
+      }
+    } catch {
+      // Sin URL legible: entrada general, con el paso de elección.
     }
     // Si la entrada actual del historial ya trae marcador (vuelta a
     // la página con atrás/adelante, o remontaje del asistente sobre
@@ -403,6 +441,17 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
     return label;
   }, [zone, en, t]);
 
+  /**
+   * Con sistema preseleccionado por la entrada, el paso de elección
+   * (índice 1) no existe en el recorrido: del tipo de propiedad se
+   * salta directo al detalle. La numeración visible se ajusta para
+   * no prometer pasos que no van a aparecer («Paso 2 de 5» tras el
+   * primero, no «Paso 3 de 6»).
+   */
+  const skipNeedsStep = entryNeed !== null;
+  const displayTotal = skipNeedsStep ? TOTAL_STEPS - 1 : TOTAL_STEPS;
+  const displayIndex = skipNeedsStep && step >= 2 ? step - 1 : step;
+
   const toggleNeed = (value: NeedValue) => {
     setNeedsError(false);
     setNeeds((prev) =>
@@ -479,7 +528,10 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
     // final y se validan al enviar (ver `onSend`), para que el
     // resumen (paso 5) se vea sin haberlos llenado.
     if (!canContinue()) return;
-    advanceTo(step + 1);
+    // Con sistema preseleccionado por la entrada, del tipo de
+    // propiedad se salta directo al detalle (el paso de elección
+    // solo aparece en la entrada general).
+    advanceTo(step === 0 && skipNeedsStep ? 2 : step + 1);
   };
 
   /**
@@ -548,6 +600,10 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
     setSmsConsent(empty.smsConsent);
     setContactErrors({});
     setNeedsError(false);
+    // Empezar de nuevo es volver a la entrada general: la
+    // preselección del servicio se suelta y el paso de elección
+    // reaparece para el sistema nuevo.
+    setEntryNeed(null);
     // La verificación de humano arranca fresca: un token viejo (o
     // ya consumido por el envío anterior) no pasa al sistema nuevo.
     setTurnstileToken(null);
@@ -881,13 +937,13 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
           )}
         >
           {t("servicePage.build.stepOf")
-            .replace("{n}", String(step + 1))
-            .replace("{total}", String(TOTAL_STEPS))}
+            .replace("{n}", String(displayIndex + 1))
+            .replace("{total}", String(displayTotal))}
         </p>
         <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted sm:max-w-[240px]">
           <div
             className="h-full rounded-full bg-primary transition-all duration-300"
-            style={{ width: `${((step + 1) / TOTAL_STEPS) * 100}%` }}
+            style={{ width: `${((displayIndex + 1) / displayTotal) * 100}%` }}
           />
         </div>
       </div>
@@ -945,8 +1001,10 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
                       // con Atrás se puede volver y cambiar. El avance
                       // pasa por advanceTo para apilar la entrada del
                       // paso en el historial, como cualquier otro.
+                      // Con sistema preseleccionado por la entrada, el
+                      // avance salta directo al detalle (índice 2).
                       setPropertyType(option.value);
-                      advanceTo(1);
+                      advanceTo(skipNeedsStep ? 2 : 1);
                     }}
                     aria-pressed={selected}
                     className={optionCardClass(selected)}
@@ -1054,6 +1112,37 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
             <p className="mt-1.5 text-sm text-muted-foreground">
               {t("servicePage.build.step3.description")}
             </p>
+            {skipNeedsStep ? (
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-primary/25 bg-primary/[0.06] px-4 py-3">
+                <p className="text-sm font-medium text-foreground">
+                  {t("servicePage.build.step3.presetBuilding")}:{" "}
+                  <span className="font-bold">
+                    {needs
+                      .map((n) =>
+                        n === "alarmas"
+                          ? t("servicePage.build.step2.alarms")
+                          : n === "camaras"
+                            ? t("servicePage.build.step2.cameras")
+                            : n === "audio"
+                              ? t("servicePage.build.step2.audio")
+                              : t("servicePage.build.step2.access"),
+                      )
+                      .join(", ")}
+                  </span>
+                </p>
+                {/* Cambiar de sistema sin perder nada (agregado de
+                    Jose, 2026-12-17): la elección no se impone al
+                    entrar, pero queda a un toque desde el detalle;
+                    ir y volver no toca ninguna respuesta. */}
+                <button
+                  type="button"
+                  onClick={() => advanceTo(1)}
+                  className="text-sm font-semibold text-primary underline underline-offset-2"
+                >
+                  {t("servicePage.build.step3.presetChange")}
+                </button>
+              </div>
+            ) : null}
             <div className="mt-5 space-y-5">
               {needs.includes("camaras") ? (
                 <CameraDetailFields

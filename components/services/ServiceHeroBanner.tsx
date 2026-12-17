@@ -24,6 +24,13 @@ type Props = {
   breadcrumbItems: MarketingBreadcrumbItem[];
   breadcrumbClassName?: string;
   className?: string;
+  /**
+   * Destino del botón «Arma tu sistema»: desde la página de un
+   * servicio lleva el sistema preseleccionado en la URL
+   * (`wizardHrefForSlug` en service-lead); sin prop, la entrada
+   * general sin preselección.
+   */
+  wizardHref?: string;
 };
 
 type HeroOverlayProps = {
@@ -52,6 +59,8 @@ type HeroOverlayProps = {
    * orden título → subtítulo → botón.
    */
   variant?: "mobile" | "desktop";
+  /** Ver `wizardHref` en Props. */
+  wizardHref?: string;
 };
 
 function resolveTextAlign(value?: TextAlign | null): TextAlign {
@@ -93,6 +102,7 @@ function HeroBannerOverlay({
   textAlign,
   headingTag = "h1",
   variant = "mobile",
+  wizardHref = "/services/arma-tu-sistema",
 }: HeroOverlayProps) {
   const useSoftHeroText = usingDefaults || textAlign === "center";
   const HeadingTag = headingTag;
@@ -144,7 +154,7 @@ function HeroBannerOverlay({
                   <LocalizedText es={serviceName} en={serviceNameEn} />
                 </HeadingTag>
                 <Link
-                  href="/services/arma-tu-sistema"
+                  href={wizardHref}
                   className={cn(
                     buttonVariants({ size: "lg" }),
                     inter.className,
@@ -195,7 +205,7 @@ function HeroBannerOverlay({
                 (junto a la foto, barra fija, menú).
               */}
               <Link
-                href="/services/arma-tu-sistema"
+                href={wizardHref}
                 className={cn(
                   buttonVariants({ size: "lg" }),
                   inter.className,
@@ -240,6 +250,7 @@ export function ServiceHeroBanner({
   breadcrumbItems,
   breadcrumbClassName,
   className,
+  wizardHref,
 }: Props) {
   const content = resolveServiceHeroContent({
     mobileUrl: bannerMobileUrl,
@@ -269,6 +280,7 @@ export function ServiceHeroBanner({
           contentOffsetClass="pt-[1.5%]"
           usingDefaults={content.usingDefaults}
           textAlign={resolvedAlign}
+          wizardHref={wizardHref}
         />
       </div>
 
@@ -316,6 +328,7 @@ export function ServiceHeroBanner({
           textAlign={resolvedAlign}
           headingTag="p"
           variant="desktop"
+          wizardHref={wizardHref}
         />
       </div>
     </section>
