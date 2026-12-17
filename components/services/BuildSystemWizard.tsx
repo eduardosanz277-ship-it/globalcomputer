@@ -13,6 +13,7 @@ import {
   KeyRound,
   Loader2,
   SendHorizontal,
+  Speaker,
   Video,
 } from "lucide-react";
 import { toast } from "react-toastify";
@@ -39,6 +40,7 @@ import {
 import {
   AccessDetailFields,
   AlarmDetailFields,
+  AudioSystemDetailFields,
   CameraDetailFields,
 } from "@/components/services/ServiceDetailFields";
 import {
@@ -48,14 +50,25 @@ import {
   type WizardDraft,
 } from "@/components/services/build-system-wizard-draft";
 import {
+  decideWizardPop,
+  initWizardStepHistory,
+  pushWizardStepEntry,
+  readWizardStepMarker,
+  registerWizardStepBack,
+  replaceWizardStepEntry,
+} from "@/lib/wizard-step-history";
+import {
   EMPTY_ACCESS_DETAIL,
   EMPTY_ALARM_DETAIL,
+  EMPTY_AUDIO_DETAIL,
   EMPTY_CAMERA_DETAIL,
   composeAccessDetailLine,
   composeAlarmDetailLine,
+  composeAudioDetailLine,
   composeCameraDetailLine,
   type AccessDetail,
   type AlarmDetail,
+  type AudioSystemDetail,
   type CameraDetail,
 } from "@/components/services/service-detail-options";
 
@@ -73,7 +86,7 @@ const TEXTAREA_CLASS = cn(
 );
 const ERROR_CLASS = "border-destructive focus-visible:ring-destructive/30";
 
-type NeedValue = "alarmas" | "camaras" | "control-acceso";
+type NeedValue = "alarmas" | "camaras" | "control-acceso" | "audio";
 
 const TOTAL_STEPS = 6;
 
@@ -96,6 +109,8 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
     useState<AlarmDetail>(EMPTY_ALARM_DETAIL);
   const [accessDetail, setAccessDetail] =
     useState<AccessDetail>(EMPTY_ACCESS_DETAIL);
+  const [audioDetail, setAudioDetail] =
+    useState<AudioSystemDetail>(EMPTY_AUDIO_DETAIL);
   const [notes, setNotes] = useState("");
   const [zone, setZone] = useState<ServiceAreaZoneValue | "">("");
   const [city, setCity] = useState("");
@@ -109,6 +124,17 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
   const [needsError, setNeedsError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
+  /** Espejo de `sent` para el manejador de `popstate`, que se registra una sola vez. */
+  const sentRef = useRef(false);
+  /**
+   * Marcador de paso de la entrada actual del historial según el
+   * asistente (ver lib/wizard-step-history): permite saber si el
+   * «Atrás» puede delegar en el historial o hay un desfase que
+   * resincronizar en memoria.
+   */
+  const historyStepRef = useRef<number | null>(null);
+  /** Ruta de la página al montar: distingue un `popstate` que aterriza en la entrada base del asistente de uno que sale de la página. */
+  const wizardPathRef = useRef<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const turnstileRef = useRef<TurnstileInstance>(null);
 
@@ -124,20 +150,35 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
   // en sessionStorage tras cada cambio y se restauran al montar:
   // el cliente reentra donde iba, con todo. Al enviar el lead con
   // éxito, el borrador se borra.
+  //
+  // Segunda corrección del mismo gesto (Jose en vivo, 2026-12-16
+  // 19:39, con reproducción en navegador real): «cuando doy atrás no
+  // me lleva un paso atrás, me lleva completo». Los 6 pasos vivían
+  // en la misma URL sin tocar el historial, así que el atrás del
+  // navegador y el «Volver» del sitio (que navega por el historial)
+  // no tenían paso interno al que bajar: UNA pulsación desde el
+  // paso 4 sacaba del asistente a /services. Ahora cada paso es una
+  // entrada del historial con la misma URL y un marcador de paso
+  // (lib/wizard-step-history): atrás baja un paso dentro del
+  // asistente, con las respuestas intactas, y solo en el paso 1 el
+  // atrás sale de la página como siempre.
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
+    let restoredStep = 0;
     try {
       const restored = parseWizardDraft(
         window.sessionStorage.getItem(WIZARD_DRAFT_KEY),
       );
       if (restored) {
+        restoredStep = restored.step;
         setStep(restored.step);
         setPropertyType(restored.propertyType);
         setNeeds(restored.needs);
         setCameraDetail(restored.cameraDetail);
         setAlarmDetail(restored.alarmDetail);
         setAccessDetail(restored.accessDetail);
+        setAudioDetail(restored.audioDetail);
         setNotes(restored.notes);
         setZone(restored.zone);
         setCity(restored.city);
@@ -148,6 +189,18 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
       }
     } catch {
       // sessionStorage no disponible: el asistente sigue en memoria.
+    }
+    // Si la entrada actual del historial ya trae marcador (vuelta a
+    // la página con atrás/adelante, o remontaje del asistente sobre
+    // una de sus entradas), su paso manda sobre el del borrador: es
+    // la posición real del cliente en la pila. Si no trae, la
+    // llegada queda marcada como paso 1 y se reconstruyen las
+    // entradas intermedias del paso restaurado.
+    wizardPathRef.current = window.location.pathname;
+    const adoptedStep = initWizardStepHistory(restoredStep);
+    historyStepRef.current = adoptedStep;
+    if (adoptedStep !== restoredStep) {
+      setStep(Math.min(adoptedStep, TOTAL_STEPS - 1));
     }
     setHydrated(true);
   }, []);
@@ -162,6 +215,7 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
         cameraDetail,
         alarmDetail,
         accessDetail,
+        audioDetail,
         notes,
         zone,
         city,
@@ -186,6 +240,7 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
     cameraDetail,
     alarmDetail,
     accessDetail,
+    audioDetail,
     notes,
     zone,
     city,
@@ -194,6 +249,65 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
     email,
     smsConsent,
   ]);
+
+  // Atrás/adelante del navegador (y el «Volver» del sitio, que
+  // navega por el historial): el destino de la travesía trae el
+  // marcador del paso al que se baja, y el asistente lo adopta con
+  // las respuestas intactas (siguen en el estado y en el borrador).
+  // Sin marcador hay dos casos: si la ruta ya no es la del
+  // asistente, la travesía salió de la página y no hay nada que
+  // adoptar; si SIGUE siendo la del asistente, el destino solo
+  // puede ser su entrada base con el marcador borrado por un commit
+  // de Next (ver lib/wizard-step-history) y se adopta el paso 1.
+  // Con el lead ya enviado, un destino con marcador intermedio
+  // salta directo a la entrada base: el historial no deja pasos
+  // fantasma que atrapen al cliente tras completar el flujo.
+  useEffect(() => {
+    const onPopState = (event: PopStateEvent) => {
+      const marker = readWizardStepMarker(event.state);
+      const decision = decideWizardPop(marker, sentRef.current);
+      if (decision.action === "adopt") {
+        historyStepRef.current = decision.step;
+        setStep(Math.min(decision.step, TOTAL_STEPS - 1));
+        return;
+      }
+      if (decision.action === "collapse") {
+        historyStepRef.current = 0;
+        try {
+          window.history.go(decision.goDelta);
+        } catch {
+          /* Sin historial disponible: la pantalla de éxito se queda. */
+        }
+        return;
+      }
+      if (
+        marker === null &&
+        !sentRef.current &&
+        wizardPathRef.current !== null &&
+        window.location.pathname === wizardPathRef.current
+      ) {
+        historyStepRef.current = 0;
+        setStep(0);
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  // Mientras el asistente está montado más allá de su primer paso,
+  // el botón global «Volver» delega su toque aquí antes de navegar
+  // (lib/wizard-step-history): el toque baja un paso por el
+  // historial en vez de salir de la página. Cubre el aterrizaje
+  // directo en la página (enlace compartido), donde el botón no
+  // tiene rastro interno y caería a su respaldo. En el paso 1, tras
+  // enviar o al desmontar, el registro desaparece y el botón se
+  // comporta como siempre en todo el sitio.
+  useEffect(() => {
+    if (!hydrated || sent || step === 0) return;
+    return registerWizardStepBack(() => {
+      window.history.back();
+    });
+  }, [hydrated, sent, step]);
 
   const zoneLabel = useMemo(() => {
     const found = SERVICE_AREA_ZONES.find((z) => z.value === zone);
@@ -251,6 +365,19 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
     return Object.keys(next).length === 0;
   };
 
+  /**
+   * Avanzar un paso apila su entrada en el historial antes de
+   * cambiar el estado: así el atrás del navegador y el «Volver»
+   * tienen siempre un paso interno real al que bajar.
+   */
+  const advanceTo = (nextStep: number) => {
+    const target = Math.min(Math.max(nextStep, 0), TOTAL_STEPS - 1);
+    if (target === step) return;
+    pushWizardStepEntry(target);
+    historyStepRef.current = target;
+    setStep(target);
+  };
+
   const goNext = () => {
     if (step === 1 && needs.length === 0) {
       setNeedsError(true);
@@ -260,16 +387,35 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
     // continúa el flujo normal; la ciudad se evalúa al llegar el lead.
     if (step === 4 && !validateContact()) return;
     if (!canContinue()) return;
-    setStep((s) => Math.min(s + 1, TOTAL_STEPS - 1));
+    advanceTo(step + 1);
   };
 
+  /**
+   * El «Atrás» del asistente delega en el historial (el `popstate`
+   * resultante adopta el paso anterior), para que el botón propio,
+   * el «Volver» del sitio y el atrás del navegador sean el MISMO
+   * paso atrás y nunca se desincronicen. Solo ante un desfase entre
+   * el estado y el marcador de la entrada actual (no debería
+   * ocurrir: cada avance apila su entrada) baja en memoria y
+   * resincroniza la entrada.
+   */
   const goBack = () => {
-    setStep((s) => Math.max(s - 1, 0));
+    if (step === 0) return;
+    if (historyStepRef.current === step) {
+      window.history.back();
+      return;
+    }
+    const target = step - 1;
+    replaceWizardStepEntry(target);
+    historyStepRef.current = target;
+    setStep(target);
   };
 
   const primaryService = (): ContactServiceValue => {
     if (needs.includes("alarmas")) return "alarmas";
     if (needs.includes("camaras")) return "camaras";
+    if (needs.includes("control-acceso")) return "control-acceso";
+    if (needs.includes("audio")) return "audio";
     return "control-acceso";
   };
 
@@ -283,6 +429,7 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
       alarmas: "Alarmas",
       camaras: "Cámaras",
       "control-acceso": "Control de acceso",
+      audio: "Sistemas de audio",
     };
     const lines = [
       "Solicitud desde el cotizador Arma tu sistema.",
@@ -300,6 +447,10 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
     }
     if (needs.includes("control-acceso")) {
       const line = composeAccessDetailLine(accessDetail, "es");
+      if (line) lines.push(line);
+    }
+    if (needs.includes("audio")) {
+      const line = composeAudioDetailLine(audioDetail, "es");
       if (line) lines.push(line);
     }
     const zoneEs =
@@ -349,12 +500,14 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
     }
     measureOpenAiLeadCreated();
     // Lead enviado: el borrador se limpia para que la próxima
-    // visita empiece el asistente desde cero.
+    // visita empiece el asistente desde cero, y el historial deja
+    // de adoptar pasos (el `popstate` salta a la entrada base).
     try {
       window.sessionStorage.removeItem(WIZARD_DRAFT_KEY);
     } catch {
       // Sin almacenamiento disponible: nada que limpiar.
     }
+    sentRef.current = true;
     setSent(true);
     toast.success(t("contactPage.toastSent"));
   };
@@ -400,6 +553,15 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
   // pasos cortos confunden más de lo que ayudan, y la barra
   // pegajosa ya garantiza que avanzar o retroceder nunca obligue
   // a bajar al fondo.
+  // Tamaño ÚNICO de los botones de la barra (caza de Jose,
+  // 2026-12-16 19:43: «El botón de continuar es más grande que el
+  // de atrás»): «Continuar» traía px-6 y «Atrás» px-5 y se veían
+  // de distinto tamaño y desalineados. Los tres botones de la
+  // barra (Atrás, Continuar y el envío del paso final) comparten
+  // EXACTAMENTE la misma clase de tamaño: h-11 (44px), px-5
+  // (20px por lado), text-sm y font-semibold; solo cambia el
+  // color y el ancho que pide cada texto.
+  const navButtonClass = "h-11 rounded-xl px-5 text-sm font-semibold";
   const stepNav = (
     <>
       <Button
@@ -407,7 +569,7 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
         variant="outline"
         onClick={goBack}
         disabled={step === 0 || isSubmitting}
-        className="h-11 rounded-xl px-5 font-semibold"
+        className={navButtonClass}
       >
         <ArrowLeft className="mr-2 h-4 w-4" aria-hidden />
         {t("servicePage.build.back")}
@@ -417,7 +579,7 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
           type="button"
           onClick={goNext}
           disabled={!canContinue()}
-          className="h-11 rounded-xl px-6 font-semibold"
+          className={navButtonClass}
         >
           {t("servicePage.build.continue")}
           <ArrowRight className="ml-2 h-4 w-4" aria-hidden />
@@ -428,7 +590,7 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
           onClick={onSend}
           disabled={isSubmitting || !turnstileToken}
           aria-busy={isSubmitting}
-          className="h-11 rounded-xl px-6 font-semibold"
+          className={navButtonClass}
         >
           {isSubmitting ? (
             <>
@@ -518,9 +680,11 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
                     onClick={() => {
                       // Un toque por decisión (revisión UX 2026-12-16):
                       // elegir casa o negocio avanza solo al paso 2;
-                      // con Atrás se puede volver y cambiar.
+                      // con Atrás se puede volver y cambiar. El avance
+                      // pasa por advanceTo para apilar la entrada del
+                      // paso en el historial, como cualquier otro.
                       setPropertyType(option.value);
-                      setStep(1);
+                      advanceTo(1);
                     }}
                     aria-pressed={selected}
                     className={optionCardClass(selected)}
@@ -569,6 +733,12 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
                     icon: KeyRound,
                     title: t("servicePage.build.step2.access"),
                     desc: t("servicePage.build.step2.accessDesc"),
+                  },
+                  {
+                    value: "audio" as const,
+                    icon: Speaker,
+                    title: t("servicePage.build.step2.audio"),
+                    desc: t("servicePage.build.step2.audioDesc"),
                   },
                 ]
               ).map((option) => {
@@ -639,6 +809,12 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
                 <AccessDetailFields
                   value={accessDetail}
                   onChange={setAccessDetail}
+                />
+              ) : null}
+              {needs.includes("audio") ? (
+                <AudioSystemDetailFields
+                  value={audioDetail}
+                  onChange={setAudioDetail}
                 />
               ) : null}
             </div>
@@ -832,7 +1008,9 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
                         ? t("servicePage.build.step2.alarms")
                         : n === "camaras"
                           ? t("servicePage.build.step2.cameras")
-                          : t("servicePage.build.step2.access"),
+                          : n === "audio"
+                            ? t("servicePage.build.step2.audio")
+                            : t("servicePage.build.step2.access"),
                     )
                     .join(", ")}
                 </dd>
@@ -851,6 +1029,9 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
                       : null,
                     needs.includes("control-acceso")
                       ? composeAccessDetailLine(accessDetail, en ? "en" : "es")
+                      : null,
+                    needs.includes("audio")
+                      ? composeAudioDetailLine(audioDetail, en ? "en" : "es")
                       : null,
                   ]
                     .filter(Boolean)

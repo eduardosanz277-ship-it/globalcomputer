@@ -2,6 +2,7 @@
 
 import { useI18n } from "@/components/i18n/I18nProvider";
 import { recordBackStepArrival } from "@/lib/history-trail";
+import { consumeWizardStepBack } from "@/lib/wizard-step-history";
 import {
   canGoBackInternally,
   scrollStorefrontToPageTop,
@@ -135,6 +136,18 @@ export function StorefrontGlobalBackLink() {
     }
 
     event.preventDefault();
+
+    /**
+     * «Arma tu sistema» registra un paso atrás propio mientras está
+     * montado más allá de su primer paso (lib/wizard-step-history):
+     * el toque baja UN paso dentro del asistente por el historial en
+     * vez de salir de su página. Sin asistente montado no hay
+     * manejador registrado, este chequeo devuelve `false` y el botón
+     * sigue su lógica de siempre, sin cambios en el resto del sitio.
+     */
+    if (consumeWizardStepBack()) {
+      return;
+    }
 
     if (canGoBackInternally()) {
       const currentHref = `${window.location.pathname}${window.location.search}`;
