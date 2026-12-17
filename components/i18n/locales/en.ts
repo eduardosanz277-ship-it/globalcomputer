@@ -505,6 +505,128 @@ export const en = {
       successDescription:
         "We received your selection. An advisor will contact you very soon to schedule the free on-site estimate visit, usually for the next day.",
     },
+    selfBuild: {
+      gate: {
+        condition:
+          "Only if you know the model references of the equipment you want",
+        title: "Here you build your system by references",
+        description:
+          "Here you build your system by looking up each piece of equipment by its reference or model: type the reference, the product shows up with its price and you add it to your list.",
+        confirm: "Yes, I know the references: start",
+        toWizard:
+          "If you don't know the references, the assistant guides you step by step",
+        toWizardCta: "Go to the guided assistant",
+      },
+      page: {
+        title: "Build your system by references",
+        description:
+          "Look up each piece of equipment by its reference or model, add it with its quantity and watch the live price. At the end, buy just the equipment or ask us for the installation quote.",
+      },
+      search: {
+        label: "Search by reference or model",
+        placeholder: "Type the reference: DS-2CD2143G0-I, HUB2PLUS…",
+        button: "Search",
+        familyAll: "All",
+        familyCameras: "Cameras",
+        familyAlarms: "Alarms",
+        familyAccess: "Access control",
+        searching: "Searching the catalog…",
+        resultsTitle: "Results",
+        exactTitle: "The reference you searched for",
+        similarNote:
+          "This model isn't available right now. This is a similar version",
+        similarTitle: "Similar versions",
+        channelsDifference:
+          "Difference: this recorder has {similar} channels; the one you wanted has {wanted}.",
+        notFoundTitle: "We couldn't find that reference",
+        notFoundDescription:
+          "We may not carry it in the catalog, or it may be spelled differently. Double-check it or ask us to quote it for you.",
+        quoteMissing: "I can't find it, I want a quote for it",
+        inStock: "In stock",
+        outOfStock: "Out of stock right now",
+        add: "Add",
+        inYourBuild: "In your system",
+        viewProduct: "View product",
+        defaultConfig: "Store default configuration",
+        searchError:
+          "Search failed right now. Check your connection and try again.",
+        minChars: "Type at least 2 characters of the reference.",
+      },
+      browse: {
+        title: "Or browse by category (cameras)",
+        tabRecorders: "Recorders",
+        tabCameras: "Cameras",
+        tabKits: "Kits",
+        tabDrives: "Hard drives",
+        tabAccessories: "Cables, power supplies and accessories",
+        loadMore: "Load more",
+        loading: "Loading…",
+        empty: "There are no products in this category right now.",
+        disksNote:
+          "Hard drives are chosen by capacity, with no fixed brand: at installation we use surveillance drives from the best option available at the time.",
+      },
+      build: {
+        title: "Your system",
+        empty:
+          "You haven't added any equipment yet. Search the first reference above and add it.",
+        totalLabel: "Equipment total",
+        installPending:
+          "Installation: quoted free; it is not included in this total.",
+        buy: "Buy just the equipment",
+        buying: "Adding to cart…",
+        quote: "Get the installation quote",
+        remove: "Remove",
+        compatWarning:
+          "You have {cameras} cameras and your recorders' capacity is {capacity}: you'd be short on recording capacity. You can keep going; we'll review it with you when quoting the installation.",
+        addedToCartError:
+          "Some items couldn't be added to the cart. Check your list and try again.",
+        disksNote:
+          "The hard drive isn't sold through the cart: it stays on your quote and is confirmed with the store.",
+        diskNotInCart:
+          "Your equipment is going to the cart. The hard drive does NOT go into the cart: it stayed saved on your list to be confirmed with the quote.",
+      },
+      quote: {
+        title: "Get the installation quote",
+        description:
+          "Leave us your details and we'll quote the installation of this exact equipment list. The on-site estimate is free.",
+        referenceTitle: "Ask for a quote for a reference",
+        referenceDescription:
+          "Leave us your details and we'll look for the reference you couldn't find, or an equivalent, and quote it for you.",
+        submit: "Send request",
+        createAccountLabel:
+          "We'll create your account so you can see your quote and buy online",
+        registeringAccount: "Creating your account…",
+        accountCreated:
+          "Your account was created with this email. To sign in, log in with your email and we'll send you an access code.",
+        accountExists: "This email already had an account at the store.",
+        accountFailed:
+          "The quote was sent, but we couldn't create the account automatically. You can create it from the store's sign-up page.",
+        successTitle: "Request received!",
+        successDescription:
+          "We received your list. An advisor will contact you very soon with the installation quote.",
+        referenceSuccessDescription:
+          "We received your reference. An advisor will review it and contact you with the quote.",
+        buildAnother: "Build another system",
+        backToBuild: "Back to my list",
+      },
+      print: {
+        button: "Print quote",
+        shareWhatsApp: "Share on WhatsApp",
+        sheetTitle: "Equipment quote",
+        issuedOn: "Issue date",
+        colReference: "Reference",
+        colProduct: "Product",
+        colQty: "Qty",
+        colUnit: "Unit price",
+        colSubtotal: "Subtotal",
+        totalLabel: "EQUIPMENT TOTAL",
+        similarMark:
+          "Similar version: the requested reference ({ref}) is not available",
+        defaultConfig: "Store default configuration",
+        footerInstall: "Installation is quoted separately.",
+        footerPrices: "Public prices in effect at the time of this quote.",
+      },
+    },
   },
   contactPage: {
     toastSent: "Message sent successfully",
@@ -1117,6 +1239,21 @@ export const en = {
     tabProfile: "Profile",
     tabOrders: "Orders",
     tabAddresses: "Addresses",
+    tabBudgets: "My requested quotes",
+    budgets: {
+      title: "My requested quotes",
+      description:
+        "The quotes you built with “I know what I need” are saved here, with their products and the equipment total.",
+      empty:
+        "You haven't requested a quote with this tool yet. When you send one, it will be saved to your account.",
+      statusReceived: "Received",
+      statusSeen: "Seen by the store",
+      totalLabel: "Equipment total",
+      installNote: "Installation is quoted separately.",
+      similarMark: "Similar version of reference {ref}",
+      missingReference:
+        "You asked us to quote reference {ref}, which is not in the catalog.",
+    },
 
     profileCardTitle: "Profile",
     profileCardDescription: "Update your personal information.",

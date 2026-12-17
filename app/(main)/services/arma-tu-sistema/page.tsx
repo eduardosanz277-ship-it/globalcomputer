@@ -4,6 +4,7 @@ import { LocalizedText } from "@/components/i18n/LocalizedText";
 import { MarketingBreadcrumb } from "@/components/marketing/MarketingBreadcrumb";
 import { HomeSectionHeading } from "@/components/marketing/HomeSectionHeading";
 import { BuildSystemWizard } from "@/components/services/BuildSystemWizard";
+import { BuildSystemPathChoice } from "@/components/services/BuildSystemPathChoice";
 import { ServiceProcessSection } from "@/components/services/ServiceProcessSection";
 import { getPublicSiteContact } from "@/lib/site-contact.server";
 import { getServerLocale } from "@/lib/i18n/server-locale";
@@ -67,7 +68,15 @@ export default async function BuildSystemPage() {
           </div>
         </div>
       </div>
-      <div className="mx-auto mt-6 max-w-3xl px-4 pb-4 sm:px-6 lg:px-8">
+      {/* Las dos vías (Jose, 2026-12-16 21:54): la prominente es el
+          asistente guiado; la de referencias queda secundaria. */}
+      <div className="mx-auto mt-6 max-w-5xl px-4 sm:px-6 lg:px-8">
+        <BuildSystemPathChoice />
+      </div>
+      <div
+        id="asistente-guiado"
+        className="mx-auto mt-6 max-w-3xl scroll-mt-24 px-4 pb-4 sm:px-6 lg:px-8"
+      >
         <BuildSystemWizard
           phoneDisplay={contact.phoneDisplay}
           phoneTel={contact.phoneTel}

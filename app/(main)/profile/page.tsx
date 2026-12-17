@@ -19,7 +19,8 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { CuentaTabs } from "./CuentaTabs";
 import { ProfilePageHeading } from "./ProfilePageHeading";
-import { CuentaAddress, CuentaOrder } from "./types";
+import { CuentaAddress, CuentaBudget, CuentaOrder } from "./types";
+import { listClientBudgets } from "@/modules/site/client-budgets.service";
 
 function throwIfSupabaseError(error: unknown): void {
   if (!error) return;
@@ -159,6 +160,17 @@ export default async function CuentaPage() {
     };
   });
 
+  // «Mis presupuestos solicitados»: historial de cotizaciones de la
+  // vía por referencias, enlazado por el correo de la cuenta. Un
+  // fallo aquí nunca tumba el resto de la cuenta.
+  let budgets: CuentaBudget[] = [];
+  try {
+    budgets = await listClientBudgets(user.email);
+  } catch (error) {
+    console.warn("[profile] budgets:", error);
+    budgets = [];
+  }
+
   const headerUser = {
     fullName: profile?.full_name ?? user.fullName ?? "",
     email: user.email,
@@ -193,6 +205,7 @@ export default async function CuentaPage() {
                   email={user.email}
                   addresses={mappedAddresses}
                   orders={mappedOrders}
+                  budgets={budgets}
                 />
               </Suspense>
             </CardContent>

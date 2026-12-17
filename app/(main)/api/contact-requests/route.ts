@@ -137,7 +137,11 @@ export async function POST(req: Request) {
         "[contact] honeypot filled; marking message as possible spam but keeping it for review.",
       );
     }
-    await enforceContactRequestRateLimit(req, parsed.data.email);
+    await enforceContactRequestRateLimit(
+      req,
+      parsed.data.email,
+      parsed.data.phone ?? undefined,
+    );
     const leadId = await createContactRequest(parsed.data, {
       isSpam: honeypotFilled,
       spamReason: honeypotFilled ? "honeypot" : undefined,
@@ -223,7 +227,11 @@ export async function POST(req: Request) {
         ].join("\n"),
       });
     }
-    await recordContactRequestSubmission(req, parsed.data.email);
+    await recordContactRequestSubmission(
+      req,
+      parsed.data.email,
+      parsed.data.phone ?? undefined,
+    );
     return NextResponse.json(
       { message: "Mensaje enviado correctamente" },
       { status: 201 },

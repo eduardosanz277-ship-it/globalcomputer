@@ -23,6 +23,8 @@ import {
 } from "@/components/marketing/service-card-shared";
 import { BuildSystemCta } from "@/components/services/BuildSystemCta";
 import { BuildSystemWizard } from "@/components/services/BuildSystemWizard";
+import { BuildSystemPathChoice } from "@/components/services/BuildSystemPathChoice";
+import { SelfBuildConfigurator } from "@/components/services/SelfBuildConfigurator";
 import { ServiceAdvisorCta } from "@/components/services/ServiceAdvisorCta";
 import { ServiceDescriptionContent } from "@/components/services/ServiceDescriptionContent";
 import { ServiceEstimateForm } from "@/components/services/ServiceEstimateForm";
@@ -459,7 +461,15 @@ export async function BuildSystemPublic() {
           </div>
         </div>
       </div>
-      <div className="mx-auto mt-6 max-w-3xl px-4 pb-4 sm:px-6 lg:px-8">
+      {/* Las dos vías (Jose, 2026-12-16 21:54): la prominente es el
+          asistente guiado; la de referencias queda secundaria. */}
+      <div className="mx-auto mt-6 max-w-5xl px-4 sm:px-6 lg:px-8">
+        <BuildSystemPathChoice />
+      </div>
+      <div
+        id="asistente-guiado"
+        className="mx-auto mt-6 max-w-3xl scroll-mt-24 px-4 pb-4 sm:px-6 lg:px-8"
+      >
         <BuildSystemWizard
           phoneDisplay={contact.phoneDisplay}
           phoneTel={contact.phoneTel}
@@ -467,6 +477,82 @@ export async function BuildSystemPublic() {
       </div>
       <div className="mx-auto max-w-7xl pb-12 lg:px-8">
         <ServiceProcessSection />
+      </div>
+    </main>
+  );
+}
+
+/* --------------------- Ya sé lo que necesito ---------------------- */
+
+export function pubSelfBuildMetadata(locale: Locale): Metadata {
+  const en = locale === "en";
+  return {
+    title: en
+      ? "I know what I need: build by references"
+      : "Ya sé lo que necesito: arma por referencias",
+    description: en
+      ? "If you know the model references, build your camera, alarm or access control system with real catalog products, live prices and an installation quote."
+      : "Si conoces las referencias de los modelos, arma tu sistema de cámaras, alarmas o control de acceso con productos reales del catálogo, precio en vivo y cotización de instalación.",
+    alternates: {
+      canonical: "/services/arma-tu-sistema/ya-se-lo-que-necesito",
+    },
+  };
+}
+
+export async function SelfBuildPublic() {
+  return (
+    <main className="min-h-[60vh] bg-gradient-to-b from-muted/25 to-background">
+      <div className="border-b border-border/60 bg-card/40">
+        <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6 md:pt-6 md:pb-4 lg:px-8">
+          <MarketingBreadcrumb
+            items={[
+              { label: <LocalizedText es="Inicio" en="Home" />, href: "/" },
+              {
+                label: <LocalizedText es="Servicios" en="Services" />,
+                href: "/services",
+              },
+              {
+                label: (
+                  <LocalizedText es="Arma tu sistema" en="Build your system" />
+                ),
+                href: "/services/arma-tu-sistema",
+              },
+              {
+                label: (
+                  <LocalizedText
+                    es="Ya sé lo que necesito"
+                    en="I know what I need"
+                  />
+                ),
+              },
+            ]}
+            className={inter.className}
+          />
+          <div className="mt-4">
+            <HomeSectionHeading
+              headingLevel="h1"
+              className="max-w-none"
+              align="left"
+              title={
+                <LocalizedText
+                  es="Arma tu sistema por referencias"
+                  en="Build your system by references"
+                />
+              }
+              description={
+                <LocalizedText
+                  es="Busca cada equipo por su referencia o modelo, agrégalo con su cantidad y mira el precio en vivo. Al final compras solo los equipos o nos pides la cotización de la instalación."
+                  en="Look up each piece of equipment by its reference or model, add it with its quantity and watch the live price. At the end, buy just the equipment or ask us for the installation quote."
+                />
+              }
+              titleClassName={`${inter.className} text-[28px] font-bold tracking-[0.006em] text-foreground sm:text-[32px]`}
+              descriptionClassName={`${inter.className} mt-1 w-full max-w-none text-[15px] font-normal text-muted-foreground sm:text-base`}
+            />
+          </div>
+        </div>
+      </div>
+      <div className="mx-auto mt-6 max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
+        <SelfBuildConfigurator />
       </div>
     </main>
   );

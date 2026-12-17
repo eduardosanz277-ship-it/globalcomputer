@@ -132,7 +132,7 @@ const STEPPER_BUTTON_CLASS = (disabled: boolean) =>
  * igual que tocar +/−, y el valor que llega al lead es el número
  * exacto, venga de los botones o del teclado.
  */
-function CountStepper({
+export function CountStepper({
   value,
   onChange,
   includeNotSure,

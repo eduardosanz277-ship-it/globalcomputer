@@ -510,6 +510,129 @@ export const es = {
       successDescription:
         "Recibimos tu selección. Un asesor te contactará muy pronto para agendar la visita de estimado en sitio gratis, normalmente para el día siguiente.",
     },
+    selfBuild: {
+      gate: {
+        condition:
+          "Solo si conoces las referencias de los equipos que deseas",
+        title: "Aquí armas tu sistema por referencias",
+        description:
+          "Aquí armas tu sistema buscando cada equipo por su referencia o modelo: escribes la referencia, sale el producto con su precio y lo agregas a tu lista.",
+        confirm: "Sí, conozco las referencias: empezar",
+        toWizard:
+          "Si no conoces las referencias, el asistente te guía paso a paso",
+        toWizardCta: "Ir al asistente guiado",
+      },
+      page: {
+        title: "Arma tu sistema por referencias",
+        description:
+          "Busca cada equipo por su referencia o modelo, agrégalo con su cantidad y mira el precio en vivo. Al final compras solo los equipos o nos pides la cotización de la instalación.",
+      },
+      search: {
+        label: "Busca por referencia o modelo",
+        placeholder: "Escribe la referencia: DS-2CD2143G0-I, HUB2PLUS…",
+        button: "Buscar",
+        familyAll: "Todo",
+        familyCameras: "Cámaras",
+        familyAlarms: "Alarmas",
+        familyAccess: "Control de acceso",
+        searching: "Buscando en el catálogo…",
+        resultsTitle: "Resultados",
+        exactTitle: "La referencia que buscaste",
+        similarNote:
+          "Este modelo no está disponible ahora. Esta es una versión similar",
+        similarTitle: "Versiones similares",
+        channelsDifference:
+          "Diferencia: este grabador es de {similar} canales; el que buscabas, de {wanted}.",
+        notFoundTitle: "No encontramos esa referencia",
+        notFoundDescription:
+          "Puede que no la tengamos en el catálogo o que esté escrita distinto. Revísala o pídenos que te la coticemos.",
+        quoteMissing: "No lo encuentro, quiero que me lo coticen",
+        inStock: "En stock",
+        outOfStock: "Sin stock ahora",
+        add: "Agregar",
+        inYourBuild: "En tu sistema",
+        viewProduct: "Ver ficha",
+        defaultConfig: "Configuración por defecto de la tienda",
+        searchError:
+          "No se pudo buscar ahora. Revisa tu conexión e inténtalo de nuevo.",
+        minChars: "Escribe al menos 2 caracteres de la referencia.",
+      },
+      browse: {
+        title: "O navega por categoría (cámaras)",
+        tabRecorders: "Grabadores",
+        tabCameras: "Cámaras",
+        tabKits: "Kits",
+        tabDrives: "Discos duros",
+        tabAccessories: "Cables, fuentes y accesorios",
+        loadMore: "Cargar más",
+        loading: "Cargando…",
+        empty: "No hay productos en esta categoría ahora.",
+        disksNote:
+          "Los discos se eligen por capacidad, sin marca fija: al instalar usamos discos para videovigilancia de la mejor opción disponible en el momento.",
+      },
+      build: {
+        title: "Tu sistema",
+        empty:
+          "Todavía no agregaste equipos. Busca la primera referencia arriba y agrégala.",
+        totalLabel: "Total de equipos",
+        installPending:
+          "Instalación: se cotiza gratis; no está incluida en este total.",
+        buy: "Comprar solo los equipos",
+        buying: "Agregando al carrito…",
+        quote: "Cotizar la instalación",
+        remove: "Quitar",
+        compatWarning:
+          "Tienes {cameras} cámaras y la capacidad de tus grabadores es de {capacity}: te faltaría capacidad de grabación. Puedes seguir igual; al cotizar la instalación lo revisamos contigo.",
+        addedToCartError:
+          "Algunos equipos no se pudieron agregar al carrito. Revisa tu lista e inténtalo de nuevo.",
+        disksNote:
+          "El disco duro no se vende por el carrito: queda en tu cotización y se confirma con la tienda.",
+        diskNotInCart:
+          "Tus equipos van al carrito. El disco duro NO entra al carrito: quedó guardado en tu lista para confirmarlo con la cotización.",
+      },
+      quote: {
+        title: "Cotizar la instalación",
+        description:
+          "Déjanos tus datos y te cotizamos la instalación de esta lista exacta de equipos. El estimado en sitio es gratis.",
+        referenceTitle: "Pedir que me coticen una referencia",
+        referenceDescription:
+          "Déjanos tus datos y buscamos la referencia que no encontraste, o un equivalente, y te la cotizamos.",
+        submit: "Enviar solicitud",
+        createAccountLabel:
+          "Te creamos tu cuenta para que puedas ver tu cotización y comprar en línea",
+        registeringAccount: "Creando tu cuenta…",
+        accountCreated:
+          "Tu cuenta quedó creada con este correo. Para entrar, inicia sesión con tu correo y te llegará un código de acceso.",
+        accountExists: "Este correo ya tenía una cuenta en la tienda.",
+        accountFailed:
+          "La cotización se envió, pero no pudimos crear la cuenta automáticamente. Puedes crearla desde el registro de la tienda.",
+        successTitle: "¡Solicitud recibida!",
+        successDescription:
+          "Recibimos tu lista. Un asesor te contactará muy pronto con la cotización de la instalación.",
+        referenceSuccessDescription:
+          "Recibimos tu referencia. Un asesor la revisa y te contacta con la cotización.",
+        buildAnother: "Armar otro sistema",
+        backToBuild: "Volver a mi lista",
+      },
+      print: {
+        button: "Imprimir cotización",
+        shareWhatsApp: "Compartir por WhatsApp",
+        sheetTitle: "Cotización de equipos",
+        issuedOn: "Fecha de emisión",
+        colReference: "Referencia",
+        colProduct: "Producto",
+        colQty: "Cant.",
+        colUnit: "Precio unitario",
+        colSubtotal: "Subtotal",
+        totalLabel: "TOTAL DE EQUIPOS",
+        similarMark:
+          "Versión similar: la referencia pedida ({ref}) no está disponible",
+        defaultConfig: "Configuración por defecto de la tienda",
+        footerInstall: "La instalación se cotiza por separado.",
+        footerPrices:
+          "Precios públicos vigentes al momento de esta cotización.",
+      },
+    },
   },
   contactPage: {
     toastSent: "Mensaje enviado correctamente",
@@ -1128,6 +1251,21 @@ export const es = {
     tabProfile: "Perfil",
     tabOrders: "Pedidos",
     tabAddresses: "Direcciones",
+    tabBudgets: "Mis presupuestos solicitados",
+    budgets: {
+      title: "Mis presupuestos solicitados",
+      description:
+        "Las cotizaciones que armaste con «Ya sé lo que necesito» quedan guardadas aquí, con sus productos y el total de equipos.",
+      empty:
+        "Todavía no pediste ningún presupuesto con esta herramienta. Cuando envíes uno, quedará guardado en tu cuenta.",
+      statusReceived: "Recibido",
+      statusSeen: "Visto por la tienda",
+      totalLabel: "Total de equipos",
+      installNote: "La instalación se cotiza por separado.",
+      similarMark: "Versión similar de la referencia {ref}",
+      missingReference:
+        "Pediste cotizar la referencia {ref}, que no está en el catálogo.",
+    },
 
     profileCardTitle: "Perfil",
     profileCardDescription: "Actualiza tu información.",

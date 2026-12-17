@@ -1,5 +1,8 @@
 import type { OrderShippingRecipient } from "@/lib/order-shipping-recipient";
 import type { StoreOrderStatusHistoryRow } from "@/modules/commerce/store-order-status-history";
+import type { ClientBudget } from "@/modules/site/client-budgets.service";
+
+export type CuentaBudget = ClientBudget;
 
 export type CuentaAddress = {
   id: string;

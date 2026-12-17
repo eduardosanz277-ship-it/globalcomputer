@@ -1,0 +1,721 @@
+/**
+ * Piezas puras de la vía «Ya sé lo que necesito» (segunda vía de
+ * «Arma tu sistema», aprobada por Jose el 2026-12-16): el cliente que
+ * CONOCE las referencias de los equipos los busca por modelo, los
+ * agrega con cantidad exacta, ve el precio público en vivo y al
+ * final compra solo los equipos o pide cotizar la instalación.
+ *
+ * Este módulo es puro (sin React ni DOM) para poder probarlo por
+ * ejecución: borrador persistente, total, aviso de compatibilidad y
+ * composición del lead que llega al panel y al correo de Jose.
+ *
+ * Reglas de Jose que viven aquí:
+ * - Precios SOLO públicos reales del catálogo (price_client); el
+ *   total en vivo y el total del lead salen de la MISMA suma.
+ * - Una versión similar aceptada por el cliente se marca como tal
+ *   en la lista y en el lead, con la referencia que él buscaba:
+ *   nunca se mezcla como si fuera la referencia exacta (identidad).
+ * - El aviso de compatibilidad solo se deriva de datos reales del
+ *   catálogo (canales del grabador leídos de su ficha); si el dato
+ *   no está, no hay aviso: prohibido inventar.
+ */
+
+export type SelfBuildFamily =
+  | "camaras"
+  | "grabadores"
+  | "kits"
+  | "discos"
+  | "alarmas"
+  | "acceso"
+  | "accesorios";
+
+export type SelfBuildItem = {
+  productId: string;
+  sku: string;
+  /** Nombre tal como lo vio el cliente en su idioma. */
+  name: string;
+  brand: string;
+  family: SelfBuildFamily;
+  /** Precio público unitario real del catálogo al agregarlo. */
+  unitPrice: number;
+  qty: number;
+  imageUrl: string | null;
+  /** Canales del grabador según su ficha oficial; null si no consta. */
+  channels: number | null;
+  /** Variante por defecto del sitio cuando el producto es configurable. */
+  variantSku?: string;
+  variantOptions?: Record<string, string>;
+  /**
+   * Referencia que el cliente buscaba cuando aceptó esta versión
+   * similar (la exacta no estaba disponible). Sin valor = el
+   * producto ES la referencia que el cliente pidió.
+   */
+  similarTo?: string;
+};
+
+export const SELF_BUILD_MAX_ITEMS = 30;
+export const SELF_BUILD_MAX_QTY = 99;
+
+/* ---------------- Discos duros por capacidad (tabla de Jose) ---------------- */
+
+/**
+ * Los discos duros NO se venden por marca ni por SKU en esta vía
+ * (decisión de Jose, 2026-12-16 22:18): los productos de disco
+ * suelto del catálogo están desactivados y así se quedan, porque
+ * la tienda compra la marca que salga barata en el momento y los
+ * precios de disco son muy inestables. Como en los kits, el disco
+ * se ofrece POR CAPACIDAD con la tabla de precios de Jose (sin
+ * 3 TB y sin 6 TB, igual que en los kits).
+ *
+ * La línea de disco es una línea de COTIZACIÓN, no un producto:
+ * suma al total en vivo y viaja en el lead, la hoja impresa y el
+ * historial con su capacidad y su precio, sin marca y sin SKU.
+ * En la salida «Comprar solo los equipos» NO entra al carrito
+ * (no hay un SKU honesto que agregar): el cliente ve el aviso de
+ * que el disco se confirma con la cotización.
+ */
+export const SELF_BUILD_DISK_OPTIONS: ReadonlyArray<{
+  tb: number;
+  price: number;
+}> = [
+  { tb: 1, price: 105 },
+  { tb: 2, price: 120 },
+  { tb: 4, price: 220 },
+  { tb: 8, price: 440 },
+  { tb: 10, price: 540 },
+  { tb: 12, price: 620 },
+  { tb: 16, price: 720 },
+];
+
+export type SelfBuildDiskLine = {
+  tb: number;
+  qty: number;
+};
+
+export function diskOptionPrice(tb: number): number | null {
+  return SELF_BUILD_DISK_OPTIONS.find((o) => o.tb === tb)?.price ?? null;
+}
+
+/** Nombre genérico de la línea de disco: capacidad, sin marca. */
+export function diskLineName(tb: number, locale: "es" | "en"): string {
+  return locale === "en"
+    ? `${tb} TB surveillance hard drive`
+    : `Disco duro para videovigilancia de ${tb} TB`;
+}
+
+export function selfBuildDisksTotal(disks: SelfBuildDiskLine[]): number {
+  const sum = disks.reduce((acc, line) => {
+    const price = diskOptionPrice(line.tb);
+    return price === null ? acc : acc + price * line.qty;
+  }, 0);
+  return Math.round(sum * 100) / 100;
+}
+
+/** Total en vivo y del lead: productos del catálogo + discos. */
+export function selfBuildGrandTotal(
+  items: SelfBuildItem[],
+  disks: SelfBuildDiskLine[],
+): number {
+  return (
+    Math.round((selfBuildTotal(items) + selfBuildDisksTotal(disks)) * 100) /
+    100
+  );
+}
+
+const FAMILY_VALUES: readonly SelfBuildFamily[] = [
+  "camaras",
+  "grabadores",
+  "kits",
+  "discos",
+  "alarmas",
+  "acceso",
+  "accesorios",
+];
+
+/* ------------------------------ Dinero ------------------------------ */
+
+export function formatMoney(value: number): string {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+  }).format(Math.round(value * 100) / 100);
+}
+
+export function selfBuildTotal(items: SelfBuildItem[]): number {
+  return Math.round(
+    items.reduce((sum, item) => sum + item.unitPrice * item.qty, 0) * 100,
+  ) / 100;
+}
+
+/* ------------------------- Borrador persistente ------------------------ */
+
+export const SELF_BUILD_DRAFT_KEY = "self-build-draft-v1";
+
+export type SelfBuildDraft = {
+  items: SelfBuildItem[];
+  /** Líneas de disco por capacidad (tabla de Jose, sin SKU). */
+  disks: SelfBuildDiskLine[];
+  /** Puerta de autoselección aceptada en esta sesión. */
+  gatePassed: boolean;
+  /** Datos del formulario de cotización: se guardan como en el asistente, para no perderlos al salir y volver. */
+  name: string;
+  phone: string;
+  email: string;
+  city: string;
+  propertyType: "residencial" | "comercial";
+  message: string;
+  smsConsent: boolean;
+};
+
+export function createEmptySelfBuildDraft(): SelfBuildDraft {
+  return {
+    items: [],
+    disks: [],
+    gatePassed: false,
+    name: "",
+    phone: "",
+    email: "",
+    city: "",
+    propertyType: "residencial",
+    message: "",
+    smsConsent: false,
+  };
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function asString(v: unknown, max = 300): string {
+  return typeof v === "string" ? v.slice(0, max) : "";
+}
+
+function asPrice(v: unknown): number {
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : 0;
+}
+
+function sanitizeItem(raw: unknown): SelfBuildItem | null {
+  if (!isRecord(raw)) return null;
+  const productId = asString(raw.productId, 80);
+  const sku = asString(raw.sku, 120);
+  if (!productId || !sku) return null;
+  const qtyRaw = typeof raw.qty === "number" ? Math.floor(raw.qty) : 0;
+  const qty = Math.min(Math.max(qtyRaw, 1), SELF_BUILD_MAX_QTY);
+  const family = FAMILY_VALUES.includes(raw.family as SelfBuildFamily)
+    ? (raw.family as SelfBuildFamily)
+    : "accesorios";
+  const channels =
+    typeof raw.channels === "number" &&
+    Number.isFinite(raw.channels) &&
+    raw.channels >= 1 &&
+    raw.channels <= 256
+      ? Math.floor(raw.channels)
+      : null;
+  const item: SelfBuildItem = {
+    productId,
+    sku,
+    name: asString(raw.name, 300) || sku,
+    brand: asString(raw.brand, 120),
+    family,
+    unitPrice: asPrice(raw.unitPrice),
+    qty,
+    imageUrl: typeof raw.imageUrl === "string" ? raw.imageUrl.slice(0, 600) : null,
+    channels,
+  };
+  if (typeof raw.variantSku === "string" && raw.variantSku.trim() !== "") {
+    item.variantSku = raw.variantSku.slice(0, 120);
+    if (isRecord(raw.variantOptions)) {
+      const options: Record<string, string> = {};
+      for (const [k, v] of Object.entries(raw.variantOptions)) {
+        if (typeof v === "string" && v.trim() !== "") {
+          options[k.slice(0, 40)] = v.slice(0, 80);
+        }
+      }
+      if (Object.keys(options).length > 0) item.variantOptions = options;
+    }
+  }
+  if (typeof raw.similarTo === "string" && raw.similarTo.trim() !== "") {
+    item.similarTo = raw.similarTo.slice(0, 120);
+  }
+  return item;
+}
+
+export function serializeSelfBuildDraft(draft: SelfBuildDraft): string {
+  return JSON.stringify(draft);
+}
+
+/**
+ * Parsea y valida el borrador guardado. Cada ítem se valida por
+ * separado: uno corrupto no tira el resto de la lista.
+ */
+export function parseSelfBuildDraft(raw: string | null): SelfBuildDraft | null {
+  if (!raw) return null;
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isRecord(data)) return null;
+  const items: SelfBuildItem[] = [];
+  if (Array.isArray(data.items)) {
+    for (const entry of data.items) {
+      const item = sanitizeItem(entry);
+      if (item) items.push(item);
+      if (items.length >= SELF_BUILD_MAX_ITEMS) break;
+    }
+  }
+  const disks: SelfBuildDiskLine[] = [];
+  if (Array.isArray(data.disks)) {
+    for (const entry of data.disks) {
+      if (!isRecord(entry)) continue;
+      const tb = typeof entry.tb === "number" ? Math.floor(entry.tb) : 0;
+      if (diskOptionPrice(tb) === null) continue;
+      if (disks.some((d) => d.tb === tb)) continue;
+      const qtyRaw = typeof entry.qty === "number" ? Math.floor(entry.qty) : 0;
+      disks.push({
+        tb,
+        qty: Math.min(Math.max(qtyRaw, 1), SELF_BUILD_MAX_QTY),
+      });
+    }
+  }
+  return {
+    items,
+    disks,
+    gatePassed: data.gatePassed === true,
+    name: asString(data.name, 100),
+    phone: asString(data.phone, 40),
+    email: asString(data.email, 160),
+    city: asString(data.city, 80),
+    propertyType: data.propertyType === "comercial" ? "comercial" : "residencial",
+    message: asString(data.message, 1200),
+    smsConsent: data.smsConsent === true,
+  };
+}
+
+/* --------------------------- Compatibilidad --------------------------- */
+
+/**
+ * Aviso SUAVE de capacidad: cámaras sueltas agregadas contra la
+ * capacidad total de los grabadores agregados. Solo se calcula si
+ * TODOS los grabadores de la lista traen su número de canales de la
+ * ficha oficial; con un solo grabador sin dato, no hay aviso (el
+ * dato no se puede derivar con certeza y no se inventa).
+ */
+export function selfBuildCapacityWarning(
+  items: SelfBuildItem[],
+): { cameras: number; capacity: number } | null {
+  const recorders = items.filter((i) => i.family === "grabadores");
+  if (recorders.length === 0) return null;
+  if (recorders.some((i) => i.channels === null)) return null;
+  const capacity = recorders.reduce(
+    (sum, i) => sum + (i.channels ?? 0) * i.qty,
+    0,
+  );
+  const cameras = items
+    .filter((i) => i.family === "camaras")
+    .reduce((sum, i) => sum + i.qty, 0);
+  if (capacity <= 0 || cameras <= capacity) return null;
+  return { cameras, capacity };
+}
+
+/* ------------------------------ Búsqueda ------------------------------ */
+
+/** Normaliza una referencia para comparar modelos: mayúsculas sin separadores. */
+export function normalizeReference(value: string): string {
+  return value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+/**
+ * ¿Lo escrito parece una referencia completa (un solo token con
+ * letras y números, como DS-2CD2143G0-I o HUB2PLUS)? Solo entonces
+ * los resultados que no son la referencia exacta se presentan como
+ * «versión similar»: con una búsqueda parcial no hay un «este
+ * modelo» del que hablar.
+ */
+export function looksLikeReference(query: string): boolean {
+  const trimmed = query.trim();
+  if (trimmed.length < 5 || /\s/.test(trimmed)) return false;
+  return /[A-Za-z]/.test(trimmed) && /[0-9]/.test(trimmed);
+}
+
+/**
+ * Diferencia clave derivable entre la referencia buscada y una
+ * versión similar: los canales del grabador, cuando la ficha de
+ * AMBOS los documenta. Cualquier otro caso devuelve null y la
+ * tarjeta se queda con su nombre real, que ya dice lo que es.
+ */
+export function similarChannelDifference(
+  wanted: { channels: number | null },
+  similar: { channels: number | null },
+): { wantedChannels: number; similarChannels: number } | null {
+  if (
+    wanted.channels !== null &&
+    similar.channels !== null &&
+    wanted.channels !== similar.channels
+  ) {
+    return {
+      wantedChannels: wanted.channels,
+      similarChannels: similar.channels,
+    };
+  }
+  return null;
+}
+
+/* ------------------------------ El lead ------------------------------ */
+
+export type SelfBuildLeadInput = {
+  items: SelfBuildItem[];
+  /** Líneas de disco por capacidad: viajan sin SKU ni marca. */
+  disks?: SelfBuildDiskLine[];
+  propertyType: "residencial" | "comercial";
+  city: string;
+  /** Mensaje libre del cliente, ya limpio de caracteres inseguros. */
+  customerMessage: string;
+  /** Referencia que el cliente no encontró y pide cotizar (modo «no lo encuentro»). */
+  missingReference?: string;
+};
+
+export type SelfBuildLead = {
+  subject: string;
+  /** Valor del selector de servicio del esquema vigente. */
+  service: "camaras" | "alarmas" | "control-acceso" | "otro";
+  message: string;
+  total: number;
+};
+
+/**
+ * Servicio del lead: el sistema de cámaras completo (cámaras,
+ * grabadores, kits y discos son UN sistema) → «camaras»; solo
+ * alarmas → «alarmas»; solo acceso → «control-acceso»; mezcla de
+ * sistemas distintos → «otro».
+ */
+export function selfBuildLeadService(
+  items: SelfBuildItem[],
+  disks: SelfBuildDiskLine[] = [],
+): SelfBuildLead["service"] {
+  // Solo discos (de un grabador): es un sistema de cámaras.
+  if (items.length === 0 && disks.length > 0) return "camaras";
+  const families = new Set(items.map((i) => i.family));
+  const cameraSystem = ["camaras", "grabadores", "kits", "discos"];
+  if (
+    families.size > 0 &&
+    [...families].every((f) => cameraSystem.includes(f))
+  ) {
+    return "camaras";
+  }
+  if (families.size === 1 && families.has("alarmas")) return "alarmas";
+  if (families.size === 1 && families.has("acceso")) return "control-acceso";
+  return "otro";
+}
+
+function truncateName(name: string, max = 90): string {
+  const clean = name.replace(/\s+/g, " ").trim();
+  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
+}
+
+/**
+ * Compone el lead de «Cotizar la instalación» (y el de la
+ * referencia no encontrada) con los valores completos: por producto
+ * referencia, nombre, cantidad exacta, precio unitario público y
+ * subtotal; al final, el total de equipos. Las versiones similares
+ * van marcadas con la referencia que el cliente buscaba. El cuerpo
+ * se compone en el idioma del cliente, como el asunto.
+ */
+export function composeSelfBuildLead(
+  input: SelfBuildLeadInput,
+  locale: "es" | "en",
+): SelfBuildLead {
+  const en = locale === "en";
+  const disks = input.disks ?? [];
+  const total = selfBuildGrandTotal(input.items, disks);
+  const lines: string[] = [];
+
+  if (input.missingReference) {
+    lines.push(
+      en
+        ? "Request from “I know what I need” (Build your system with catalog products)."
+        : "Solicitud desde «Ya sé lo que necesito» (Arma tu sistema con productos del catálogo).",
+    );
+    lines.push(
+      en
+        ? `Reference the customer looked for and is NOT in the catalog: ${input.missingReference}. They ask us to quote it.`
+        : `Referencia que el cliente buscó y NO está en el catálogo: ${input.missingReference}. Pide que se la coticen.`,
+    );
+  } else {
+    lines.push(
+      en
+        ? "Request from “I know what I need” (Build your system with catalog products): the customer asks for an installation quote for this exact equipment list."
+        : "Solicitud desde «Ya sé lo que necesito» (Arma tu sistema con productos del catálogo): el cliente pide cotizar la instalación de esta lista exacta de equipos.",
+    );
+  }
+  lines.push(
+    en
+      ? `Property type: ${input.propertyType === "comercial" ? "Business" : "Residential"}`
+      : `Tipo de propiedad: ${input.propertyType === "comercial" ? "Comercial" : "Residencial"}`,
+  );
+  lines.push(en ? `City: ${input.city}` : `Ciudad: ${input.city}`);
+
+  if (input.items.length > 0 || disks.length > 0) {
+    lines.push(en ? "Equipment chosen by the customer:" : "Equipos elegidos por el cliente:");
+    for (const item of input.items) {
+      const subtotal = Math.round(item.unitPrice * item.qty * 100) / 100;
+      let line = `- ${item.sku} · ${truncateName(item.name)} × ${item.qty} · ${formatMoney(item.unitPrice)} ${en ? "each" : "c/u"} · ${en ? "Subtotal" : "Subtotal"} ${formatMoney(subtotal)}`;
+      if (item.variantSku) {
+        line += en
+          ? ` · Store default configuration (${item.variantSku})`
+          : ` · Configuración por defecto de la tienda (${item.variantSku})`;
+      }
+      if (item.similarTo) {
+        line += en
+          ? ` · SIMILAR VERSION offered: the customer asked for reference ${item.similarTo}, which is not available`
+          : ` · VERSIÓN SIMILAR ofrecida: el cliente pidió la referencia ${item.similarTo}, que no está disponible`;
+      }
+      lines.push(line);
+    }
+    for (const disk of disks) {
+      const price = diskOptionPrice(disk.tb);
+      if (price === null) continue;
+      const subtotal = Math.round(price * disk.qty * 100) / 100;
+      lines.push(
+        `- ${diskLineName(disk.tb, locale)} × ${disk.qty} · ${formatMoney(price)} ${en ? "each" : "c/u"} · Subtotal ${formatMoney(subtotal)}`,
+      );
+    }
+    lines.push(
+      en
+        ? `Equipment total: ${formatMoney(total)}`
+        : `Total de equipos: ${formatMoney(total)}`,
+    );
+    lines.push(
+      en
+        ? "Installation: pending quote (not included in the equipment total)."
+        : "Instalación: pendiente de cotización (no incluida en el total de equipos).",
+    );
+  }
+
+  if (input.customerMessage) {
+    lines.push(
+      en
+        ? `Customer message: ${input.customerMessage}`
+        : `Mensaje del cliente: ${input.customerMessage}`,
+    );
+  }
+
+  const subject = input.missingReference
+    ? en
+      ? "I know what I need: reference to quote"
+      : "Ya sé lo que necesito: referencia por cotizar"
+    : en
+      ? "I know what I need: installation quote"
+      : "Ya sé lo que necesito: cotizar instalación";
+
+  return {
+    subject,
+    service: selfBuildLeadService(input.items, disks),
+    message: lines.join("\n"),
+    total,
+  };
+}
+
+/* --------------------- Hoja de cotización y compartir --------------------- */
+
+export type QuoteSheetRow = {
+  sku: string;
+  name: string;
+  qty: number;
+  unitPrice: number;
+  subtotal: number;
+  variantSku?: string;
+  /** Referencia pedida por el cliente cuando esta fila es versión similar. */
+  similarTo?: string;
+};
+
+/**
+ * Filas de la hoja de cotización impresa: los mismos valores
+ * públicos de la pantalla (referencia, nombre, cantidad exacta,
+ * precio unitario público y subtotal), con la versión similar
+ * marcada también en papel. Nada de precios de compañía ni datos
+ * internos: la hoja es un documento para el cliente.
+ */
+export function quoteSheetRows(
+  items: SelfBuildItem[],
+  disks: SelfBuildDiskLine[] = [],
+  locale: "es" | "en" = "es",
+): QuoteSheetRow[] {
+  const rows: QuoteSheetRow[] = items.map((item) => ({
+    sku: item.sku,
+    name: item.name,
+    qty: item.qty,
+    unitPrice: item.unitPrice,
+    subtotal: Math.round(item.unitPrice * item.qty * 100) / 100,
+    ...(item.variantSku ? { variantSku: item.variantSku } : {}),
+    ...(item.similarTo ? { similarTo: item.similarTo } : {}),
+  }));
+  for (const disk of disks) {
+    const price = diskOptionPrice(disk.tb);
+    if (price === null) continue;
+    rows.push({
+      // Sin SKU: el disco es por capacidad, no un producto.
+      sku: "",
+      name: diskLineName(disk.tb, locale),
+      qty: disk.qty,
+      unitPrice: price,
+      subtotal: Math.round(price * disk.qty * 100) / 100,
+    });
+  }
+  return rows;
+}
+
+/**
+ * Resumen en texto plano para compartir por WhatsApp (el botón
+ * solo abre el enlace wa.me con el texto listo; lo envía la
+ * persona, nunca se manda solo).
+ */
+export function composeSelfBuildShareText(
+  items: SelfBuildItem[],
+  locale: "es" | "en",
+  disks: SelfBuildDiskLine[] = [],
+): string {
+  const en = locale === "en";
+  const lines: string[] = [
+    en
+      ? "Quote — Global Computers USA"
+      : "Cotización — Global Computers USA",
+  ];
+  for (const item of items) {
+    const subtotal = Math.round(item.unitPrice * item.qty * 100) / 100;
+    let line = `- ${item.sku} · ${truncateName(item.name, 70)} × ${item.qty} — ${formatMoney(subtotal)}`;
+    if (item.similarTo) {
+      line += en
+        ? ` (similar version; the requested reference ${item.similarTo} is not available)`
+        : ` (versión similar; la referencia pedida ${item.similarTo} no está disponible)`;
+    }
+    lines.push(line);
+  }
+  for (const disk of disks) {
+    const price = diskOptionPrice(disk.tb);
+    if (price === null) continue;
+    const subtotal = Math.round(price * disk.qty * 100) / 100;
+    lines.push(
+      `- ${diskLineName(disk.tb, locale)} × ${disk.qty} — ${formatMoney(subtotal)}`,
+    );
+  }
+  lines.push(
+    en
+      ? `Equipment total: ${formatMoney(selfBuildGrandTotal(items, disks))}`
+      : `Total de equipos: ${formatMoney(selfBuildGrandTotal(items, disks))}`,
+  );
+  lines.push(
+    en
+      ? "Installation is quoted separately."
+      : "La instalación se cotiza por separado.",
+  );
+  return lines.join("\n");
+}
+
+/* ------------- Historial: leer de vuelta un lead ya guardado ------------- */
+
+/**
+ * Asuntos con los que esta vía guarda sus leads en contact_messages
+ * (ES y EN). El historial del cliente («Mis presupuestos
+ * solicitados») filtra por estos prefijos y por su correo: ese es
+ * el enlace cuenta↔lead que el sistema ya soporta, sin columnas
+ * nuevas.
+ */
+export const SELF_BUILD_LEAD_SUBJECT_PREFIXES = [
+  "Ya sé lo que necesito",
+  "I know what I need",
+] as const;
+
+export function isSelfBuildLeadSubject(subject: string): boolean {
+  return SELF_BUILD_LEAD_SUBJECT_PREFIXES.some((prefix) =>
+    subject.startsWith(prefix),
+  );
+}
+
+export type ParsedSelfBuildLeadItem = {
+  sku: string;
+  name: string;
+  qty: number;
+  unitPrice: number;
+  subtotal: number;
+  similarTo?: string;
+  /** Capacidad cuando la línea es un disco por capacidad (sin SKU). */
+  diskTb?: number;
+};
+
+export type ParsedSelfBuildLead = {
+  items: ParsedSelfBuildLeadItem[];
+  total: number | null;
+  missingReference: string | null;
+};
+
+function parseMoney(raw: string): number {
+  return Number(raw.replace(/,/g, ""));
+}
+
+const LEAD_ITEM_PATTERN =
+  /^- (.+?) · (.+?) × (\d+) · \$([\d,]+\.\d{2}) (?:c\/u|each) · Subtotal \$([\d,]+\.\d{2})(.*)$/;
+const LEAD_DISK_ES_PATTERN =
+  /^- Disco duro para videovigilancia de (\d+) TB × (\d+) · \$([\d,]+\.\d{2}) (?:c\/u|each) · Subtotal \$([\d,]+\.\d{2})/;
+const LEAD_DISK_EN_PATTERN =
+  /^- (\d+) TB surveillance hard drive × (\d+) · \$([\d,]+\.\d{2}) (?:c\/u|each) · Subtotal \$([\d,]+\.\d{2})/;
+const LEAD_SIMILAR_ES = /VERSIÓN SIMILAR ofrecida: el cliente pidió la referencia (.+?), que no está disponible/;
+const LEAD_SIMILAR_EN = /SIMILAR VERSION offered: the customer asked for reference (.+?), which is not available/;
+const LEAD_TOTAL_PATTERN = /^(?:Total de equipos|Equipment total): \$([\d,]+\.\d{2})$/m;
+const LEAD_MISSING_ES = /Referencia que el cliente buscó y NO está en el catálogo: (.+?)\. Pide que se la coticen\./;
+const LEAD_MISSING_EN = /Reference the customer looked for and is NOT in the catalog: (.+?)\. They ask us to quote it\./;
+
+/**
+ * Reconstruye la lista y el total desde el cuerpo de un lead
+ * guardado por ESTA vía (formatos ES y EN de composeSelfBuildLead).
+ * Es la fuente del historial del cliente: lo que se le muestra es
+ * exactamente lo que quedó guardado en el panel de Jose.
+ */
+export function parseSelfBuildLeadMessage(
+  message: string,
+): ParsedSelfBuildLead {
+  const items: ParsedSelfBuildLeadItem[] = [];
+  for (const line of message.split("\n")) {
+    const trimmed = line.trim();
+    const diskMatch =
+      LEAD_DISK_ES_PATTERN.exec(trimmed) ?? LEAD_DISK_EN_PATTERN.exec(trimmed);
+    if (diskMatch) {
+      const tb = Number(diskMatch[1]);
+      items.push({
+        sku: "",
+        name: diskLineName(
+          tb,
+          LEAD_DISK_ES_PATTERN.test(trimmed) ? "es" : "en",
+        ),
+        qty: Number(diskMatch[2]),
+        unitPrice: parseMoney(diskMatch[3]),
+        subtotal: parseMoney(diskMatch[4]),
+        diskTb: tb,
+      });
+      continue;
+    }
+    const match = LEAD_ITEM_PATTERN.exec(trimmed);
+    if (!match) continue;
+    const [, sku, name, qtyRaw, unitRaw, subtotalRaw, tail] = match;
+    const similar =
+      LEAD_SIMILAR_ES.exec(tail ?? "") ?? LEAD_SIMILAR_EN.exec(tail ?? "");
+    items.push({
+      sku,
+      name,
+      qty: Number(qtyRaw),
+      unitPrice: parseMoney(unitRaw),
+      subtotal: parseMoney(subtotalRaw),
+      ...(similar ? { similarTo: similar[1] } : {}),
+    });
+  }
+  const totalMatch = LEAD_TOTAL_PATTERN.exec(message);
+  const missing =
+    LEAD_MISSING_ES.exec(message) ?? LEAD_MISSING_EN.exec(message);
+  return {
+    items,
+    total: totalMatch ? parseMoney(totalMatch[1]) : null,
+    missingReference: missing ? missing[1] : null,
+  };
+}

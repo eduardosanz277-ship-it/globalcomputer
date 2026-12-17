@@ -9,18 +9,25 @@ import { cn } from "@/utils/cn";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo } from "react";
 import { AddressesSection } from "./AddressesSection";
+import { BudgetsSection } from "./BudgetsSection";
 import { OrdersSection } from "./OrdersSection";
 import { ProfileForm } from "./ProfileForm";
-import type { CuentaAddress, CuentaOrder } from "./types";
+import type { CuentaAddress, CuentaBudget, CuentaOrder } from "./types";
 
 type Props = {
   initialName: string | null | undefined;
   email: string;
   addresses: CuentaAddress[];
   orders: CuentaOrder[];
+  budgets: CuentaBudget[];
 };
 
-export const PROFILE_TAB_IDS = ["profile", "orders", "addresses"] as const;
+export const PROFILE_TAB_IDS = [
+  "profile",
+  "orders",
+  "addresses",
+  "budgets",
+] as const;
 
 export type CuentaTabId = (typeof PROFILE_TAB_IDS)[number];
 
@@ -28,16 +35,28 @@ const TAB_LABEL_KEY: Record<CuentaTabId, string> = {
   profile: "profile.tabProfile",
   orders: "profile.tabOrders",
   addresses: "profile.tabAddresses",
+  budgets: "profile.tabBudgets",
 };
 
 function tabFromQuery(raw: string | null): CuentaTabId {
-  if (raw === "orders" || raw === "addresses" || raw === "profile") {
+  if (
+    raw === "orders" ||
+    raw === "addresses" ||
+    raw === "profile" ||
+    raw === "budgets"
+  ) {
     return raw;
   }
   return "profile";
 }
 
-export function CuentaTabs({ initialName, email, addresses, orders }: Props) {
+export function CuentaTabs({
+  initialName,
+  email,
+  addresses,
+  orders,
+  budgets,
+}: Props) {
   const { t } = useI18n();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -95,6 +114,9 @@ export function CuentaTabs({ initialName, email, addresses, orders }: Props) {
           </TabsContent>
           <TabsContent value="addresses">
             <AddressesSection addresses={addresses} />
+          </TabsContent>
+          <TabsContent value="budgets">
+            <BudgetsSection budgets={budgets} />
           </TabsContent>
         </>
       )}
