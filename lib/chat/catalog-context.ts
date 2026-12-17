@@ -6456,7 +6456,15 @@ async function buildChatCatalogContextInner(
       // pegando 6 tarjetas de acceso a la explicación (correcta)
       // de la retención. Cómo se paga es política, no producto.
       /\bcomo (es el pago|pago|se paga|pagar)\b|\bformas? de pago\b|\bmetodos? de pago\b|\bpayment methods?\b|\bhow (do i|can i|to) pay\b|\b(cargan|cobran|descuentan)\b[^.?!]{0,25}\btarjeta\b|\btarjeta\b[^.?!]{0,25}\b(de una vez|cargan|cobran)\b/.test(st) ||
-      /\brecog\w*\b|\bpickup\b|\bpick up\b/.test(st) ||
+      // Recogida en tienda: la raíz «recog-» no cubre ni la
+      // conjugación correcta «recojo» ni el error ortográfico
+      // más común del cliente, «recojer» (ambas empiezan con
+      // «recoj-»): «puedo recojer mi pedido hoy en la tienda?»
+      // caía al camino largo, tardaba ~20-38 s, no daba la
+      // dirección y pegaba una tarjeta ajena (ronda UX 23,
+      // 2026-12-17; la misma frase ya había fallado en las
+      // rondas nocturnas 4 y 5 con historial).
+      /\brecog\w*\b|\brecoj\w*\b|\bpickup\b|\bpick up\b/.test(st) ||
       // Zona de servicio: el cliente nombra el LUGAR tras el
       // objeto («instalan camaras en orlando?»), no pegado al
       // verbo: la forma adyacente «instalan en» no calzaba y la
