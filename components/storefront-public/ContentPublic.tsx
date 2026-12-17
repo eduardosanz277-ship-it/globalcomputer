@@ -19,7 +19,6 @@ import { ServicesListingAdvisorCta } from "@/components/marketing/ServicesListin
 import { ServicePoliciesBlock } from "@/components/marketing/ServicePoliciesBlock";
 import {
   resolvePrimaryServiceImage,
-  resolveServiceGalleryImages,
   type ServiceRow,
 } from "@/components/marketing/service-card-shared";
 import { BuildSystemCta } from "@/components/services/BuildSystemCta";
@@ -27,7 +26,6 @@ import { BuildSystemWizard } from "@/components/services/BuildSystemWizard";
 import { ServiceAdvisorCta } from "@/components/services/ServiceAdvisorCta";
 import { ServiceDescriptionContent } from "@/components/services/ServiceDescriptionContent";
 import { ServiceEstimateForm } from "@/components/services/ServiceEstimateForm";
-import { ServiceGallery } from "@/components/services/ServiceGallery";
 import { ServiceHeroActions } from "@/components/services/ServiceHeroActions";
 import { ServiceStickyBar } from "@/components/services/ServiceStickyBar";
 import { ServiceHeroBanner } from "@/components/services/ServiceHeroBanner";
@@ -314,9 +312,6 @@ export async function ServiceDetailPublic({
     getPublicSiteContact(),
     listStorefrontServiceCards(service.id),
   ]);
-  const galleryImages = resolveServiceGalleryImages(service.images);
-  const hasGallery = galleryImages.length > 0;
-
   const displayName = storefrontLocalizedText(
     locale,
     service.name,
@@ -387,13 +382,6 @@ export async function ServiceDetailPublic({
           serviceNameEn={service.name_en}
         />
         <ServiceHeroActions />
-        {hasGallery ? (
-          <ServiceGallery
-            images={galleryImages}
-            serviceName={service.name}
-            serviceNameEn={service.name_en}
-          />
-        ) : null}
         <ServiceProcessSection />
         <ServiceEstimateForm
           defaultService={serviceValueForSlug(service.slug)}

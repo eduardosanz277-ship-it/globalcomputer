@@ -1,10 +1,8 @@
 import { LocalizedText } from "@/components/i18n/LocalizedText";
-import { resolveServiceGalleryImages } from "@/components/marketing/service-card-shared";
 import { BuildSystemCta } from "@/components/services/BuildSystemCta";
 import { ServiceAdvisorCta } from "@/components/services/ServiceAdvisorCta";
 import { ServiceDescriptionContent } from "@/components/services/ServiceDescriptionContent";
 import { ServiceEstimateForm } from "@/components/services/ServiceEstimateForm";
-import { ServiceGallery } from "@/components/services/ServiceGallery";
 import { ServiceHeroActions } from "@/components/services/ServiceHeroActions";
 import { ServiceStickyBar } from "@/components/services/ServiceStickyBar";
 import { ServiceHeroBanner } from "@/components/services/ServiceHeroBanner";
@@ -88,9 +86,6 @@ export default async function ServiceSlugPage({ params }: Props) {
     getPublicSiteContact(),
     listStorefrontServiceCards(service.id),
   ]);
-  const galleryImages = resolveServiceGalleryImages(service.images);
-  const hasGallery = galleryImages.length > 0;
-
   // JSON-LD Service (vuelta SEO 4): mismos datos localizados que la
   // metadata de esta página (nombre, descripción corta o larga sin HTML
   // e imagen principal real); sin ningún dato que la página no muestre.
@@ -164,13 +159,6 @@ export default async function ServiceSlugPage({ params }: Props) {
           serviceNameEn={service.name_en}
         />
         <ServiceHeroActions />
-        {hasGallery ? (
-          <ServiceGallery
-            images={galleryImages}
-            serviceName={service.name}
-            serviceNameEn={service.name_en}
-          />
-        ) : null}
         <ServiceProcessSection />
         <ServiceEstimateForm
           defaultService={serviceValueForSlug(service.slug)}
