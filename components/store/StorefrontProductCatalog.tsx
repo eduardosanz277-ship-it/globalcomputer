@@ -182,7 +182,21 @@ function scrollToListingProductAnchor(slug: string): void {
     }
   }
   if (!card) return;
-  const stackHeight = stickyStackHeightPx();
+  /**
+   * La tarjeta debe quedar bajo la pila pegajosa COMPLETA, incluida la
+   * barra de herramientas del catálogo (filtros/orden), que también es
+   * `sticky` y se pega justo debajo de las migas: sin su altura, el
+   * ancla dejaba la tarjeta con la parte superior (foto y marca)
+   * tapada por esa barra, que es el «aterriza recortado» cazado en
+   * sesión en las rondas 25-28 tanto al volver de una ficha como al
+   * cambiar el tamaño de página. Su altura se mide del DOM porque
+   * cambia con el ancho (una o dos filas) y no tiene variable CSS.
+   */
+  const toolbar = document.querySelector<HTMLElement>(
+    "[data-catalog-toolbar]",
+  );
+  const stackHeight =
+    stickyStackHeightPx() + (toolbar ? toolbar.offsetHeight : 0);
   const top =
     card.getBoundingClientRect().top + window.scrollY - stackHeight - 8;
   window.scrollTo({ top: Math.max(0, top), behavior: "auto" });
@@ -604,7 +618,27 @@ function StorefrontProductCatalogInner({
       patch.sort = prefs.sort;
     }
     if (Object.keys(patch).length > 0) {
-      navigate({ ...query, ...patch, page: 0 });
+      /**
+       * La preferencia recordada se aplica con una navegación de
+       * documento con `replace`, NUNCA con `navigate()`: esa vía fija
+       * la query optimista al instante, así que la etiqueta del orden
+       * pasaba a decir «Precio: menor a mayor» mientras la lista en
+       * pantalla seguía siendo la de relevancia durante los ~2 s que
+       * la búsqueda tarda en responder, y a los ~2-3 s la lista
+       * «saltaba» a ordenarse (defecto de primer pintado cazado en
+       * sesión en las rondas 24-28, con «Eagle Eye CMVR 620» y
+       * «camara domo hikvison»). Con `replace` el navegador muestra
+       * su carga normal y la página nueva llega ya resuelta del
+       * servidor: la etiqueta y la lista nunca discrepan, y la URL
+       * sin la preferencia no queda en el historial. Al llegar, la
+       * URL ya trae los parámetros, así que el efecto no se repite.
+       */
+      const next = { ...query, ...patch, page: 0 };
+      const qs = writeStorefrontCatalogQuery(
+        next,
+        new URLSearchParams(searchParams),
+      ).toString();
+      window.location.replace(qs ? `${pathname}?${qs}` : pathname);
     }
     // Solo al montar: la preferencia se aplica a la llegada, no en
     // cada cambio de la URL durante la visita.
@@ -1428,6 +1462,7 @@ function StorefrontProductCatalogInner({
      */
     <div className="mt-2 notranslate" ref={catalogRootRef} translate="no">
       <div
+        data-catalog-toolbar
         className={cn(
           "gc-m-unstick sticky z-40 -mx-4 mb-2 flex flex-col gap-3 bg-background px-4 py-3 sm:-mx-6 sm:flex-row sm:items-center sm:px-6 lg:-mx-8 lg:px-8 lg:py-4",
           "top-[calc(var(--site-header-height)+var(--site-back-band-height)+var(--site-crumb-bar-height))]",
