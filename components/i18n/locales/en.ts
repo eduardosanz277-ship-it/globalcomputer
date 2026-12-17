@@ -377,6 +377,8 @@ export const en = {
         sirenOutdoorLabel: "Outdoor siren",
         moreThan16Label: "More than 16",
         notSureCount: "I don't know the amount",
+        lessLabel: "Less",
+        moreLabel: "More",
         accessTitle: "Access control details",
         doorsLabel: "How many doors do you want to control?",
       },
@@ -447,11 +449,6 @@ export const en = {
         cityLabel: "City",
         cityPlaceholder: "E.g.: Hialeah, Doral, Fort Lauderdale…",
         outside: "Another city outside these areas",
-        outTitle: "You're outside our installation area",
-        outDescription:
-          "For now we install only in Miami-Dade, Broward, West Palm Beach, Cape Coral and Lehigh Acres. But we do sell the equipment with shipping anywhere in the United States: you can buy it in the store and hire the installation locally.",
-        outStoreCta: "Shop equipment in the store",
-        outChange: "Change my area",
       },
       step5: {
         title: "Where do we send your estimate?",
@@ -477,6 +474,9 @@ export const en = {
           "24/7 professional alarm monitoring: $46.80/month plus taxes (commercial).",
         freeNote:
           "The on-site estimate is free and with no obligation. The final price of equipment and installation is set during that visit, based on your space.",
+        cityNotProvided: "city not provided",
+        outsideNote:
+          "If you're outside our installation areas, we'll contact you to review your case and your equipment purchase options.",
       },
       successTitle: "We're already preparing your estimate!",
       successDescription:

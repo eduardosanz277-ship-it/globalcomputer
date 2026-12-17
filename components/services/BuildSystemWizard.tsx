@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { TurnstileInstance } from "@marsidev/react-turnstile";
 import {
   ArrowLeft,
@@ -12,13 +12,9 @@ import {
   Home,
   KeyRound,
   Loader2,
-  MapPin,
-  PhoneCall,
   SendHorizontal,
-  ShoppingBag,
   Video,
 } from "lucide-react";
-import Link from "next/link";
 import { toast } from "react-toastify";
 import { useI18n } from "@/components/i18n/I18nProvider";
 import { TurnstileFit } from "@/components/site/TurnstileFit";
@@ -45,6 +41,12 @@ import {
   AlarmDetailFields,
   CameraDetailFields,
 } from "@/components/services/ServiceDetailFields";
+import {
+  WIZARD_DRAFT_KEY,
+  parseWizardDraft,
+  serializeWizardDraft,
+  type WizardDraft,
+} from "@/components/services/build-system-wizard-draft";
 import {
   EMPTY_ACCESS_DETAIL,
   EMPTY_ALARM_DETAIL,
@@ -97,7 +99,6 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
   const [notes, setNotes] = useState("");
   const [zone, setZone] = useState<ServiceAreaZoneValue | "">("");
   const [city, setCity] = useState("");
-  const [outOfArea, setOutOfArea] = useState(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -110,6 +111,89 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
   const [sent, setSent] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const turnstileRef = useRef<TurnstileInstance>(null);
+
+  // Borrador persistente (Jose en vivo, 2026-12-16 19:24 y 19:27:
+  // llegó al final, tocó atrás para corregir y el asistente
+  // REINICIÓ desde el paso 1 con todo perdido). Las respuestas ya
+  // vivían en UN solo estado de este componente y «Atrás» solo
+  // resta un paso; la pérdida venía de que ese estado era solo
+  // memoria: cualquier remontaje completo (salir con el «Volver»
+  // global y regresar, recargar, o navegar cruzando los árboles
+  // (pub)/(main), que remontan los layouts) dejaba el asistente en
+  // cero. Ahora el paso actual y TODAS las respuestas se guardan
+  // en sessionStorage tras cada cambio y se restauran al montar:
+  // el cliente reentra donde iba, con todo. Al enviar el lead con
+  // éxito, el borrador se borra.
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    try {
+      const restored = parseWizardDraft(
+        window.sessionStorage.getItem(WIZARD_DRAFT_KEY),
+      );
+      if (restored) {
+        setStep(restored.step);
+        setPropertyType(restored.propertyType);
+        setNeeds(restored.needs);
+        setCameraDetail(restored.cameraDetail);
+        setAlarmDetail(restored.alarmDetail);
+        setAccessDetail(restored.accessDetail);
+        setNotes(restored.notes);
+        setZone(restored.zone);
+        setCity(restored.city);
+        setName(restored.name);
+        setPhone(restored.phone);
+        setEmail(restored.email);
+        setSmsConsent(restored.smsConsent);
+      }
+    } catch {
+      // sessionStorage no disponible: el asistente sigue en memoria.
+    }
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated || sent) return;
+    try {
+      const draft: WizardDraft = {
+        step,
+        propertyType,
+        needs,
+        cameraDetail,
+        alarmDetail,
+        accessDetail,
+        notes,
+        zone,
+        city,
+        name,
+        phone,
+        email,
+        smsConsent,
+      };
+      window.sessionStorage.setItem(
+        WIZARD_DRAFT_KEY,
+        serializeWizardDraft(draft),
+      );
+    } catch {
+      // Sin almacenamiento disponible: se sigue solo en memoria.
+    }
+  }, [
+    hydrated,
+    sent,
+    step,
+    propertyType,
+    needs,
+    cameraDetail,
+    alarmDetail,
+    accessDetail,
+    notes,
+    zone,
+    city,
+    name,
+    phone,
+    email,
+    smsConsent,
+  ]);
 
   const zoneLabel = useMemo(() => {
     const found = SERVICE_AREA_ZONES.find((z) => z.value === zone);
@@ -172,20 +256,14 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
       setNeedsError(true);
       return;
     }
-    if (step === 3 && zone === "outside") {
-      setOutOfArea(true);
-      return;
-    }
+    // Sin bloqueo por zona (Jose, 2026-12-16 19:22): «otra ciudad»
+    // continúa el flujo normal; la ciudad se evalúa al llegar el lead.
     if (step === 4 && !validateContact()) return;
     if (!canContinue()) return;
     setStep((s) => Math.min(s + 1, TOTAL_STEPS - 1));
   };
 
   const goBack = () => {
-    if (outOfArea) {
-      setOutOfArea(false);
-      return;
-    }
     setStep((s) => Math.max(s - 1, 0));
   };
 
@@ -229,6 +307,10 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
     lines.push(`Zona: ${zoneEs}`);
     if (city.trim()) {
       lines.push(`Ciudad: ${stripUnsafeChars(city)}`);
+    } else if (zone === "outside") {
+      // Sin ciudad escrita (puede no saberla): el lead lo dice
+      // explícito para que el negocio evalúe el caso al recibirlo.
+      lines.push("Ciudad: no indicada");
     }
     const cleanNotes = stripUnsafeChars(notes);
     if (cleanNotes) {
@@ -266,6 +348,13 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
       return;
     }
     measureOpenAiLeadCreated();
+    // Lead enviado: el borrador se limpia para que la próxima
+    // visita empiece el asistente desde cero.
+    try {
+      window.sessionStorage.removeItem(WIZARD_DRAFT_KEY);
+    } catch {
+      // Sin almacenamiento disponible: nada que limpiar.
+    }
     setSent(true);
     toast.success(t("contactPage.toastSent"));
   };
@@ -322,51 +411,7 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
       </div>
 
       <div className="mt-6">
-        {outOfArea ? (
-          <div className="text-center">
-            <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary ring-1 ring-primary/25">
-              <MapPin className="h-6 w-6" strokeWidth={2} aria-hidden />
-            </span>
-            <h2
-              className={cn(
-                inter.className,
-                "mt-4 text-xl font-bold text-foreground",
-              )}
-            >
-              {t("servicePage.build.step4.outTitle")}
-            </h2>
-            <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
-              {t("servicePage.build.step4.outDescription")}
-            </p>
-            <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
-              <Link
-                href="/products"
-                className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground transition hover:bg-primary/85"
-              >
-                <ShoppingBag className="h-4 w-4" aria-hidden />
-                {t("servicePage.build.step4.outStoreCta")}
-              </Link>
-              <button
-                type="button"
-                onClick={() => setOutOfArea(false)}
-                className="inline-flex h-11 items-center gap-2 rounded-xl border border-border/70 bg-white px-6 text-sm font-semibold text-foreground transition hover:border-primary/40"
-              >
-                {t("servicePage.build.step4.outChange")}
-              </button>
-            </div>
-            {phoneTel && phoneDisplay ? (
-              <p className="mt-5 text-sm text-muted-foreground">
-                <a
-                  href={`tel:${phoneTel}`}
-                  className="inline-flex items-center gap-1.5 font-semibold text-primary hover:underline"
-                >
-                  <PhoneCall className="h-4 w-4" aria-hidden />
-                  {phoneDisplay}
-                </a>
-              </p>
-            ) : null}
-          </div>
-        ) : step === 0 ? (
+        {step === 0 ? (
           <div>
             <h2 className={cn(inter.className, "text-xl font-bold text-foreground sm:text-2xl")}>
               {t("servicePage.build.step1.title")}
@@ -752,7 +797,11 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
                   {t("servicePage.build.summary.cityLabel")}:
                 </dt>
                 <dd className="text-muted-foreground">
-                  {city.trim() ? `${city} (${zoneLabel})` : zoneLabel}
+                  {city.trim()
+                    ? `${city} (${zoneLabel})`
+                    : zone === "outside"
+                      ? `${zoneLabel} (${t("servicePage.build.summary.cityNotProvided")})`
+                      : zoneLabel}
                 </dd>
               </div>
               <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
@@ -774,6 +823,11 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
             <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
               {t("servicePage.build.summary.freeNote")}
             </p>
+            {zone === "outside" ? (
+              <p className="mt-3 rounded-xl border border-primary/25 bg-primary/[0.06] px-4 py-3 text-sm font-medium text-foreground">
+                {t("servicePage.build.summary.outsideNote")}
+              </p>
+            ) : null}
             <div className="mt-5">
               <TurnstileFit
                 ref={turnstileRef}
@@ -793,8 +847,7 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
       </div>
 
       {/* Navegación */}
-      {!outOfArea ? (
-        <div className="mt-8 flex items-center justify-between gap-3">
+      <div className="mt-8 flex items-center justify-between gap-3">
           <Button
             type="button"
             variant="outline"
@@ -836,8 +889,7 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
               )}
             </Button>
           )}
-        </div>
-      ) : null}
+      </div>
     </div>
   );
 }
