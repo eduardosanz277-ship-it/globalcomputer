@@ -972,6 +972,7 @@ export const es = {
       openCheckout: "Abriendo pago",
       payWithStripe: "Pagar",
       viewCart: "Ver carrito",
+      viewFullCart: "Ver carrito completo",
       addedToCart: "Añadido al carrito",
       sectionSeparatorAria: "Separador de secciones del carrito",
       offerBanner:

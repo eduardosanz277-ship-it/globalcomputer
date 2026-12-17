@@ -963,6 +963,7 @@ export const en = {
       openCheckout: "Opening checkout",
       payWithStripe: "Pay",
       viewCart: "View cart",
+      viewFullCart: "View full cart",
       addedToCart: "Added to cart",
       sectionSeparatorAria: "Cart sections separator",
       offerBanner:

@@ -40,7 +40,8 @@ export function CartAddedToast() {
         </div>,
         {
           toastId: CART_ADDED_TOAST_ID,
-          autoClose: 4000,
+          autoClose: 10000,
+          pauseOnHover: true,
           closeOnClick: false,
           icon: false,
           // Clase propia: globals.css pinta solo en este aviso la barra de

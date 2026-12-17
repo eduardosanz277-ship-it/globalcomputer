@@ -853,6 +853,42 @@ export function StoreCartOrderSummary({
             {t("storefront.cart.continueShopping")}
           </Button>
           {requiresQuote ? quoteButton : payButton}
+          <Button
+            type="button"
+            variant="outline"
+            className="h-8 w-full gap-2 rounded-xl"
+            disabled={
+              loading ||
+              items.length === 0 ||
+              productsLoadFailed ||
+              hasUnresolvedProducts ||
+              pricesPending ||
+              quotePdfLoading
+            }
+            onClick={() => void downloadQuote()}
+          >
+            {quotePdfLoading ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                {t("storefront.cart.downloadQuotePending")}
+              </>
+            ) : (
+              <>
+                <FileDown className="h-4 w-4" aria-hidden />
+                {t("storefront.cart.downloadQuote")}
+              </>
+            )}
+          </Button>
+          <Link
+            href="/cart"
+            onClick={onContinueShopping}
+            className={cn(
+              buttonVariants({ variant: "outline" }),
+              "h-8 w-full rounded-xl",
+            )}
+          >
+            {t("storefront.cart.viewFullCart")}
+          </Link>
         </div>
       ) : null}
 
