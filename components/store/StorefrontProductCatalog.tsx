@@ -1445,6 +1445,18 @@ function StorefrontProductCatalogInner({
   }, [current, priceMin, priceMax]);
 
   /**
+   * Total que se anuncia en el encabezado cuando NO hay filtros ni
+   * búsqueda: el de la paginación (`filteredCount`, la misma fuente
+   * que pinta «Mostrando 1–20 de N»). El total de facetas venía de
+   * otro RPC y difería en 1 (3,939 contra 3,938), y el cliente veía
+   * dos totales distintos para la misma lista (ronda UX 30,
+   * 2026-12-17). Con filtros activos se conserva el de facetas como
+   * «en total», que es otro dato.
+   */
+  const displayTotalProducts =
+    activeFilterCount === 0 ? filteredCount : totalProducts;
+
+  /**
    * «Limpiar filtros» limpia SOLO los filtros: conserva el orden elegido,
    * el texto buscado y el tamaño de página. Antes navegaba a la consulta
    * por defecto entera y el orden volvía a «Destacados» sin avisar, aunque
@@ -1577,7 +1589,7 @@ function StorefrontProductCatalogInner({
                 </span>
               </>
             ) : (
-              `${totalProducts} ${totalProducts === 1 ? t("storefront.catalog.productOne") : t("storefront.catalog.productMany")}`
+              `${displayTotalProducts} ${displayTotalProducts === 1 ? t("storefront.catalog.productOne") : t("storefront.catalog.productMany")}`
             )}
           </p>
         </div>

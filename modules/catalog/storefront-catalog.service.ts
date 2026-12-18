@@ -490,6 +490,87 @@ async function getStorefrontProductsInOrderChunked(
   return out;
 }
 
+/** Vocabulario genérico de clase de producto (ES/EN) del rescate. */
+const GENERIC_SEARCH_VOCAB = [
+  "camara", "camaras", "camera", "grabador", "recorder", "domo",
+  "dome", "bullet", "turret", "fuente", "disco", "duro", "kit",
+  "nvr", "dvr", "xvr", "switch", "poe", "alarma", "sensor",
+  "barrera", "motor", "porton", "canales", "canal", "channel",
+  "videoportero", "portero", "timbre", "citofono", "interfono",
+  "telefonillo", "puertos",
+  "intercom", "doorbell",
+] as const;
+
+/**
+ * Palabras descriptivas corrientes de una consulta de compra: aunque
+ * el catálogo no las use tal cual, NO son una marca ni un modelo y
+ * nunca se señalan como «sin coincidencia» (el aviso de la ronda 30
+ * es para marcas/modelos que no se venden, no para adjetivos).
+ */
+const SEARCH_DESCRIPTIVE_WORDS = new Set([
+  "barato", "barata", "baratos", "baratas", "bueno", "buena",
+  "buenos", "buenas", "grande", "grandes", "pequeno", "pequena",
+  "nuevo", "nueva", "nuevos", "nuevas", "economico", "economica",
+  "calidad", "oferta", "ofertas", "descuento", "descuentos",
+  "envio", "gratis", "instalar", "instalacion", "installation",
+  "cheap", "good", "best", "big", "small", "new", "sale",
+  "discount", "shipping", "free", "install",
+]);
+
+/**
+ * Términos de la búsqueda SIN ninguna coincidencia en el catálogo
+ * (ronda UX 30, 2026-12-17): «Eagle Eye CMVR 620» devolvía 63
+ * productos de otras marcas y «Zorblax camara» 1,153, sin ningún
+ * aviso, como si lo pedido existiera. Un término cuenta como
+ * coincidente si alguna de sus variantes (sinónimos, singular) trae
+ * al menos un producto en la primera página del RPC (cacheada), o
+ * si su corrección ortográfica contra el vocabulario real trae
+ * productos («hikvison» → Hikvision NO se señala). Ante cualquier
+ * error se asume coincidencia: un aviso falso es peor que ninguno.
+ */
+async function findUnmatchedSearchTerms(
+  scopeParams: ScopeArgs,
+  rawQuery: string,
+  vocabWords: string[],
+): Promise<string[]> {
+  const tokens = tokenizeSearchQuery(rawQuery);
+  const collectTokens =
+    tokens.length > 1 ? tokens.filter((t) => !/^\d$/.test(t)) : tokens;
+  const candidates = collectTokens.filter(
+    (t) => t.length >= 3 && !SEARCH_DESCRIPTIVE_WORDS.has(t),
+  );
+  if (candidates.length === 0) return [];
+  const termHasHits = async (term: string): Promise<boolean> => {
+    try {
+      const first = await fetchCatalogPageIds({
+        ...scopeParams,
+        p_query: term,
+        p_page: 0,
+      });
+      return first.total > 0;
+    } catch {
+      return true;
+    }
+  };
+  const checks = await Promise.all(
+    candidates.map(async (token) => {
+      const direct = await Promise.all(
+        tokenVariants(token).map(termHasHits),
+      );
+      if (direct.some(Boolean)) return null;
+      const corrected = correctTokenFromVocab(token, vocabWords);
+      if (corrected && corrected !== token) {
+        const viaCorrection = await Promise.all(
+          tokenVariants(corrected).map(termHasHits),
+        );
+        if (viaCorrection.some(Boolean)) return null;
+      }
+      return token;
+    }),
+  );
+  return checks.filter((x): x is string => x !== null);
+}
+
 async function tokenSearchFallback(input: {
   scopeParams: ScopeArgs;
   query: string;
@@ -516,13 +597,7 @@ async function tokenSearchFallback(input: {
         ? normalizeSearchToken(name).split(/[^a-z0-9]+/).filter(Boolean)
         : [],
     ),
-    "camara", "camaras", "camera", "grabador", "recorder", "domo",
-    "dome", "bullet", "turret", "fuente", "disco", "duro", "kit",
-    "nvr", "dvr", "xvr", "switch", "poe", "alarma", "sensor",
-    "barrera", "motor", "porton", "canales", "canal", "channel",
-    "videoportero", "portero", "timbre", "citofono", "interfono",
-    "telefonillo", "puertos",
-    "intercom", "doorbell",
+    ...GENERIC_SEARCH_VOCAB,
   ]);
 
   // Rendimiento (auditoría UX 2026-12-14): un dígito suelto («8» en
@@ -909,6 +984,42 @@ export async function loadStorefrontCatalogPage(
     }
   }
 
+  // Aviso de términos sin coincidencia (ronda UX 30): solo en el
+  // catálogo general con búsqueda escrita y con resultados que
+  // mostrar (con cero resultados ya manda el estado vacío).
+  let unmatchedSearchTerms: string[] | undefined;
+  if (query.q && scope.kind === "all" && effectivePage.filteredCount > 0) {
+    try {
+      const vocabWords = [
+        ...facets.brands.flatMap((b) =>
+          normalizeSearchToken(b.name)
+            .split(/[^a-z0-9]+/)
+            .filter(Boolean),
+        ),
+        ...facets.categories.flatMap((c) =>
+          normalizeSearchToken(c.name ?? "")
+            .split(/[^a-z0-9]+/)
+            .filter(Boolean),
+        ),
+        ...GENERIC_SEARCH_VOCAB,
+        ...Object.keys(SEARCH_SYNONYMS),
+        ...Object.values(SEARCH_SYNONYMS).flatMap((values) =>
+          values.flatMap((v) =>
+            normalizeSearchToken(v).split(/[^a-z0-9]+/).filter(Boolean),
+          ),
+        ),
+      ];
+      const unmatched = await findUnmatchedSearchTerms(
+        scopeParams,
+        query.q,
+        vocabWords,
+      );
+      if (unmatched.length > 0) unmatchedSearchTerms = unmatched;
+    } catch (error) {
+      console.error("[catalog] fallo el aviso de términos sin coincidencia:", error);
+    }
+  }
+
   const products = await attachJudgemeSummaries(effectivePage.products);
   const data: StorefrontCatalogPageData = {
     products,
@@ -916,6 +1027,7 @@ export async function loadStorefrontCatalogPage(
     filteredCount: effectivePage.filteredCount,
     query: { ...query, page: effectivePage.pageIndex },
     locale,
+    unmatchedSearchTerms,
   };
   // Regla de Jose (auditoría 2026-12-13): el precio de compañía NUNCA sale
   // del servidor para quien no tiene cuenta de compañía aprobada. Antes

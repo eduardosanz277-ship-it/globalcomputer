@@ -62,6 +62,14 @@ export type StorefrontCatalogPageData = {
   filteredCount: number;
   /** Estado de la URL con la página ya acotada a la última existente. */
   query: StorefrontCatalogQuery;
+  /**
+   * Términos de la búsqueda escrita sin ninguna coincidencia en el
+   * catálogo (ni directa ni por corrección ortográfica): la página
+   * de resultados avisa de que esa marca o modelo puede no venderse
+   * en vez de presentar los resultados aproximados como si fueran
+   * la coincidencia pedida (ronda UX 30, 2026-12-17).
+   */
+  unmatchedSearchTerms?: string[];
   /** Idioma con el que se resolvieron búsqueda y orden por nombre. */
   locale: Locale;
 };

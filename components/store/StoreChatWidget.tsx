@@ -602,12 +602,14 @@ export function StoreChatWidget() {
               rel="noreferrer"
               className="shrink-0 whitespace-nowrap rounded-full bg-white/15 px-3 py-1.5 text-xs font-semibold transition hover:bg-white/25"
             >
-              <span className="hidden min-[420px]:inline">
-                {t("storefront.chat.whatsapp")}
-              </span>
-              <span className="min-[420px]:hidden">
-                {t("storefront.chat.whatsappShort")}
-              </span>
+              {/*
+                El panel mide 380px fijos: la etiqueta larga se
+                elegía por el ancho de la VENTANA (min-[420px]) y en
+                escritorio entraba «Hablar por WhatsApp» entero,
+                truncando el título a «Asist…» (ronda UX 30,
+                2026-12-17). Dentro del panel manda siempre la corta.
+              */}
+              <span>{t("storefront.chat.whatsappShort")}</span>
             </a>
             {messages.length > 1 ? (
               <button

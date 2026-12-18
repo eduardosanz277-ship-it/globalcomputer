@@ -1744,18 +1744,30 @@ export function SelfBuildConfigurator() {
               "text-xs font-semibold uppercase tracking-[0.1em] text-primary",
             )}
           >
-            {t("servicePage.build.stepOf")
-              .replace("{n}", String(currentStepIndex + 1))
-              .replace("{total}", String(totalSteps))}
+            {currentStep === "place" || currentStep === "systems"
+              ? // El total de pasos depende de los sistemas que el
+                // cliente elija en el paso 2: prometer «de 3» y saltar
+                // a «de 8» al marcar cámaras confundía el progreso
+                // (ronda UX 30, 2026-12-17, cazado en sesión). Hasta
+                // que el cliente elige, solo se nombra el paso.
+                t("servicePage.build.stepOnly").replace(
+                  "{n}",
+                  String(currentStepIndex + 1),
+                )
+              : t("servicePage.build.stepOf")
+                  .replace("{n}", String(currentStepIndex + 1))
+                  .replace("{total}", String(totalSteps))}
           </p>
-          <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted sm:max-w-[240px]">
-            <div
-              className="h-full rounded-full bg-primary transition-all duration-300"
-              style={{
-                width: `${((currentStepIndex + 1) / totalSteps) * 100}%`,
-              }}
-            />
-          </div>
+          {currentStep === "place" || currentStep === "systems" ? null : (
+            <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted sm:max-w-[240px]">
+              <div
+                className="h-full rounded-full bg-primary transition-all duration-300"
+                style={{
+                  width: `${((currentStepIndex + 1) / totalSteps) * 100}%`,
+                }}
+              />
+            </div>
+          )}
         </div>
 
         {/* Barra de navegación pegajosa (la misma del asistente) */}

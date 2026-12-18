@@ -429,6 +429,7 @@ export const en = {
       description:
         "Tell us what you want to protect and what your space is like. With your answers we prepare your on-site estimate, free and with no obligation.",
       stepOf: "Step {n} of {total}",
+      stepOnly: "Step {n}",
       back: "Back",
       continue: "Continue",
       send: "Request my free estimate",
@@ -886,6 +887,7 @@ export const en = {
       toggle: "Compare",
       toggleFullTitle: "You already have 4 products in the comparison",
       trayAction: "Compare ({count})",
+      trayNeedMore: "Pick at least 2 products to compare",
       trayClear: "Clear",
       title: "Product comparison",
       emptyTitle: "No products to compare yet",

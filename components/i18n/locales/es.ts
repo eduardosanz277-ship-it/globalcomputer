@@ -433,6 +433,7 @@ export const es = {
       description:
         "Cuéntanos qué quieres proteger y cómo es tu espacio. Con tus respuestas preparamos tu estimado en sitio, gratis y sin compromiso.",
       stepOf: "Paso {n} de {total}",
+      stepOnly: "Paso {n}",
       back: "Atrás",
       continue: "Continuar",
       send: "Pedir mi estimado gratis",
@@ -893,6 +894,7 @@ export const es = {
       toggle: "Comparar",
       toggleFullTitle: "Ya tienes 4 productos en la comparación",
       trayAction: "Comparar ({count})",
+      trayNeedMore: "Elige al menos 2 productos para comparar",
       trayClear: "Vaciar",
       title: "Comparación de productos",
       emptyTitle: "Todavía no hay productos para comparar",

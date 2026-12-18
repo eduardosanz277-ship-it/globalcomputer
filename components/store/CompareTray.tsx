@@ -36,6 +36,14 @@ export function CompareTray() {
   return (
     <div className="gc-compare-tray fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 flex justify-center px-4">
       <div className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-border bg-card/95 p-1.5 shadow-lg backdrop-blur">
+        {selection.length < 2 ? (
+          // Con un solo producto el botón queda deshabilitado pero
+          // parecía clicable y nada explicaba por qué (ronda UX 30,
+          // 2026-12-17): la bandeja dice qué falta.
+          <span className="max-w-[180px] pl-2 text-xs leading-tight text-muted-foreground sm:max-w-none">
+            {t("storefront.compare.trayNeedMore")}
+          </span>
+        ) : null}
         <Link
           href="/compare"
           className={cn(

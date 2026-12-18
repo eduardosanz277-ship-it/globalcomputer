@@ -91,6 +91,30 @@ export function SearchResultsPage({
         </div>
       </div>
 
+      {catalog.unmatchedSearchTerms &&
+      catalog.unmatchedSearchTerms.length > 0 ? (
+        // Aviso de términos sin coincidencia (ronda UX 30,
+        // 2026-12-17): la búsqueda de una marca o modelo que no se
+        // vende devolvía cientos de productos de otras marcas como
+        // si fueran la coincidencia pedida. El aviso nombra el
+        // término y deja claro que lo de abajo es lo más parecido,
+        // sin afirmar de más (puede ser un error al escribirlo).
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <p
+            role="status"
+            className="mt-4 rounded-xl border border-[#357fd2]/30 bg-[#357fd2]/5 px-4 py-3 text-sm text-foreground"
+          >
+            <LocalizedText
+              es={`Sin coincidencias exactas para ${catalog.unmatchedSearchTerms
+                .map((term) => `«${term}»`)
+                .join(", ")}: puede que no vendamos esa marca o modelo, o que se escriba de otra forma. Te mostramos lo más parecido al resto de tu búsqueda.`}
+              en={`No exact matches for ${catalog.unmatchedSearchTerms
+                .map((term) => `"${term}"`)
+                .join(", ")}: we may not carry that brand or model, or it may be spelled differently. Here are the closest matches for the rest of your search.`}
+            />
+          </p>
+        </div>
+      ) : null}
       <div className="mx-auto max-w-7xl px-4 pb-6 sm:px-6 lg:px-8">
         <StorefrontProductCatalog
           catalog={catalog}
