@@ -1785,7 +1785,11 @@ export function SelfBuildConfigurator() {
                 {t("servicePage.selfBuild.build.title")}
               </span>
               {" · "}
-              {t("servicePage.selfBuild.steps.stripItems").replace(
+              {t(
+                items.length + disks.length === 1
+                  ? "servicePage.selfBuild.steps.stripItem"
+                  : "servicePage.selfBuild.steps.stripItems",
+              ).replace(
                 "{count}",
                 String(items.length + disks.length),
               )}

@@ -612,6 +612,7 @@ export const en = {
           "Review your full list with quantities and prices. At the end, buy just the equipment or ask us for the installation quote.",
         viewSummary: "View my system",
         stripItems: "{count} products",
+        stripItem: "{count} product",
       },
       search: {
         label: "Search by reference or model",

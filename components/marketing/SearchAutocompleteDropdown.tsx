@@ -382,7 +382,7 @@ function SearchAutocompleteDropdownInner({
     const sale = productSalePrice(product, priceTier);
     const stockUi = stockBadgeClass(product.stock, locale);
     const inStockUi = stockBadgeClass(6, locale);
-    const stockLabel = product.stock > 0 ? "In stock" : "Out of stock";
+    const stockLabel = product.stock > 0 ? inStockUi.label : stockUi.label;
     return (
       <button
         type="button"

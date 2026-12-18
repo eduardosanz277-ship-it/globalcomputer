@@ -617,6 +617,7 @@ export const es = {
           "Revisa tu lista completa con cantidades y precios. Al final compras solo los equipos o nos pides la cotización de la instalación.",
         viewSummary: "Ver mi sistema",
         stripItems: "{count} productos",
+        stripItem: "{count} producto",
       },
       search: {
         label: "Busca por referencia o modelo",
