@@ -31,6 +31,8 @@ type Props = {
    * general sin preselección.
    */
   wizardHref?: string;
+  /** Ver `darkPhoto` en HeroOverlayProps. */
+  darkPhoto?: boolean;
 };
 
 type HeroOverlayProps = {
@@ -61,6 +63,15 @@ type HeroOverlayProps = {
   variant?: "mobile" | "desktop";
   /** Ver `wizardHref` en Props. */
   wizardHref?: string;
+  /**
+   * Foto de fondo OSCURA y cargada (UI ronda 20, 2026-12-18): el texto
+   * oscuro estándar (#383a3e) queda ilegible sobre ella. Con esta marca
+   * el overlay pasa a texto blanco sobre un velo oscuro degradado, para
+   * que título, subtítulo y migas se lean sobre cualquier zona de la
+   * foto. Hoy solo la usa Sistemas de Audio (sofá azul oscuro con
+   * altavoces blancos cruzando el subtítulo).
+   */
+  darkPhoto?: boolean;
 };
 
 function resolveTextAlign(value?: TextAlign | null): TextAlign {
@@ -103,6 +114,7 @@ function HeroBannerOverlay({
   headingTag = "h1",
   variant = "mobile",
   wizardHref = "/services/arma-tu-sistema",
+  darkPhoto = false,
 }: HeroOverlayProps) {
   const useSoftHeroText = usingDefaults || textAlign === "center";
   const HeadingTag = headingTag;
@@ -114,7 +126,8 @@ function HeroBannerOverlay({
           <MarketingBreadcrumb
             className={cn(
               breadcrumbClassName,
-              useSoftHeroText && "text-[#383a3e]",
+              useSoftHeroText && !darkPhoto && "text-[#383a3e]",
+              darkPhoto && "text-white [&_a:hover]:text-white",
             )}
             items={breadcrumbItems}
           />
@@ -148,7 +161,7 @@ function HeroBannerOverlay({
                   className={cn(
                     inter.className,
                     "min-w-0 text-[24px] font-bold leading-tight tracking-[0.006em] sm:text-[28px] lg:text-[35px] lg:leading-[2.5rem]",
-                    useSoftHeroText ? "text-[#383a3e]" : "text-foreground",
+                    darkPhoto ? "text-white" : useSoftHeroText ? "text-[#383a3e]" : "text-foreground",
                   )}
                 >
                   <LocalizedText es={serviceName} en={serviceNameEn} />
@@ -174,7 +187,7 @@ function HeroBannerOverlay({
                   className={cn(
                     inter.className,
                     "mt-3 w-full text-[15px] font-medium leading-relaxed sm:text-base lg:mt-3.5 lg:text-[1.2rem] lg:leading-[1.7rem]",
-                    useSoftHeroText ? "text-[#383a3e]" : "text-foreground",
+                    darkPhoto ? "text-white" : useSoftHeroText ? "text-[#383a3e]" : "text-foreground",
                   )}
                 >
                   <LocalizedText es={summaryEs} en={summaryEn} />
@@ -193,7 +206,7 @@ function HeroBannerOverlay({
                 className={cn(
                   inter.className,
                   "order-1 text-[24px] font-bold leading-tight tracking-[0.006em] sm:text-[28px] lg:text-[35px] lg:leading-[2.5rem]",
-                  useSoftHeroText ? "text-[#383a3e]" : "text-foreground",
+                  darkPhoto ? "text-white" : useSoftHeroText ? "text-[#383a3e]" : "text-foreground",
                 )}
               >
                 <LocalizedText es={serviceName} en={serviceNameEn} />
@@ -224,7 +237,7 @@ function HeroBannerOverlay({
                   className={cn(
                     inter.className,
                     "order-2 w-full text-[15px] font-medium leading-relaxed sm:text-base lg:text-[1.2rem] lg:leading-[1.7rem]",
-                    useSoftHeroText ? "text-[#383a3e]" : "text-foreground",
+                    darkPhoto ? "text-white" : useSoftHeroText ? "text-[#383a3e]" : "text-foreground",
                   )}
                 >
                   <LocalizedText es={summaryEs} en={summaryEn} />
@@ -251,6 +264,7 @@ export function ServiceHeroBanner({
   breadcrumbClassName,
   className,
   wizardHref,
+  darkPhoto = false,
 }: Props) {
   const content = resolveServiceHeroContent({
     mobileUrl: bannerMobileUrl,
@@ -270,6 +284,12 @@ export function ServiceHeroBanner({
     >
       <div className="relative w-full md:hidden">
         <ServiceHeroMobileImage src={content.mobileSrc} />
+        {darkPhoto ? (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 z-[5] bg-gradient-to-b from-black/70 via-black/45 to-black/10"
+          />
+        ) : null}
         <HeroBannerOverlay
           breadcrumbItems={breadcrumbItems}
           breadcrumbClassName={breadcrumbClassName}
@@ -281,6 +301,7 @@ export function ServiceHeroBanner({
           usingDefaults={content.usingDefaults}
           textAlign={resolvedAlign}
           wizardHref={wizardHref}
+          darkPhoto={darkPhoto}
         />
       </div>
 
@@ -312,6 +333,12 @@ export function ServiceHeroBanner({
           className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] hidden h-14 bg-gradient-to-b from-transparent via-background/32 to-background lg:block"
           aria-hidden
         />
+        {darkPhoto ? (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 z-[5] bg-gradient-to-r from-black/70 via-black/45 to-black/5"
+          />
+        ) : null}
         <HeroBannerOverlay
           breadcrumbItems={breadcrumbItems}
           breadcrumbClassName={breadcrumbClassName}
@@ -319,6 +346,7 @@ export function ServiceHeroBanner({
           serviceNameEn={serviceNameEn}
           summaryEs={content.summaryEs}
           summaryEn={content.summaryEn}
+          darkPhoto={darkPhoto}
           contentOffsetClass={
             content.usingDefaults || resolvedAlign === "center"
               ? "pt-[1%] lg:pt-[1.5%]"
