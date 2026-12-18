@@ -640,7 +640,7 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
       startOverTimerRef.current = setTimeout(() => {
         setConfirmingStartOver(false);
         startOverTimerRef.current = null;
-      }, 4000);
+      }, 10000);
       return;
     }
     startOver();
