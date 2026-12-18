@@ -586,8 +586,8 @@ export function StoreChatWidget() {
           aria-label={t("storefront.chat.title")}
           className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] top-[calc(3.25rem+env(safe-area-inset-top))] z-[9000] flex max-h-[100dvh] flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-2xl sm:inset-x-auto sm:bottom-6 sm:right-6 sm:top-auto sm:h-[min(600px,calc(100dvh-7rem))] sm:w-[380px]"
         >
-          <header className="flex shrink-0 items-center gap-2 bg-primary px-3 py-3 text-primary-foreground sm:gap-3 sm:px-4">
-            <OwlChatIcon className="h-8 w-8 shrink-0" />
+          <header className="flex shrink-0 items-center gap-1.5 bg-primary px-3 py-3 text-primary-foreground">
+            <OwlChatIcon className="h-7 w-7 shrink-0" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-bold leading-tight">
                 {t("storefront.chat.title")}
@@ -600,7 +600,7 @@ export function StoreChatWidget() {
               href={WHATSAPP_BASE}
               target="_blank"
               rel="noreferrer"
-              className="shrink-0 whitespace-nowrap rounded-full bg-white/15 px-3 py-1.5 text-xs font-semibold transition hover:bg-white/25"
+              className="shrink-0 whitespace-nowrap rounded-full bg-white/15 px-2.5 py-1.5 text-[11px] font-semibold transition hover:bg-white/25"
             >
               {/*
                 El panel mide 380px fijos: la etiqueta larga se
@@ -626,7 +626,7 @@ export function StoreChatWidget() {
                 }}
                 aria-label={t("storefront.chat.clearAria")}
                 title={t("storefront.chat.clearAria")}
-                className="shrink-0 rounded-full p-1 transition hover:bg-white/15"
+                className="shrink-0 rounded-full p-0.5 transition hover:bg-white/15"
               >
                 <Trash2 className="h-5 w-5" aria-hidden />
               </button>
@@ -635,7 +635,7 @@ export function StoreChatWidget() {
               type="button"
               onClick={() => setOpen(false)}
               aria-label={t("storefront.chat.closeAria")}
-              className="shrink-0 rounded-full p-1 transition hover:bg-white/15"
+              className="shrink-0 rounded-full p-0.5 transition hover:bg-white/15"
             >
               <X className="h-5 w-5" aria-hidden />
             </button>
