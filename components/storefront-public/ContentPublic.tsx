@@ -378,6 +378,7 @@ export async function ServiceDetailPublic({
         breadcrumbItems={breadcrumbItems}
         breadcrumbClassName={inter.className}
         wizardHref={wizardHref}
+        darkPhoto={service.slug === "sistemas-de-audio"}
       />
 
       <div className="relative z-10 w-full max-lg:-mt-4 max-lg:pb-8 lg:z-20 lg:-mt-12 lg:mx-auto lg:max-w-7xl lg:px-8 lg:pb-12">
