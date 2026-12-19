@@ -252,24 +252,59 @@ function roundMoney(n: number): number {
  * marcas conservan su envío actual). Sin envío gratis en ningún producto
  * CAME, con la misma tarifa para compañía y público:
  * - Paquetería (productos normales y repuestos): 10% del monto de esos
- *   productos, mínimo $14.99, sin máximo.
- * - Motores y operadores: $69 por pedido (una sola vez si hay al menos uno).
- * - Barreras: $299 por unidad. Torniquetes: sencillo $499, doble $799,
- *   de cintura $199, por unidad. Bolardos: $499 por unidad.
+ *   productos, mínimo $14.99, sin máximo, por pedido (sin descuento por
+ *   unidades).
+ * - Equipos de flete (motores, barreras, torniquetes y bolardos): tarifa
+ *   POR UNIDAD con descuento por unidades dentro de cada grupo: la
+ *   primera unidad paga su flete completo y de la segunda en adelante
+ *   cada unidad paga 15% menos. Motores $69, barreras $299, torniquete
+ *   sencillo $499, doble $799, de cintura $199, bolardos $499.
  * En pedidos mixtos, la porción NO CAME se calcula con el motor de siempre
  * sobre su propio subtotal (tramos de compañía y gratis desde $1,000, o
  * gratis de cliente final desde $149, según la audiencia).
  */
 const CAME_FREIGHT_PER_UNIT: Partial<Record<CameShippingGroup, number>> = {
+  motores: 69,
   barreras: 299,
   torniquete_sencillo: 499,
   torniquete_doble: 799,
   torniquete_cintura: 199,
   bolardos: 499,
 };
-const CAME_MOTOR_FLAT_PER_ORDER = 69;
+/** De la segunda unidad en adelante, cada unidad paga 15% menos de flete. */
+const CAME_EXTRA_UNIT_FACTOR = 0.85;
 const CAME_PARCEL_RATE = 0.1;
 const CAME_PARCEL_MIN = 14.99;
+
+/** Flete de un grupo de equipo: 1ª unidad completa, extras al 85%. */
+export function cameFreightForGroup(
+  group: CameShippingGroup,
+  totalQty: number,
+): number {
+  const fee = CAME_FREIGHT_PER_UNIT[group];
+  if (!fee || totalQty <= 0) return 0;
+  return roundMoney(fee + fee * CAME_EXTRA_UNIT_FACTOR * (totalQty - 1));
+}
+
+/** Ahorro por el descuento de unidades (15% desde la 2ª) en las líneas CAME. */
+export function computeCameFreightSavings(
+  lines: ShippingQuoteLineInput[],
+): number {
+  const freightQty = new Map<CameShippingGroup, number>();
+  for (const line of lines) {
+    const qty = Math.max(0, Math.floor(line.quantity));
+    if (qty <= 0) continue;
+    const group = resolveCameShippingGroup(line.brandSlug, line.sku);
+    if (!group || group === "paqueteria") continue;
+    freightQty.set(group, (freightQty.get(group) ?? 0) + qty);
+  }
+  let savings = 0;
+  for (const [group, qty] of freightQty) {
+    const fee = CAME_FREIGHT_PER_UNIT[group] ?? 0;
+    if (qty > 1) savings += fee * (1 - CAME_EXTRA_UNIT_FACTOR) * (qty - 1);
+  }
+  return roundMoney(savings);
+}
 
 function isCameLine(line: ShippingQuoteLineInput): boolean {
   return line.brandSlug === "came";
@@ -285,8 +320,7 @@ export function computeCameShippingBase(
   lines: ShippingQuoteLineInput[],
 ): number {
   let parcelAmount = 0;
-  let hasMotor = false;
-  let freight = 0;
+  const freightQty = new Map<CameShippingGroup, number>();
   for (const line of lines) {
     const qty = Math.max(0, Math.floor(line.quantity));
     if (qty <= 0) continue;
@@ -294,13 +328,14 @@ export function computeCameShippingBase(
       resolveCameShippingGroup(line.brandSlug, line.sku) ?? "paqueteria";
     if (group === "paqueteria") {
       parcelAmount += lineAmount(line);
-    } else if (group === "motores") {
-      hasMotor = true;
     } else {
-      freight += (CAME_FREIGHT_PER_UNIT[group] ?? 0) * qty;
+      freightQty.set(group, (freightQty.get(group) ?? 0) + qty);
     }
   }
-  let total = freight + (hasMotor ? CAME_MOTOR_FLAT_PER_ORDER : 0);
+  let total = 0;
+  for (const [group, qty] of freightQty) {
+    total += cameFreightForGroup(group, qty);
+  }
   if (parcelAmount > 0) {
     total += Math.max(
       CAME_PARCEL_MIN,
@@ -383,6 +418,7 @@ function calculateCameSplit(
       ...otherSurcharges.lines,
     ],
     messageKey: freeApplied ? "shipping.quote.freeShippingApplied" : null,
+    cameFreightSavings: computeCameFreightSavings(cameLines),
   };
 }
 

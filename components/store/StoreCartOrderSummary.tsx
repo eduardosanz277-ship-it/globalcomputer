@@ -742,6 +742,14 @@ export function StoreCartOrderSummary({
                 {formatUsd(shippingTotal)}
               </CartAmountValue>
             </div>
+            {(shippingQuote?.cameFreightSavings ?? 0) > 0 ? (
+              <p className="text-xs leading-relaxed font-medium text-primary">
+                {t("storefront.cart.cameFreightSavingsNote").replace(
+                  "{amount}",
+                  formatUsd(shippingQuote?.cameFreightSavings ?? 0),
+                )}
+              </p>
+            ) : null}
             <p className="text-xs leading-relaxed text-muted-foreground">
               {t("storefront.cart.shippingEstimateNote")}
             </p>

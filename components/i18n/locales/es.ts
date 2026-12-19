@@ -1069,6 +1069,8 @@ export const es = {
       shippingBaseLabel: "Envío base",
       shippingEstimateNote:
         "Envío estimado: el costo final se calcula al pagar según el transportista (UPS Ground o USPS Ground Advantage).",
+      cameFreightSavingsNote:
+        "Ya incluye el 15% de descuento de envío desde la segunda unidad en equipos CAME (ahorras {amount}).",
       shippingSurchargeLabel: "Recargo productos especiales",
       shippingTotalLabel: "Envío total",
       shippingFreeLabel: "Envío gratis",
@@ -1153,17 +1155,17 @@ export const es = {
         "Entrega estimada: de 3 a 10 días hábiles una vez procesada la orden",
       cameShippingParcel:
         "Envío: 10% del total de estos productos, mínimo $14.99. Este producto no tiene envío gratis.",
-      cameShippingMotors: "Envío: $69 por pedido. Sin envío gratis.",
+      cameShippingMotors: "Envío: $69 por motor. Desde la segunda unidad, 15% menos de envío en cada una. Sin envío gratis.",
       cameShippingBarriers:
-        "Envío por flete: $299 por barrera. Entrega a pie de camión, coordinamos la cita contigo. Sin envío gratis.",
+        "Envío por flete: $299 por barrera. Desde la segunda unidad, 15% menos de envío en cada una. Entrega a pie de camión, coordinamos la cita contigo. Sin envío gratis.",
       cameShippingTurnstileSingle:
-        "Envío por flete: $499 por unidad. Sin envío gratis.",
+        "Envío por flete: $499 por unidad. Desde la segunda unidad, 15% menos de envío en cada una. Sin envío gratis.",
       cameShippingTurnstileDouble:
-        "Envío por flete: $799 por unidad. Sin envío gratis.",
+        "Envío por flete: $799 por unidad. Desde la segunda unidad, 15% menos de envío en cada una. Sin envío gratis.",
       cameShippingTurnstileWaist:
-        "Envío por flete: $199 por unidad. Sin envío gratis.",
+        "Envío por flete: $199 por unidad. Desde la segunda unidad, 15% menos de envío en cada una. Sin envío gratis.",
       cameShippingBollards:
-        "Envío por flete: $499 por unidad. Sin envío gratis.",
+        "Envío por flete: $499 por unidad. Desde la segunda unidad, 15% menos de envío en cada una. Sin envío gratis.",
       priceByProfile: "Precio según tu perfil ({tier}). Incluye descuento aplicable si corresponde.",
       shopPayInstallments: "o 4 pagos sin intereses de {amount} con Shop Pay",
       colorLabel: "Color",

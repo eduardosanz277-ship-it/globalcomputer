@@ -110,4 +110,10 @@ export type ShippingQuote = {
   matchedRateId: string | null;
   surchargeLines: ShippingQuoteBreakdownLine[];
   messageKey: string | null;
+  /**
+   * Ahorro ya aplicado por el descuento CAME de flete (15% desde la
+   * segunda unidad por grupo de equipo). 0/ausente si no aplica; el
+   * carrito lo muestra como nota junto al envío.
+   */
+  cameFreightSavings?: number;
 };
