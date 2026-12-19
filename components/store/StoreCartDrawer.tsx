@@ -66,6 +66,8 @@ export function StoreCartDrawer({
   const showCartReady = drawerActive && !loading && !loadError;
   const showAddressStep =
     showCartReady && step === "address" && !productsLoadFailed;
+  /** Paso del carrito visible: el contenido va en zonas con scroll propio. */
+  const showCartStep = showCartReady && step === "cart";
 
   useEffect(() => {
     if (!open) setStep("cart");
@@ -92,6 +94,18 @@ export function StoreCartDrawer({
    * llegar a sus productos con scroll. Con dvh el panel mide exactamente
    * lo visible. El `pb-8` del contenido da aire al final del scroll para
    * que el último recomendado no quede pegado al borde del pie fijo.
+   *
+   * Zonas con scroll propio (revisión UX 2026-12-18, segundo defecto de
+   * Jose con video): con un solo scroll, bajar a «Completa tu compra»
+   * escondía los artículos del carrito. En el paso del carrito el área
+   * de contenido deja de scrollear como bloque (`py-0`, raíz `h-full`) y
+   * se reparte en zonas: artículos en su zona visible (con su propio
+   * scroll interno solo si la lista es larga, tope 42% del alto),
+   * «Vaciar carrito» fijo entre zonas, y «Completa tu compra» en una
+   * zona con scroll independiente que ocupa el resto. Así, con un
+   * artículo, el artículo y los recomendados conviven en pantalla y
+   * explorar los recomendados no esconde el carrito. El pie con
+   * totales y botones ya era fijo en el SlideOver y no se toca.
    */
   return (
     <SlideOver
@@ -114,7 +128,9 @@ export function StoreCartDrawer({
           ? t("storefront.cart.quoteAddressTitle")
           : t("storefront.cart.drawerContentAria")
       }
-      contentClassName="bg-muted/90 py-3 pb-8"
+      contentClassName={
+        showCartStep ? "bg-muted/90 py-0" : "bg-muted/90 py-3 pb-8"
+      }
       footer={
         isCartEmpty || productsLoadFailed || showCartLoading ? null : showAddressStep ? (
           <SlideOverFooter className="flex-col items-stretch gap-0 border-t-0 bg-muted/10 px-4 pb-5 pt-4">
@@ -218,29 +234,33 @@ export function StoreCartDrawer({
           />
         </div>
       ) : (
-        <div className="space-y-2.5">
-          <StoreCartLineItems
-            items={items}
-            productsById={productsById}
-            loading={false}
-            mutationPending={mutationPending}
-            summaryPending={summaryPending}
-            runCartMutation={runCartMutation}
-            tier={tier}
-            dense
-            onProductNavigate={handleClose}
-          />
-          <div className="flex justify-end px-1 pt-0.5">
+        <div className="flex h-full min-h-0 flex-col gap-2.5 py-3">
+          <div className="max-h-[42%] shrink overflow-y-auto overscroll-y-contain">
+            <StoreCartLineItems
+              items={items}
+              productsById={productsById}
+              loading={false}
+              mutationPending={mutationPending}
+              summaryPending={summaryPending}
+              runCartMutation={runCartMutation}
+              tier={tier}
+              dense
+              onProductNavigate={handleClose}
+            />
+          </div>
+          <div className="flex shrink-0 justify-end px-1">
             <StoreCartClearButton runCartMutation={runCartMutation} />
           </div>
-          <StoreCartCompatibles
-            items={items}
-            tier={tier}
-            enabled={drawerActive}
-            onProductNavigate={handleClose}
-            maxVisible={3}
-            notifyAdded={false}
-          />
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain pb-2">
+            <StoreCartCompatibles
+              items={items}
+              tier={tier}
+              enabled={drawerActive}
+              onProductNavigate={handleClose}
+              maxVisible={3}
+              notifyAdded={false}
+            />
+          </div>
         </div>
       )}
     </SlideOver>
