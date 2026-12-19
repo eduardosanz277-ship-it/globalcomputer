@@ -6,6 +6,17 @@ import {
   matchPublicStorefrontPath,
   type PublicStorefrontRoute,
 } from "./lib/public-cache-routing";
+import {
+  SHOPIFY_HANDLE_REDIRECTS,
+  SHOPIFY_HANDLE_REDIRECT_ALIASES,
+} from "./lib/shopify-handle-redirects";
+
+/** Tabla completa handle → slug: la generada del cruce verificado más
+ * los alias manuales documentados al final de ese archivo. */
+const HANDLE_REDIRECTS: Readonly<Record<string, string>> = {
+  ...SHOPIFY_HANDLE_REDIRECTS,
+  ...SHOPIFY_HANDLE_REDIRECT_ALIASES,
+};
 
 /**
  * Etapas del proyecto de caché de borde (2026-12-12) con rutas ya
@@ -76,6 +87,37 @@ export async function proxy(request: NextRequest) {
   // conservando la query. Las rutas ya en minúsculas no se tocan y los
   // estáticos quedan fuera por el matcher.
   const { pathname } = request.nextUrl;
+
+  // Handles de Shopify → slug web (2026-12-19): el feed de Google
+  // Merchant Center enlaza cada producto con su handle de Shopify
+  // (/products/<handle>), pero 1,466 productos viven en la web con un
+  // slug distinto, así que ese enlace devolvía 404 y alimentaba la
+  // suspensión por «información engañosa». Aquí cada handle conocido
+  // redirige 308 a la ficha real del mismo producto ANTES de cualquier
+  // otra regla (incluida la de minúsculas, para resolver en un solo
+  // salto también los 4 handles con caracteres no-ASCII, cuyo path
+  // llega percent-codificado y se decodifica para la búsqueda).
+  // La tabla se genera desde el cruce verificado Shopify x Supabase
+  // (lib/shopify-handle-redirects.ts); un handle que no está en la
+  // tabla sigue el flujo normal sin tocar.
+  const productSegment = /^\/products\/([^/]+)$/.exec(pathname);
+  if (productSegment) {
+    const rawSegment = productSegment[1];
+    let decodedSegment = rawSegment;
+    try {
+      decodedSegment = decodeURIComponent(rawSegment);
+    } catch {
+      // Segmento con codificación inválida: se busca tal cual llegó.
+    }
+    const targetSlug =
+      HANDLE_REDIRECTS[decodedSegment] ?? HANDLE_REDIRECTS[rawSegment];
+    if (targetSlug) {
+      const url = request.nextUrl.clone();
+      url.pathname = `/products/${targetSlug}`;
+      return NextResponse.redirect(url, 308);
+    }
+  }
+
   const lowerPathname = pathname.toLowerCase();
   if (lowerPathname !== pathname) {
     const url = request.nextUrl.clone();
