@@ -81,6 +81,18 @@ export function StoreCartDrawer({
     onClose();
   }
 
+  /**
+   * Altura del panel (revisión UX 2026-12-18, defecto reportado por Jose
+   * en su teléfono): `h-dvh` en vez del `h-full` del SlideOver. En el
+   * navegador móvil el 100% se mide contra el viewport de layout, que
+   * puede ser más alto que el área visible con las barras del navegador,
+   * y la columna (encabezado / scroll / pie fijo) se repartía sobre esa
+   * altura fantasma: el pie fijo caía encima del final del contenido y
+   * la sección «Completa tu compra» quedaba tapada a mitad, sin forma de
+   * llegar a sus productos con scroll. Con dvh el panel mide exactamente
+   * lo visible. El `pb-8` del contenido da aire al final del scroll para
+   * que el último recomendado no quede pegado al borde del pie fijo.
+   */
   return (
     <SlideOver
       open={open}
@@ -96,13 +108,13 @@ export function StoreCartDrawer({
           ? t("storefront.cart.quoteAddressDescription")
           : t("storefront.cart.drawerDescription")
       }
-      panelClassName="z-[100] w-full sm:max-w-md"
+      panelClassName="z-[100] h-dvh w-full sm:max-w-md"
       contentAriaLabel={
         showAddressStep
           ? t("storefront.cart.quoteAddressTitle")
           : t("storefront.cart.drawerContentAria")
       }
-      contentClassName="bg-muted/90 py-3"
+      contentClassName="bg-muted/90 py-3 pb-8"
       footer={
         isCartEmpty || productsLoadFailed || showCartLoading ? null : showAddressStep ? (
           <SlideOverFooter className="flex-col items-stretch gap-0 border-t-0 bg-muted/10 px-4 pb-5 pt-4">

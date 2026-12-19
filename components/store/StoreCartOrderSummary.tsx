@@ -391,7 +391,7 @@ export function StoreCartOrderSummary({
       size={variant === "page" ? "lg" : "default"}
       className={cn(
         "w-full rounded-xl",
-        variant === "drawer" && "h-8 sm:flex-1",
+        variant === "drawer" && "h-8 max-sm:px-2 max-sm:text-[13px] sm:flex-1",
         variant === "page" && "md:flex-1 lg:h-10 lg:flex-none lg:w-full",
       )}
       disabled={checkoutDisabled}
@@ -510,7 +510,7 @@ export function StoreCartOrderSummary({
         size={variant === "page" ? "lg" : "default"}
         className={cn(
           "w-full gap-2 rounded-xl",
-          variant === "drawer" && "sm:flex-1",
+          variant === "drawer" && "max-sm:px-2 max-sm:text-[13px] sm:flex-1",
           variant === "page" && "md:flex-1 lg:h-10 lg:flex-none lg:w-full",
         )}
         disabled={quoteDisabled}
@@ -843,11 +843,20 @@ export function StoreCartOrderSummary({
       ) : null}
 
       {variant === "drawer" && items.length > 0 ? (
-        <div className="flex flex-col gap-2">
+        /**
+         * Acciones del pie fijo en rejilla 2×2 en el teléfono (revisión
+         * UX 2026-12-18): apiladas en columna el pie medía ~430 px y
+         * dejaba una rendija de scroll de ~150-230 px donde la sección
+         * «Completa tu compra» solo asomaba el título, tapada por el pie.
+         * En rejilla el bloque baja a la mitad y el área con scroll
+         * recupera el espacio para ver y alcanzar los recomendados.
+         * Desde `sm` vuelve la columna de siempre.
+         */
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-col">
           <Button
             type="button"
             variant="outline"
-            className="h-8 w-full rounded-xl"
+            className="h-8 w-full rounded-xl max-sm:px-2 max-sm:text-[13px]"
             onClick={onContinueShopping}
           >
             {t("storefront.cart.continueShopping")}
@@ -856,7 +865,7 @@ export function StoreCartOrderSummary({
           <Button
             type="button"
             variant="outline"
-            className="h-8 w-full gap-2 rounded-xl"
+            className="h-8 w-full gap-2 rounded-xl max-sm:px-2 max-sm:text-[13px] [&_svg]:max-sm:hidden"
             disabled={
               loading ||
               items.length === 0 ||
@@ -884,7 +893,7 @@ export function StoreCartOrderSummary({
             onClick={onContinueShopping}
             className={cn(
               buttonVariants({ variant: "outline" }),
-              "h-8 w-full rounded-xl",
+              "h-8 w-full rounded-xl max-sm:px-2 max-sm:text-[13px]",
             )}
           >
             {t("storefront.cart.viewFullCart")}
