@@ -114,8 +114,35 @@ export function StorefrontComparePage() {
     return seen;
   }, [columns]);
 
-  const labelCell = "sticky left-0 z-10 bg-card px-3 py-2.5 text-left align-top text-[13px] font-medium text-muted-foreground";
-  const valueCell = "px-3 py-2.5 align-top text-sm text-foreground";
+  const labelCell = "sticky left-0 z-10 bg-card px-2 py-2.5 text-left align-top text-[12px] font-medium text-muted-foreground [overflow-wrap:break-word] shadow-[1px_0_0_0_#d8d8d9] sm:px-3 sm:text-[13px]";
+  const valueCell = "min-w-0 px-2 py-2.5 align-top text-[13px] text-foreground [overflow-wrap:break-word] sm:px-3 sm:text-sm";
+
+  /**
+   * Anchos deterministas de la tabla (corrección UX 2026-12-18, defecto
+   * vivo de Jose con video): el layout automático anterior sumaba el
+   * min-w-[220px] de cada producto más la columna de etiquetas a su
+   * ancho de contenido, unos 620 px con solo 2 productos, así que en el
+   * teléfono la tabla nacía desbordada, la primera columna quedaba
+   * fuera de pantalla y los valores largos se montaban sobre la
+   * columna vecina. Ahora la tabla es `table-fixed` con colgroup:
+   * con 1-2 productos cabe completa en el ancho disponible (etiquetas
+   * ~27 %, productos se reparten el resto) y con 3-4 pasa a un ancho
+   * mínimo por columna con scroll horizontal controlado dentro de la
+   * tarjeta y la columna de etiquetas fija (sticky) encima.
+   */
+  const productCount = columns.length;
+  const fitsViewport = productCount <= 2;
+  const labelColWidth = fitsViewport
+    ? productCount === 1
+      ? "30%"
+      : "27%"
+    : "104px";
+  const productColWidth = fitsViewport
+    ? `${(100 - parseFloat(labelColWidth)) / Math.max(productCount, 1)}%`
+    : "168px";
+  const tableMinWidth = fitsViewport
+    ? undefined
+    : 104 + productCount * 168;
 
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:py-10">
@@ -154,8 +181,22 @@ export function StorefrontComparePage() {
             </p>
           ) : null}
 
-          <div className="mt-6 overflow-x-auto rounded-2xl border border-border bg-card shadow-sm">
-            <table className="w-full border-collapse">
+          <div className="mt-6 overflow-x-auto overscroll-x-contain rounded-2xl border border-border bg-card shadow-sm">
+            <table
+              className="w-full table-fixed border-collapse"
+              style={
+                tableMinWidth ? { minWidth: `${tableMinWidth}px` } : undefined
+              }
+            >
+              <colgroup>
+                <col style={{ width: labelColWidth }} />
+                {columns.map((col) => (
+                  <col
+                    key={col.product.id}
+                    style={{ width: productColWidth }}
+                  />
+                ))}
+              </colgroup>
               <thead>
                 <tr className="border-b border-border">
                   <th className={cn(labelCell, "bg-card")} scope="col">
@@ -167,7 +208,7 @@ export function StorefrontComparePage() {
                     <th
                       key={col.product.id}
                       scope="col"
-                      className="min-w-[220px] px-3 py-3 align-top"
+                      className="min-w-0 px-2 py-3 align-top sm:px-3"
                     >
                       <div className="relative">
                         <button
@@ -186,14 +227,14 @@ export function StorefrontComparePage() {
                             alt={col.name}
                             width={160}
                             height={160}
-                            className="h-32 w-32 rounded-xl object-cover"
+                            className="h-20 w-20 max-w-full rounded-xl object-cover sm:h-32 sm:w-32"
                           />
                         ) : null}
                         <Link
                           href={`/products/${col.product.slug}`}
                           className="mt-2 block pr-7 text-left transition hover:text-primary"
                         >
-                          <span className="block text-sm font-semibold leading-snug text-foreground">
+                          <span className="block text-[13px] font-semibold leading-snug text-foreground [overflow-wrap:break-word] sm:text-sm">
                             {col.name}
                           </span>
                           <span className="mt-1 block text-[12px] font-medium text-primary">
