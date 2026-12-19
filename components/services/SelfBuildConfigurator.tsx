@@ -1784,12 +1784,18 @@ export function SelfBuildConfigurator() {
   ]);
 
   /**
-   * Una sección del formulario: su título, los productos reales
-   * para escoger directamente y, AL LADO (debajo en el móvil, en la
-   * misma pantalla siempre), su buscador por referencia. Agregar
-   * funciona igual desde la lista que desde el resultado de
-   * búsqueda: directo en la tarjeta, con cantidad, y el producto
-   * queda en «Tu sistema» sin cambiar de pantalla.
+   * Una sección del formulario: su título, su buscador por
+   * referencia AL LADO del título (visible al entrar en la sección,
+   * ANTES de la lista) y debajo los productos reales para escoger
+   * directamente. Orden fijada por Jose (2026-12-18, reafirmada el
+   * 2026-12-19 tras cazar en vivo la sección del hub sin buscador a
+   * la vista): el buscador iba DESPUÉS de la lista de 12 productos
+   * y quedaba fuera de pantalla, como si la sección no lo tuviera;
+   * ahora abre la sección en TODAS las secciones de los tres
+   * sistemas, porque todas pasan por aquí. Agregar funciona igual
+   * desde el resultado de búsqueda que desde la lista: directo en
+   * la tarjeta, con cantidad, y el producto queda en «Tu sistema»
+   * sin cambiar de pantalla.
    */
   const pickSection = (stepId: SelfBuildPickStepId) => {
     const text = pickStepText(stepId);
@@ -1802,18 +1808,18 @@ export function SelfBuildConfigurator() {
           </p>
         )}
         <div className="mt-4">
+          <h4 className="text-sm font-bold text-foreground">
+            {t("servicePage.selfBuild.sectionBrowse.searchTitle")}
+          </h4>
+          <div className="mt-2">{searchPanelFor(stepId)}</div>
+        </div>
+        <div className="mt-5 border-t border-border/60 pt-4">
           <StepBrowse
             stepId={stepId}
             itemByKey={itemByKey}
             onAdd={addProduct}
             onSetQty={setItemQty}
           />
-        </div>
-        <div className="mt-5 border-t border-border/60 pt-4">
-          <h4 className="text-sm font-bold text-foreground">
-            {t("servicePage.selfBuild.sectionBrowse.searchTitle")}
-          </h4>
-          <div className="mt-2">{searchPanelFor(stepId)}</div>
         </div>
       </section>
     );
