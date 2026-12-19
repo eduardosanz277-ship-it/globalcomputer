@@ -64,6 +64,8 @@ export async function POST(request: Request) {
         quantity: qty,
         shippingType: product.shipping_type ?? "standard",
         shippingSurchargePerUnit: product.shipping_surcharge_per_unit ?? 0,
+        brandSlug: product.brand_slug ?? null,
+        sku: product.sku ?? null,
         productName: storefrontProductDisplayName(product, locale),
         unitPrice: unit,
       });

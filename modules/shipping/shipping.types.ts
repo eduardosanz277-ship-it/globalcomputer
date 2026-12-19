@@ -63,6 +63,10 @@ export type ShippingQuoteLineInput = {
   quantity: number;
   shippingType: ProductShippingType;
   shippingSurchargePerUnit: number;
+  /** Marca del producto (slug): la tabla especial de envíos es SOLO CAME. */
+  brandSlug?: string | null;
+  /** SKU del producto: define el grupo de envío CAME cuando aplica. */
+  sku?: string | null;
   /** Nombre para el mensaje de cotización WhatsApp (opcional). */
   productName?: string;
   /** Precio unitario USD para el desglose WhatsApp (opcional). */

@@ -1142,6 +1142,19 @@ export const en = {
       paymentHoldNoticeShort: "Hold only, no charge until shipping",
       deliveryEstimate:
         "Estimated delivery: 3 to 10 business days once the order is processed",
+      cameShippingParcel:
+        "Shipping: 10% of these items' total, $14.99 minimum. This product has no free shipping.",
+      cameShippingMotors: "Shipping: $69 per order. No free shipping.",
+      cameShippingBarriers:
+        "Freight shipping: $299 per barrier. Curbside delivery, we schedule the appointment with you. No free shipping.",
+      cameShippingTurnstileSingle:
+        "Freight shipping: $499 per unit. No free shipping.",
+      cameShippingTurnstileDouble:
+        "Freight shipping: $799 per unit. No free shipping.",
+      cameShippingTurnstileWaist:
+        "Freight shipping: $199 per unit. No free shipping.",
+      cameShippingBollards:
+        "Freight shipping: $499 per unit. No free shipping.",
       priceByProfile:
         "Price based on your profile ({tier}). Includes any applicable discount.",
       shopPayInstallments:

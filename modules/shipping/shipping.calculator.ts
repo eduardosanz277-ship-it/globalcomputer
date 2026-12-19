@@ -1,4 +1,6 @@
 import { computeSiteOfferOnSubtotal } from "@/lib/site-offer-discount";
+import { resolveCameShippingGroup } from "./came-shipping-groups";
+import type { CameShippingGroup } from "./came-shipping-groups";
 import type {
   ShippingFreeSurchargeBehavior,
   ShippingOverLimitAction,
@@ -245,6 +247,145 @@ function roundMoney(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
 
+/**
+ * Tabla de envíos SOLO CAME (aprobada por Jose el 2026-12-19; las demás
+ * marcas conservan su envío actual). Sin envío gratis en ningún producto
+ * CAME, con la misma tarifa para compañía y público:
+ * - Paquetería (productos normales y repuestos): 10% del monto de esos
+ *   productos, mínimo $14.99, sin máximo.
+ * - Motores y operadores: $69 por pedido (una sola vez si hay al menos uno).
+ * - Barreras: $299 por unidad. Torniquetes: sencillo $499, doble $799,
+ *   de cintura $199, por unidad. Bolardos: $499 por unidad.
+ * En pedidos mixtos, la porción NO CAME se calcula con el motor de siempre
+ * sobre su propio subtotal (tramos de compañía y gratis desde $1,000, o
+ * gratis de cliente final desde $149, según la audiencia).
+ */
+const CAME_FREIGHT_PER_UNIT: Partial<Record<CameShippingGroup, number>> = {
+  barreras: 299,
+  torniquete_sencillo: 499,
+  torniquete_doble: 799,
+  torniquete_cintura: 199,
+  bolardos: 499,
+};
+const CAME_MOTOR_FLAT_PER_ORDER = 69;
+const CAME_PARCEL_RATE = 0.1;
+const CAME_PARCEL_MIN = 14.99;
+
+function isCameLine(line: ShippingQuoteLineInput): boolean {
+  return line.brandSlug === "came";
+}
+
+function lineAmount(line: ShippingQuoteLineInput): number {
+  const qty = Math.max(0, Math.floor(line.quantity));
+  return (Number(line.unitPrice) || 0) * qty;
+}
+
+/** Cargo base de la porción CAME (sin recargos por producto). */
+export function computeCameShippingBase(
+  lines: ShippingQuoteLineInput[],
+): number {
+  let parcelAmount = 0;
+  let hasMotor = false;
+  let freight = 0;
+  for (const line of lines) {
+    const qty = Math.max(0, Math.floor(line.quantity));
+    if (qty <= 0) continue;
+    const group =
+      resolveCameShippingGroup(line.brandSlug, line.sku) ?? "paqueteria";
+    if (group === "paqueteria") {
+      parcelAmount += lineAmount(line);
+    } else if (group === "motores") {
+      hasMotor = true;
+    } else {
+      freight += (CAME_FREIGHT_PER_UNIT[group] ?? 0) * qty;
+    }
+  }
+  let total = freight + (hasMotor ? CAME_MOTOR_FLAT_PER_ORDER : 0);
+  if (parcelAmount > 0) {
+    total += Math.max(
+      CAME_PARCEL_MIN,
+      roundMoney(parcelAmount * CAME_PARCEL_RATE),
+    );
+  }
+  return roundMoney(total);
+}
+
+/**
+ * Cotización con al menos una línea CAME: la porción CAME paga su tabla
+ * siempre (nunca gratis) y la porción restante paga el motor histórico
+ * calculado sobre SU subtotal, no sobre el total del pedido.
+ */
+function calculateCameSplit(
+  input: CalculateShippingInput,
+  cameLines: ShippingQuoteLineInput[],
+  otherLines: ShippingQuoteLineInput[],
+): ShippingQuote {
+  const totalSubtotal = roundMoney(input.subtotal);
+  const cameBase = computeCameShippingBase(cameLines);
+  const cameSurcharges = calculateShippingSurcharge(cameLines);
+  const cameAmount = roundMoney(cameLines.reduce((s, l) => s + lineAmount(l), 0));
+  const otherSubtotal = roundMoney(Math.max(0, totalSubtotal - cameAmount));
+
+  let baseRate = 0;
+  let matchedRateId: string | null = null;
+  let portionFree = false;
+  let otherSurcharges: { total: number; lines: ShippingQuote["surchargeLines"] } =
+    { total: 0, lines: [] };
+
+  if (otherLines.length > 0) {
+    portionFree =
+      input.audience === "client"
+        ? otherSubtotal >= RETAIL_FREE_SHIPPING_MIN_SUBTOTAL
+        : isFreeShipping(
+            otherSubtotal,
+            input.settings.freeShippingEnabled,
+            input.settings.freeShippingMinSubtotal,
+          );
+    const matched = portionFree
+      ? null
+      : findShippingRate(otherSubtotal, input.rates);
+    if (!portionFree && !matched) {
+      return {
+        ...emptyQuote("no_rate", "shipping.quote.noRate"),
+        subtotal: totalSubtotal,
+      };
+    }
+    baseRate = portionFree ? 0 : (matched?.cost ?? 0);
+    matchedRateId = matched?.id ?? null;
+    const s = calculateShippingSurcharge(otherLines);
+    otherSurcharges = applyFreeShippingSurchargeBehavior(
+      s.surchargesTotal,
+      s.surchargeLines,
+      portionFree,
+      input.settings.freeShippingSurchargeBehavior,
+    );
+  }
+
+  const surchargesTotal = roundMoney(
+    cameSurcharges.surchargesTotal + otherSurcharges.total,
+  );
+  const shippingTotal = roundMoney(cameBase + baseRate + surchargesTotal);
+  const freeApplied = portionFree && shippingTotal === 0;
+
+  return {
+    status: "ok",
+    subtotal: totalSubtotal,
+    baseRate: roundMoney(cameBase + baseRate),
+    surchargesTotal,
+    shippingTotal,
+    freeShippingApplied: freeApplied,
+    requiresQuote: false,
+    overLimitAction: null,
+    whatsappUrl: null,
+    matchedRateId,
+    surchargeLines: [
+      ...cameSurcharges.surchargeLines,
+      ...otherSurcharges.lines,
+    ],
+    messageKey: freeApplied ? "shipping.quote.freeShippingApplied" : null,
+  };
+}
+
 export type CalculateShippingInput = {
   subtotal: number;
   lines: ShippingQuoteLineInput[];
@@ -294,13 +435,19 @@ export function calculateShipping(input: CalculateShippingInput): ShippingQuote 
     freeShippingSurchargeBehavior,
   } = input.settings;
 
+  const cameLines = input.lines.filter(isCameLine);
+  const otherLines = input.lines.filter((l) => !isCameLine(l));
+
   /**
    * Cliente final (orden de Jose, 2026-12-05): nada de cotización manual.
    * Desde el umbral el envío es gratis, como en el checkout de Shopify, y
    * por debajo manda la estimación normal de tramos de más abajo.
+   * Con líneas CAME el atajo no aplica: la porción CAME nunca es gratis
+   * (tabla CAME del 2026-12-19) y manda el cálculo dividido de abajo.
    */
   if (
     input.audience === "client" &&
+    cameLines.length === 0 &&
     subtotal >= RETAIL_FREE_SHIPPING_MIN_SUBTOTAL
   ) {
     return {
@@ -352,6 +499,16 @@ export function calculateShipping(input: CalculateShippingInput): ShippingQuote 
       surchargeLines: [],
       messageKey: "shipping.quote.requiresQuote",
     };
+  }
+
+  /**
+   * Pedido con productos CAME (tras el tope de cotización manual de
+   * compañía, que se sigue evaluando sobre el total): la porción CAME
+   * paga su tabla y la porción no CAME paga el motor histórico sobre su
+   * propio subtotal.
+   */
+  if (cameLines.length > 0) {
+    return calculateCameSplit(input, cameLines, otherLines);
   }
 
   const free = isFreeShipping(

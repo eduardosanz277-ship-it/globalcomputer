@@ -45,6 +45,7 @@ import { JudgemeReviewsSection } from "@/components/store/JudgemeReviewsSection"
 import type { JudgemeProductReviews } from "@/lib/judgeme/types";
 import { ProductTrustBar } from "@/components/store/ProductTrustBar";
 import { ProductPaymentHoldNotice } from "@/components/store/ProductPaymentHoldNotice";
+import { ProductCameShippingNote } from "@/components/store/ProductCameShippingNote";
 import { ProductDeliveryEstimate } from "@/components/store/ProductDeliveryEstimate";
 import { ProductStickyBuyBar } from "@/components/store/ProductStickyBuyBar";
 import { StorefrontColorSelector } from "@/components/store/StorefrontColorSelector";
@@ -1659,6 +1660,11 @@ export function StorefrontProductDetailView({
 
             <ProductPaymentHoldNotice className="mt-3" />
             <ProductDeliveryEstimate className="mt-2" />
+            <ProductCameShippingNote
+              brandSlug={product.brand_slug}
+              sku={selectedVariant ? selectedVariant.sku : product.sku}
+              className="mt-2"
+            />
           </div>
 
           <ProductTrustBar />

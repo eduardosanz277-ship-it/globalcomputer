@@ -1151,6 +1151,19 @@ export const es = {
       paymentHoldNoticeShort: "Solo retención, sin cobro hasta el despacho",
       deliveryEstimate:
         "Entrega estimada: de 3 a 10 días hábiles una vez procesada la orden",
+      cameShippingParcel:
+        "Envío: 10% del total de estos productos, mínimo $14.99. Este producto no tiene envío gratis.",
+      cameShippingMotors: "Envío: $69 por pedido. Sin envío gratis.",
+      cameShippingBarriers:
+        "Envío por flete: $299 por barrera. Entrega a pie de camión, coordinamos la cita contigo. Sin envío gratis.",
+      cameShippingTurnstileSingle:
+        "Envío por flete: $499 por unidad. Sin envío gratis.",
+      cameShippingTurnstileDouble:
+        "Envío por flete: $799 por unidad. Sin envío gratis.",
+      cameShippingTurnstileWaist:
+        "Envío por flete: $199 por unidad. Sin envío gratis.",
+      cameShippingBollards:
+        "Envío por flete: $499 por unidad. Sin envío gratis.",
       priceByProfile: "Precio según tu perfil ({tier}). Incluye descuento aplicable si corresponde.",
       shopPayInstallments: "o 4 pagos sin intereses de {amount} con Shop Pay",
       colorLabel: "Color",

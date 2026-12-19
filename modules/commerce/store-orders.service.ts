@@ -561,6 +561,9 @@ export async function createSiteOrder(
       quantity: item.qty,
       shippingType: product.shipping_type ?? "standard",
       shippingSurchargePerUnit: product.shipping_surcharge_per_unit ?? 0,
+      brandSlug: product.brand_slug ?? null,
+      sku: product.sku ?? null,
+      unitPrice,
     });
 
     return {
@@ -802,6 +805,8 @@ export async function createManualQuoteOrder(
       quantity: qty,
       shippingType: product.shipping_type ?? "standard",
       shippingSurchargePerUnit: product.shipping_surcharge_per_unit ?? 0,
+      brandSlug: product.brand_slug ?? null,
+      sku: product.sku ?? null,
       productName: storefrontProductDisplayName(product, locale),
       unitPrice,
     });

@@ -301,11 +301,14 @@ export async function createHostedCheckoutSession(
   }
 
   const shippingLines: ShippingQuoteLineInput[] = prepared.map(
-    ({ product, qty }) => ({
+    ({ product, qty, unitUsd }) => ({
       productId: product.id,
       quantity: qty,
       shippingType: product.shipping_type ?? "standard",
       shippingSurchargePerUnit: product.shipping_surcharge_per_unit ?? 0,
+      brandSlug: product.brand_slug ?? null,
+      sku: product.sku ?? null,
+      unitPrice: unitUsd,
     }),
   );
   const shippingQuote = await quoteShippingService({

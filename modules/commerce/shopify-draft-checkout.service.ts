@@ -208,6 +208,8 @@ export async function createDraftOrderForBuyer(input: {
       quantity: line.qty,
       shippingType: product.shipping_type ?? "standard",
       shippingSurchargePerUnit: product.shipping_surcharge_per_unit ?? 0,
+      brandSlug: product.brand_slug ?? null,
+      sku: line.variantSku ?? product.sku ?? null,
       productName: storefrontProductDisplayName(product, locale),
       unitPrice: shippingUnit,
     });
