@@ -27,7 +27,7 @@ export type StorefrontCatalogScope =
   | { kind: "all" }
   | { kind: "featured" }
   | { kind: "offers" }
-  | { kind: "brand"; brandId: string }
+  | { kind: "brand"; brandId: string; brandSlug?: string }
   | { kind: "brand_type"; brandId: string; brandTypeId: string }
   | { kind: "category"; categoryId: string }
   | { kind: "subcategory"; subcategoryId: string }
@@ -953,6 +953,89 @@ export async function loadStorefrontCatalogPage(
       } catch (error) {
         console.error("[catalog] fallo el reorden por modelo exacto:", error);
       }
+    }
+  }
+  // Orden de vitrina de la marca CAME (orden de Jose, 2026-12-18):
+  // al entrar a la marca, lo primero que se ve es la AUTOMATIZACIÓN
+  // (portones, barreras, torniquetes, bolardos y puertas automáticas),
+  // después el resto de equipos y AL FINAL los repuestos, porque los
+  // ejecutivos de CAME revisan este catálogo y el río por defecto
+  // abría con las tarjetas técnicas de repuesto (597 de 1,251
+  // productos). Solo con el orden por defecto («relevance») y sin
+  // búsqueda escrita: si el visitante elige otro orden (precio,
+  // nombre, fecha) o busca un modelo, su elección manda. La
+  // clasificación sale del tipo de marca REAL de cada producto en la
+  // base (brand_types.slug): «portones», «barreras», «torniquetes»,
+  // «bolardos» y «puertas-automaticas» son automatización y
+  // «repuestos» es la división Spare Parts/Components. Dentro de
+  // cada grupo se conserva el orden de vitrina del RPC (estable).
+  // Como el RPC pagina antes de ordenar, se trae el conjunto
+  // filtrado completo en páginas de 100 (mismo patrón que el
+  // reorden por modelo exacto) y se pagina aquí.
+  if (
+    scope.kind === "brand" &&
+    scope.brandSlug === "came" &&
+    !query.q &&
+    effectiveSort === "relevance" &&
+    page.filteredCount > 1
+  ) {
+    const CAME_AUTOMATION_TYPE_SLUGS = new Set([
+      "portones",
+      "barreras",
+      "torniquetes",
+      "bolardos",
+      "puertas-automaticas",
+    ]);
+    const cameGroupOf = (p: StorefrontProduct): number => {
+      const typeSlug = p.brand_type_slug ?? "";
+      if (CAME_AUTOMATION_TYPE_SLUGS.has(typeSlug)) return 0;
+      if (typeSlug === "repuestos") return 2;
+      return 1;
+    };
+    try {
+      const PAGE = 100;
+      const pageCount = Math.ceil(page.filteredCount / PAGE);
+      const all: StorefrontProduct[] = [];
+      let consistent = true;
+      for (let p = 0; p < pageCount; p++) {
+        const chunk = await getCatalogPage({
+          ...scopeParams,
+          p_tier: priceTier,
+          p_locale: localeMatters ? locale : "es",
+          p_query: null,
+          p_brand_ids: nonEmpty(query.brandIds),
+          p_category_ids: nonEmpty(query.categoryIds),
+          p_specific_ids: nonEmpty(query.specificIds),
+          p_price_min: parseStorefrontCatalogPrice(query.priceMin),
+          p_price_max: parseStorefrontCatalogPrice(query.priceMax),
+          p_stock: nonEmpty(query.stock),
+          p_discount_only: query.discountOnly,
+          p_sort: effectiveSort,
+          p_page: p,
+          p_page_size: PAGE,
+        });
+        if (chunk.filteredCount !== page.filteredCount) {
+          consistent = false;
+          break;
+        }
+        all.push(...chunk.products);
+      }
+      if (consistent && all.length === page.filteredCount) {
+        const ordered = all
+          .map((p, i) => ({ p, i, g: cameGroupOf(p) }))
+          .sort((a, b) => a.g - b.g || a.i - b.i)
+          .map((x) => x.p);
+        const size = Math.min(Math.max(query.pageSize, 1), 100);
+        const last = Math.max(Math.ceil(ordered.length / size) - 1, 0);
+        const idx = Math.min(Math.max(query.page, 0), last);
+        effectivePage = {
+          products: ordered.slice(idx * size, (idx + 1) * size),
+          filteredCount: page.filteredCount,
+          pageIndex: idx,
+        };
+      }
+    } catch (error) {
+      console.error("[catalog] fallo el orden de vitrina CAME:", error);
     }
   }
   if (query.q && (page.filteredCount === 0 || lowCountRescue)) {

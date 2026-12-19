@@ -94,7 +94,7 @@ export async function PublicBrandPage({
 
   const priceTier = "client" as const;
   const rawCatalog = await loadStorefrontCatalogPage(
-    { kind: "brand", brandId: brand.id },
+    { kind: "brand", brandId: brand.id, brandSlug: brand.slug },
     pubPageSearchParams(page),
     priceTier,
     locale,

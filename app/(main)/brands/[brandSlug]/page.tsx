@@ -93,7 +93,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
   ]);
   const priceTier = resolveStorefrontPriceTier(user?.role);
   const catalog = await loadStorefrontCatalogPage(
-    { kind: "brand", brandId: brand.id },
+    { kind: "brand", brandId: brand.id, brandSlug: brand.slug },
     resolvedSearchParams ?? {},
     priceTier,
     locale,
