@@ -264,8 +264,14 @@ export const SELF_BUILD_ACCESS_STEPS: readonly SelfBuildStepId[] = [
  * La lista de pasos según los sistemas marcados: lugar y sistemas
  * siempre abren; cada sistema marcado aporta su secuencia en el
  * orden fijo (cámaras, alarmas, acceso); el resumen cierra.
+ *
+ * (Desde el rediseño de pantallas del 2026-12-18 esta lista ya NO
+ * es la que navega el cliente: vive `buildSelfBuildSteps` abajo,
+ * que devuelve PANTALLAS. La secuencia por componente se conserva
+ * aquí porque define el contenido de cada pantalla y el orden de
+ * sus secciones.)
  */
-export function buildSelfBuildSteps(
+export function buildSelfBuildStepSequence(
   systems: readonly SelfBuildSystem[],
 ): SelfBuildStepId[] {
   const steps: SelfBuildStepId[] = ["place", "systems"];
@@ -282,6 +288,86 @@ export function buildSelfBuildSteps(
   if (systems.includes("acceso")) steps.push(...SELF_BUILD_ACCESS_STEPS);
   steps.push("summary");
   return steps;
+}
+
+/* ------------- Pantallas del formulario (rediseño 2026-12-18) ------------- */
+
+/**
+ * Rediseño pedido por Jose (2026-12-18, reiterando una orden
+ * anterior que nunca se aplicó): el flujo deja de ser una cadena
+ * de 13+ pasos-buscador y pasa a ser un FORMULARIO ASISTIDO por
+ * pantallas. Cada pantalla agrupa componentes afines y cada
+ * sección muestra sus productos reales para escoger directamente
+ * (foto, precio, cantidad) CON su buscador por referencia al lado,
+ * en la misma pantalla: «Tipo formulario, cada producto con el
+ * buscador al lado». Nada de pasos que sean solo un buscador vacío.
+ *
+ * Las pantallas conservan la maquinaria de siempre (historial por
+ * paso, borrador, tira «Tu sistema», resumen y cotización): lo que
+ * cambia es cuántas pantallas hay y qué contiene cada una. Con
+ * solo alarmas el recorrido pasa de 13 pasos a 6 pantallas; con
+ * los tres sistemas, de 25 a 10.
+ */
+export type SelfBuildScreenId =
+  | "place"
+  | "systems"
+  | "cam-cameras"
+  | "cam-equipment"
+  | "alarm-core"
+  | "alarm-sensors"
+  | "alarm-alerts"
+  | "access-door"
+  | "access-extra"
+  | "summary";
+
+/**
+ * Secciones de productos de cada pantalla de equipos, en orden.
+ * Cada sección es un paso de equipos de siempre (su buscador y su
+ * filtro viven en SELF_BUILD_STEP_SEARCH) convertido en bloque del
+ * formulario: productos visibles para escoger + su buscador por
+ * referencia al lado. La pantalla de cámaras abre con el contador
+ * de cantidad y la de equipo de cámaras incluye el bloque de
+ * almacenamiento entre el grabador y los accesorios; esos dos
+ * bloques no son secciones de productos y los pinta el componente.
+ */
+export const SELF_BUILD_SCREEN_SECTIONS: Partial<
+  Record<SelfBuildScreenId, readonly SelfBuildPickStepId[]>
+> = {
+  "cam-cameras": ["cam-pick"],
+  "cam-equipment": ["cam-recorder", "cam-accessories"],
+  "alarm-core": ["alarm-panel", "alarm-contacts", "alarm-motion"],
+  "alarm-sensors": ["alarm-smoke", "alarm-flood", "alarm-glass"],
+  "alarm-alerts": [
+    "alarm-keypad",
+    "alarm-siren-indoor",
+    "alarm-siren-outdoor",
+    "alarm-other",
+  ],
+  "access-door": [
+    "access-controller",
+    "access-readers",
+    "access-locks",
+    "access-exit",
+  ],
+  "access-extra": ["access-credentials", "access-intercom", "access-other"],
+};
+
+/** Pantallas del recorrido según los sistemas marcados. */
+export function buildSelfBuildSteps(
+  systems: readonly SelfBuildSystem[],
+): SelfBuildScreenId[] {
+  const screens: SelfBuildScreenId[] = ["place", "systems"];
+  if (systems.includes("camaras")) {
+    screens.push("cam-cameras", "cam-equipment");
+  }
+  if (systems.includes("alarmas")) {
+    screens.push("alarm-core", "alarm-sensors", "alarm-alerts");
+  }
+  if (systems.includes("acceso")) {
+    screens.push("access-door", "access-extra");
+  }
+  screens.push("summary");
+  return screens;
 }
 
 /** Pasos que se resuelven buscando productos por referencia. */

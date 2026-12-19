@@ -477,7 +477,7 @@ export async function BuildSystemPublic() {
       </div>
       <div
         id="asistente-guiado"
-        className="mx-auto mt-6 max-w-3xl scroll-mt-24 px-4 pb-4 sm:px-6 lg:px-8"
+        className="mx-auto mt-6 max-w-3xl px-4 pb-4 sm:px-6 lg:px-8"
       >
         <BuildSystemWizard
           phoneDisplay={contact.phoneDisplay}

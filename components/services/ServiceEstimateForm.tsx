@@ -337,7 +337,7 @@ export function ServiceEstimateForm({
       id="estimado"
       aria-label={t("servicePage.estimate.title")}
       className={cn(
-        "w-full scroll-mt-28 px-4 py-8 sm:px-6 lg:px-0 lg:py-10",
+        "w-full px-4 py-8 sm:px-6 lg:px-0 lg:py-10",
         className,
       )}
     >

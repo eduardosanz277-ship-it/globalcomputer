@@ -926,7 +926,7 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
   return (
     <div
       ref={wizardTopRef}
-      className="scroll-mt-[calc(var(--site-header-height)+8px)] rounded-2xl border border-border/60 bg-card p-5 shadow-soft sm:scroll-mt-[calc(var(--site-header-height)+var(--site-back-band-height)+8px)] sm:p-8"
+      className="rounded-2xl border border-border/60 bg-card p-5 shadow-soft sm:p-8"
     >
       {/* Progreso */}
       <div className="flex items-center justify-between gap-4">

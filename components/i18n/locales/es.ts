@@ -532,6 +532,38 @@ export const es = {
         description:
           "Busca cada equipo por su referencia o modelo, agrégalo con su cantidad y mira el precio en vivo. Al final compras solo los equipos o nos pides la cotización de la instalación.",
       },
+      screens: {
+        camCamerasTitle: "Tus cámaras",
+        camCamerasDescription:
+          "Primero dinos cuántas cámaras necesitas y después escógelas aquí mismo: están los productos para elegir, y si conoces la referencia, su buscador está al lado.",
+        camEquipmentTitle: "Grabador, almacenamiento y accesorios",
+        camEquipmentDescription:
+          "Todo lo demás de tus cámaras en una sola pantalla: el grabador, el disco para guardar las grabaciones y los accesorios que falten.",
+        alarmCoreTitle: "El cerebro de tu alarma y sus sensores principales",
+        alarmCoreDescription:
+          "El panel o hub, los contactos de puertas y ventanas y los sensores de movimiento, en una sola pantalla: escoge de los productos o busca por referencia al lado de cada grupo.",
+        alarmSensorsTitle: "Sensores de humo, agua y cristal",
+        alarmSensorsDescription:
+          "Los sensores del ambiente de tu alarma en una sola pantalla: humo y calor, inundación y rotura de cristal. Todo es opcional, agrega solo lo que necesites.",
+        alarmAlertsTitle: "Teclado, sirenas y otros componentes",
+        alarmAlertsDescription:
+          "Lo que avisa y lo que completa tu alarma: el teclado, las sirenas de adentro y de afuera y los demás componentes. Todo es opcional.",
+        accessDoorTitle: "La puerta: control, lectores, cerraduras y salida",
+        accessDoorDescription:
+          "Todo lo de cada puerta en una sola pantalla: la controladora, los lectores, las cerraduras y los botones de salida. Escoge de los productos o busca por referencia al lado de cada grupo.",
+        accessExtraTitle: "Credenciales, intercomunicación y otros",
+        accessExtraDescription:
+          "Las credenciales de tu gente, la intercomunicación y los demás componentes del acceso, en una sola pantalla. Todo es opcional.",
+      },
+      sectionBrowse: {
+        title: "Productos para escoger",
+        count: "{count} productos",
+        loading: "Cargando productos…",
+        error: "No pudimos cargar los productos de esta parte. El buscador por referencia sigue disponible.",
+        empty: "No hay productos de esta parte en el catálogo ahora mismo. Si conoces la referencia, búscala aquí mismo y te la cotizamos.",
+        more: "Ver más productos",
+        searchTitle: "¿Conoces la referencia? Búscala aquí",
+      },
       steps: {
         camCountTitle: "¿Cuántas cámaras necesitas?",
         camCountDescription:

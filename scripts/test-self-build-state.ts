@@ -12,6 +12,8 @@ import {
   SELF_BUILD_DISK_OPTIONS,
   SELF_BUILD_STEP_SEARCH,
   buildSelfBuildSteps,
+  buildSelfBuildStepSequence,
+  SELF_BUILD_SCREEN_SECTIONS,
   classifyAccessComponent,
   classifyAlarmComponent,
   composeSelfBuildLead,
@@ -456,11 +458,22 @@ check(
     JSON.stringify(["place", "systems", "summary"]),
 );
 check(
-  "solo cámaras: la secuencia completa de Jose en orden",
+  "solo cámaras: pantallas agrupadas (rediseño 2026-12-18)",
   JSON.stringify(buildSelfBuildSteps(["camaras"])) ===
     JSON.stringify([
       "place",
       "systems",
+      "cam-cameras",
+      "cam-equipment",
+      "summary",
+    ]),
+);
+check(
+  "la secuencia por componente se conserva como contenido de las pantallas",
+  JSON.stringify(buildSelfBuildStepSequence(["camaras"])) ===
+    JSON.stringify([
+      "place",
+      "systems",
       "cam-count",
       "cam-pick",
       "cam-recorder",
@@ -470,53 +483,56 @@ check(
     ]),
 );
 check(
-  "solo alarmas: un paso por componente, como cámaras (Jose 2026-12-17)",
+  "solo alarmas: 6 pantallas en vez de los 13 pasos de antes (rediseño 2026-12-18)",
   JSON.stringify(buildSelfBuildSteps(["alarmas"])) ===
     JSON.stringify([
       "place",
       "systems",
-      "alarm-panel",
-      "alarm-contacts",
-      "alarm-motion",
-      "alarm-smoke",
-      "alarm-flood",
-      "alarm-glass",
-      "alarm-keypad",
-      "alarm-siren-indoor",
-      "alarm-siren-outdoor",
-      "alarm-other",
+      "alarm-core",
+      "alarm-sensors",
+      "alarm-alerts",
       "summary",
     ]),
 );
 check(
-  "solo acceso: un paso por componente, como cámaras y la alarma (Jose 2026-12-17)",
+  "las secciones de las pantallas de alarma cubren los 10 componentes en orden",
+  JSON.stringify([
+    ...(SELF_BUILD_SCREEN_SECTIONS["alarm-core"] ?? []),
+    ...(SELF_BUILD_SCREEN_SECTIONS["alarm-sensors"] ?? []),
+    ...(SELF_BUILD_SCREEN_SECTIONS["alarm-alerts"] ?? []),
+  ]) === JSON.stringify([...SELF_BUILD_ALARM_STEPS]),
+);
+check(
+  "solo acceso: pantallas agrupadas puerta + resto (rediseño 2026-12-18)",
   JSON.stringify(buildSelfBuildSteps(["acceso"])) ===
     JSON.stringify([
       "place",
       "systems",
-      "access-controller",
-      "access-readers",
-      "access-locks",
-      "access-exit",
-      "access-credentials",
-      "access-intercom",
-      "access-other",
+      "access-door",
+      "access-extra",
       "summary",
     ]),
 );
 check(
-  "los tres sistemas: cámaras, alarmas, acceso, en ese orden aunque se marquen al revés",
+  "las secciones de las pantallas de acceso cubren los 7 componentes en orden",
+  JSON.stringify([
+    ...(SELF_BUILD_SCREEN_SECTIONS["access-door"] ?? []),
+    ...(SELF_BUILD_SCREEN_SECTIONS["access-extra"] ?? []),
+  ]) === JSON.stringify([...SELF_BUILD_ACCESS_STEPS]),
+);
+check(
+  "los tres sistemas: 10 pantallas en vez de 25 pasos, en orden aunque se marquen al revés",
   JSON.stringify(buildSelfBuildSteps(["acceso", "alarmas", "camaras"])) ===
     JSON.stringify([
       "place",
       "systems",
-      "cam-count",
-      "cam-pick",
-      "cam-recorder",
-      "cam-storage",
-      "cam-accessories",
-      ...SELF_BUILD_ALARM_STEPS,
-      ...SELF_BUILD_ACCESS_STEPS,
+      "cam-cameras",
+      "cam-equipment",
+      "alarm-core",
+      "alarm-sensors",
+      "alarm-alerts",
+      "access-door",
+      "access-extra",
       "summary",
     ]),
 );

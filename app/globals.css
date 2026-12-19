@@ -1096,3 +1096,29 @@ summary:focus-visible,
   outline: 2px solid #357fd2;
   outline-offset: 2px;
 }
+
+/* Compensación ÚNICA contra la pila fija superior (corrección de
+   raíz del frente «las barras fijas tapan el contenido», reportado
+   por Jose en vivo el 2026-12-18 en «Arma tu sistema»: el comienzo
+   del paso quedaba bajo el encabezado fijo). Todo desplazamiento
+   programado (`scrollIntoView`) y todo salto por ancla del sitio
+   respeta el `scroll-padding-top` del contenedor raíz: la vista
+   aterriza siempre DEBAJO del encabezado fijo y, desde `sm`, de la
+   banda «Volver» pegajosa. Antes cada elemento compensaba por su
+   cuenta con `scroll-mt` sueltos de valores dispares (80, 96, 112,
+   120, 128 px…) que en varios casos eran MENORES que la pila real
+   (105 px en móvil) y dejaban títulos bajo la barra; esos márgenes
+   ya se retiraron de las vistas para no duplicar la compensación
+   (padding del contenedor y margen del destino se SUMAN). Las
+   alturas salen de las mismas variables que dimensionan la pila. */
+html {
+  scroll-padding-top: calc(var(--site-header-height) + 10px);
+}
+
+@media (min-width: 640px) {
+  html {
+    scroll-padding-top: calc(
+      var(--site-header-height) + var(--site-back-band-height) + 10px
+    );
+  }
+}

@@ -58,7 +58,7 @@ export function SiteFooter({
   return (
     <footer
       id="ayuda"
-      className="relative scroll-mt-32 border-t border-white/10 bg-[#141619] text-zinc-400 sm:scroll-mt-36"
+      className="relative border-t border-white/10 bg-[#141619] text-zinc-400"
     >
       <div
         className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/45 to-transparent"

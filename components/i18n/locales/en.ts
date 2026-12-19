@@ -527,6 +527,38 @@ export const en = {
         description:
           "Look up each piece of equipment by its reference or model, add it with its quantity and watch the live price. At the end, buy just the equipment or ask us for the installation quote.",
       },
+      screens: {
+        camCamerasTitle: "Your cameras",
+        camCamerasDescription:
+          "First tell us how many cameras you need, then pick them right here: the products are here to choose from, and if you know the reference, its search is right beside them.",
+        camEquipmentTitle: "Recorder, storage and accessories",
+        camEquipmentDescription:
+          "Everything else for your cameras on one screen: the recorder, the drive for your recordings and any accessories still missing.",
+        alarmCoreTitle: "Your alarm's brain and its main sensors",
+        alarmCoreDescription:
+          "The panel or hub, door and window contacts and motion sensors, all on one screen: pick from the products or search by reference beside each group.",
+        alarmSensorsTitle: "Smoke, water and glass sensors",
+        alarmSensorsDescription:
+          "Your alarm's ambient sensors on one screen: smoke and heat, flooding and glass break. Everything is optional, add only what you need.",
+        alarmAlertsTitle: "Keypad, sirens and other components",
+        alarmAlertsDescription:
+          "What alerts and what completes your alarm: the keypad, indoor and outdoor sirens and the remaining components. Everything is optional.",
+        accessDoorTitle: "The door: control, readers, locks and exit",
+        accessDoorDescription:
+          "Everything for each door on one screen: the controller, readers, locks and exit buttons. Pick from the products or search by reference beside each group.",
+        accessExtraTitle: "Credentials, intercom and more",
+        accessExtraDescription:
+          "Your people's credentials, intercom and the remaining access components, all on one screen. Everything is optional.",
+      },
+      sectionBrowse: {
+        title: "Products to choose from",
+        count: "{count} products",
+        loading: "Loading products…",
+        error: "We couldn't load this group's products. The reference search is still available.",
+        empty: "There are no products in this group in the catalog right now. If you know the reference, search for it right here and we'll quote it.",
+        more: "Show more products",
+        searchTitle: "Know the reference? Search it here",
+      },
       steps: {
         camCountTitle: "How many cameras do you need?",
         camCountDescription:

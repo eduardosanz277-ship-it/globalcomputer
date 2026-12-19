@@ -25,8 +25,11 @@ import {
 import { listProductVariantsByProductIds } from "@/modules/catalog/storefront-product-variants.service";
 import type { Locale } from "@/components/i18n/translations";
 import {
+  SELF_BUILD_STEP_SEARCH,
+  filterProductsForStep,
   normalizeReference,
   type SelfBuildFamily,
+  type SelfBuildPickStepId,
 } from "@/components/services/self-build";
 
 /** Categorías vigentes del catálogo (verificadas en Supabase). */
@@ -495,6 +498,56 @@ export async function browseBuildSystemProducts(
   return {
     products: await toBuildSystemProducts(hydrated, locale),
     total: count ?? ids.length,
+  };
+}
+
+/**
+ * Productos visibles de UNA sección del formulario «Ya sé lo que
+ * necesito» (rediseño de Jose, 2026-12-18: cada sección muestra sus
+ * productos para escoger, con su buscador por referencia al lado;
+ * nada de pasos que sean solo un buscador vacío). Son los productos
+ * reales del ámbito de la sección, filtrados por la MISMA regla que
+ * filtra su buscador (`filterProductsForStep`: familia y, en alarma
+ * y acceso, componente), ordenados con stock primero y precio
+ * descendente, paginados de 12 en 12. El filtro corre sobre las
+ * filas ligeras (nombre, referencia, categoría) y solo se hidratan
+ * los productos de la página que se sirve.
+ */
+export const SELF_BUILD_BROWSE_PAGE_SIZE = 12;
+
+const SELF_BUILD_BROWSE_CANDIDATE_LIMIT = 1200;
+
+export async function browseSelfBuildStepProducts(
+  step: SelfBuildPickStepId,
+  page: number,
+  locale: Locale,
+): Promise<{ products: BuildSystemProduct[]; total: number }> {
+  const config = SELF_BUILD_STEP_SEARCH[step];
+  const categories = SCOPE_CATEGORIES[config.scope];
+  const supabase = await getCatalogSupabase();
+  const { data, error } = await supabase
+    .from("products")
+    .select(CANDIDATE_SELECT)
+    .eq("active", true)
+    .in("category_id", categories)
+    .order("stock", { ascending: false })
+    .order("price_client", { ascending: false })
+    .limit(SELF_BUILD_BROWSE_CANDIDATE_LIMIT);
+  if (error) assertRemoteOk(error);
+  const rows = ((data ?? []) as unknown as CandidateRow[]).map((row) => ({
+    ...row,
+    family: FAMILY_BY_CATEGORY[row.category_id ?? ""] ?? "accesorios",
+  }));
+  const filtered = filterProductsForStep(rows, step);
+  const total = filtered.length;
+  const from = Math.max(0, page) * SELF_BUILD_BROWSE_PAGE_SIZE;
+  const pageRows = filtered.slice(from, from + SELF_BUILD_BROWSE_PAGE_SIZE);
+  const hydrated = await getStorefrontProductsInOrder(
+    pageRows.map((r) => r.id),
+  );
+  return {
+    products: await toBuildSystemProducts(hydrated, locale),
+    total,
   };
 }
 

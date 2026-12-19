@@ -68,6 +68,7 @@ import {
   SELF_BUILD_DRAFT_KEY,
   SELF_BUILD_MAX_ITEMS,
   SELF_BUILD_MAX_QTY,
+  SELF_BUILD_SCREEN_SECTIONS,
   SELF_BUILD_STEP_SEARCH,
   SELF_BUILD_SYSTEM_ORDER,
   buildSelfBuildSteps,
@@ -89,6 +90,7 @@ import {
   type SelfBuildDiskLine,
   type SelfBuildItem,
   type SelfBuildPickStepId,
+  type SelfBuildScreenId,
   type SelfBuildStepId,
   type SelfBuildSystem,
 } from "@/components/services/self-build";
@@ -703,6 +705,165 @@ function ReferenceSearchPanel({
   );
 }
 
+/* ------------- Productos visibles de una sección (2026-12-18) ------------- */
+
+/**
+ * Caché por sección e idioma de lo ya cargado: al volver atrás a
+ * una pantalla, sus productos siguen ahí sin recargar ni perder el
+ * «Ver más» ya desplegado.
+ */
+const stepBrowseCache = new Map<
+  string,
+  { products: BuildSystemProduct[]; total: number; page: number }
+>();
+
+/**
+ * Los productos reales de una sección, visibles para escoger sin
+ * buscar (rediseño de Jose, 2026-12-18: «Tipo formulario, cada
+ * producto con el buscador al lado»; un paso que es solo un
+ * buscador no cumple). Salen del mismo servicio y con el mismo
+ * filtro que el buscador de la sección (modo `stepbrowse` de la
+ * API), de 12 en 12 con «Ver más», y se agregan con la MISMA
+ * tarjeta de siempre: botón directo y selector de cantidad en la
+ * propia tarjeta, sin saltos de pantalla; lo agregado queda en
+ * «Tu sistema» al momento.
+ */
+function StepBrowse({
+  stepId,
+  itemByKey,
+  onAdd,
+  onSetQty,
+}: {
+  stepId: SelfBuildPickStepId;
+  itemByKey: Map<string, SelfBuildItem>;
+  onAdd: (product: BuildSystemProduct) => void;
+  onSetQty: (key: string, value: string) => void;
+}) {
+  const { locale, t } = useI18n();
+  const cacheKey = `${locale}:${stepId}`;
+  const cached = stepBrowseCache.get(cacheKey);
+  const [products, setProducts] = useState<BuildSystemProduct[]>(
+    cached?.products ?? [],
+  );
+  const [total, setTotal] = useState(cached?.total ?? 0);
+  const [page, setPage] = useState(cached?.page ?? -1);
+  const [status, setStatus] = useState<"loading" | "ready" | "error">(
+    cached ? "ready" : "loading",
+  );
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  const loadPage = async (nextPage: number) => {
+    try {
+      const params = new URLSearchParams({
+        mode: "stepbrowse",
+        step: stepId,
+        page: String(nextPage),
+        locale,
+      });
+      const response = await fetch(`/api/build-system?${params.toString()}`);
+      if (!response.ok) throw new Error("stepbrowse");
+      const data = (await response.json()) as {
+        products?: BuildSystemProduct[];
+        total?: number;
+      };
+      const incoming = data.products ?? [];
+      setProducts((prev) => {
+        const merged = nextPage === 0 ? incoming : [...prev, ...incoming];
+        stepBrowseCache.set(cacheKey, {
+          products: merged,
+          total: data.total ?? merged.length,
+          page: nextPage,
+        });
+        return merged;
+      });
+      setTotal(data.total ?? incoming.length);
+      setPage(nextPage);
+      setStatus("ready");
+    } catch {
+      setStatus((prev) => (products.length > 0 ? prev : "error"));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!stepBrowseCache.has(cacheKey)) {
+      void loadPage(0);
+    }
+    // Solo al montar la sección: la caché manda en las vueltas.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cacheKey]);
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h4 className="text-sm font-bold text-foreground">
+          {t("servicePage.selfBuild.sectionBrowse.title")}
+        </h4>
+        {status === "ready" && total > 0 ? (
+          <p className="text-xs font-medium text-muted-foreground">
+            {t("servicePage.selfBuild.sectionBrowse.count").replace(
+              "{count}",
+              String(total),
+            )}
+          </p>
+        ) : null}
+      </div>
+      {status === "loading" ? (
+        <p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+          {t("servicePage.selfBuild.sectionBrowse.loading")}
+        </p>
+      ) : null}
+      {status === "error" ? (
+        <p role="alert" className="mt-3 text-sm font-medium text-destructive">
+          {t("servicePage.selfBuild.sectionBrowse.error")}
+        </p>
+      ) : null}
+      {status === "ready" && products.length === 0 ? (
+        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+          {t("servicePage.selfBuild.sectionBrowse.empty")}
+        </p>
+      ) : null}
+      {products.length > 0 ? (
+        <div className="mt-3 space-y-3">
+          {products.map((product) => (
+            <SelfBuildProductCard
+              key={product.id}
+              product={product}
+              inBuild={itemByKey.get(
+                itemKey({
+                  productId: product.id,
+                  variantSku: product.defaultVariant?.sku,
+                }),
+              )}
+              onAdd={onAdd}
+              onSetQty={onSetQty}
+            />
+          ))}
+        </div>
+      ) : null}
+      {status === "ready" && products.length < total ? (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={loadingMore}
+          onClick={() => {
+            setLoadingMore(true);
+            void loadPage(page + 1);
+          }}
+          className="mt-4 h-11 w-full rounded-xl text-sm font-semibold"
+        >
+          {loadingMore ? (
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
+          ) : null}
+          {t("servicePage.selfBuild.sectionBrowse.more")}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
 /* --------------------------- El flujo por pasos --------------------------- */
 
 /**
@@ -820,7 +981,7 @@ export function SelfBuildConfigurator() {
   stepsRef.current = steps;
   const totalSteps = steps.length;
   const currentStepIndex = Math.min(stepIndex, totalSteps - 1);
-  const currentStep: SelfBuildStepId = steps[currentStepIndex] ?? "place";
+  const currentStep: SelfBuildScreenId = steps[currentStepIndex] ?? "place";
 
   /* ------------------------- Borrador persistente ------------------------- */
   useEffect(() => {
@@ -919,7 +1080,16 @@ export function SelfBuildConfigurator() {
 
   // Cada cambio de paso empieza ARRIBA del flujo (la misma
   // corrección del asistente: la vista no hereda el scroll del paso
-  // anterior). Al montar no se toca el scroll.
+  // anterior). Al montar no se toca el scroll. La subida se
+  // REAFIRMA en los frames siguientes, como en el asistente guiado:
+  // cada paso es una entrada del historial y la restauración de
+  // scroll del navegador puede reaplicar la posición guardada de
+  // esa entrada DESPUÉS del primer `scrollIntoView`, dejando la
+  // pantalla a media página con el comienzo del contenido bajo el
+  // encabezado fijo (defecto vivo reportado por Jose el 2026-12-18:
+  // del paso de sensores solo se leía el final de una frase). La
+  // compensación contra la pila fija la pone el `scroll-padding-top`
+  // global de la hoja de estilos: aquí no hace falta margen propio.
   useEffect(() => {
     if (!hydrated) return;
     if (prevStepRef.current === null) {
@@ -928,7 +1098,16 @@ export function SelfBuildConfigurator() {
     }
     if (prevStepRef.current === stepIndex) return;
     prevStepRef.current = stepIndex;
-    topRef.current?.scrollIntoView({ block: "start", behavior: "auto" });
+    const scrollToCardTop = () => {
+      topRef.current?.scrollIntoView({ block: "start", behavior: "auto" });
+    };
+    scrollToCardTop();
+    const raf = requestAnimationFrame(scrollToCardTop);
+    const timer = setTimeout(scrollToCardTop, 80);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+    };
   }, [hydrated, stepIndex]);
 
   // Si los sistemas marcados cambian y la lista de pasos se acorta
@@ -1547,6 +1726,147 @@ export function SelfBuildConfigurator() {
     </>
   );
 
+  /* ----- Secciones del formulario (rediseño 2026-12-18) ----- */
+
+  const sectionHeading = (title: string, description?: string) => (
+    <>
+      <h3
+        className={cn(inter.className, "text-base font-bold text-foreground")}
+      >
+        {title}
+      </h3>
+      {description ? (
+        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+          {description}
+        </p>
+      ) : null}
+    </>
+  );
+
+  /** Textos de cada sección de productos (los de su paso de siempre). */
+  const pickStepText = (
+    stepId: SelfBuildPickStepId,
+  ): { title: string; description: string } => {
+    switch (stepId) {
+      case "cam-pick":
+        return {
+          title: t("servicePage.selfBuild.steps.camPickTitle"),
+          description: t("servicePage.selfBuild.steps.camPickDescription"),
+        };
+      case "cam-recorder":
+        return {
+          title: t("servicePage.selfBuild.steps.recorderTitle"),
+          description: t("servicePage.selfBuild.steps.recorderDescription"),
+        };
+      case "cam-accessories":
+        return {
+          title: t("servicePage.selfBuild.steps.accessoriesTitle"),
+          description: t(
+            "servicePage.selfBuild.steps.accessoriesDescription",
+          ),
+        };
+      default: {
+        const keys = ALARM_STEP_TEXT_KEYS[stepId] ?? ACCESS_STEP_TEXT_KEYS[stepId];
+        return {
+          title: t(keys?.title ?? ""),
+          description: t(keys?.description ?? ""),
+        };
+      }
+    }
+  };
+
+  /** Secciones cuyo paso de siempre NO lleva nota de opcional. */
+  const PICK_SECTION_REQUIRED: ReadonlySet<SelfBuildPickStepId> = new Set([
+    "cam-pick",
+    "cam-recorder",
+    "alarm-panel",
+    "access-controller",
+  ]);
+
+  /**
+   * Una sección del formulario: su título, los productos reales
+   * para escoger directamente y, AL LADO (debajo en el móvil, en la
+   * misma pantalla siempre), su buscador por referencia. Agregar
+   * funciona igual desde la lista que desde el resultado de
+   * búsqueda: directo en la tarjeta, con cantidad, y el producto
+   * queda en «Tu sistema» sin cambiar de pantalla.
+   */
+  const pickSection = (stepId: SelfBuildPickStepId) => {
+    const text = pickStepText(stepId);
+    return (
+      <section key={stepId} aria-label={text.title}>
+        {sectionHeading(text.title, text.description)}
+        {PICK_SECTION_REQUIRED.has(stepId) ? null : (
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            {t("servicePage.selfBuild.steps.optionalStep")}
+          </p>
+        )}
+        <div className="mt-4">
+          <StepBrowse
+            stepId={stepId}
+            itemByKey={itemByKey}
+            onAdd={addProduct}
+            onSetQty={setItemQty}
+          />
+        </div>
+        <div className="mt-5 border-t border-border/60 pt-4">
+          <h4 className="text-sm font-bold text-foreground">
+            {t("servicePage.selfBuild.sectionBrowse.searchTitle")}
+          </h4>
+          <div className="mt-2">{searchPanelFor(stepId)}</div>
+        </div>
+      </section>
+    );
+  };
+
+  /** Títulos de las pantallas de equipos agrupadas. */
+  const SCREEN_TEXT: Partial<
+    Record<SelfBuildScreenId, { title: string; description: string }>
+  > = {
+    "cam-cameras": {
+      title: t("servicePage.selfBuild.screens.camCamerasTitle"),
+      description: t("servicePage.selfBuild.screens.camCamerasDescription"),
+    },
+    "cam-equipment": {
+      title: t("servicePage.selfBuild.screens.camEquipmentTitle"),
+      description: t("servicePage.selfBuild.screens.camEquipmentDescription"),
+    },
+    "alarm-core": {
+      title: t("servicePage.selfBuild.screens.alarmCoreTitle"),
+      description: t("servicePage.selfBuild.screens.alarmCoreDescription"),
+    },
+    "alarm-sensors": {
+      title: t("servicePage.selfBuild.screens.alarmSensorsTitle"),
+      description: t("servicePage.selfBuild.screens.alarmSensorsDescription"),
+    },
+    "alarm-alerts": {
+      title: t("servicePage.selfBuild.screens.alarmAlertsTitle"),
+      description: t("servicePage.selfBuild.screens.alarmAlertsDescription"),
+    },
+    "access-door": {
+      title: t("servicePage.selfBuild.screens.accessDoorTitle"),
+      description: t("servicePage.selfBuild.screens.accessDoorDescription"),
+    },
+    "access-extra": {
+      title: t("servicePage.selfBuild.screens.accessExtraTitle"),
+      description: t("servicePage.selfBuild.screens.accessExtraDescription"),
+    },
+  };
+
+  /** Una pantalla de equipos: su título y sus secciones en orden. */
+  const equipmentScreen = (screen: SelfBuildScreenId) => {
+    const text = SCREEN_TEXT[screen];
+    const sections = SELF_BUILD_SCREEN_SECTIONS[screen] ?? [];
+    return (
+      <div>
+        {text ? stepHeading(text.title, text.description) : null}
+        <div className="mt-7 space-y-10">
+          {sections.map((sectionId) => pickSection(sectionId))}
+        </div>
+      </div>
+    );
+  };
+
   const searchPanelFor = (stepId: SelfBuildPickStepId) => (
     <ReferenceSearchPanel
       stepId={stepId}
@@ -1734,7 +2054,7 @@ export function SelfBuildConfigurator() {
       <style>{PRINT_CSS}</style>
       <div
         ref={topRef}
-        className="scroll-mt-[calc(var(--site-header-height)+8px)] rounded-2xl border border-border/60 bg-card p-5 shadow-soft sm:scroll-mt-[calc(var(--site-header-height)+var(--site-back-band-height)+8px)] sm:p-8"
+        className="rounded-2xl border border-border/60 bg-card p-5 shadow-soft sm:p-8"
       >
         {/* Progreso (el mismo del asistente guiado) */}
         <div className="flex items-center justify-between gap-4">
@@ -1942,58 +2262,57 @@ export function SelfBuildConfigurator() {
                 </p>
               ) : null}
             </div>
-          ) : currentStep === "cam-count" ? (
+          ) : currentStep === "cam-cameras" ? (
             <div>
               {stepHeading(
-                t("servicePage.selfBuild.steps.camCountTitle"),
-                t("servicePage.selfBuild.steps.camCountDescription"),
+                t("servicePage.selfBuild.screens.camCamerasTitle"),
+                t("servicePage.selfBuild.screens.camCamerasDescription"),
               )}
-              <div className="mt-6 flex justify-center">
-                <div className="w-full max-w-[340px]">
-                  <CountStepper
-                    value={cameraCount === null ? "" : String(cameraCount)}
-                    onChange={(v) => {
-                      if (v === "") {
-                        setCameraCount(null);
-                        return;
-                      }
-                      const parsed = Number.parseInt(v, 10);
-                      if (Number.isNaN(parsed)) return;
-                      setCameraCount(
-                        Math.min(SELF_BUILD_MAX_QTY, Math.max(0, parsed)),
-                      );
-                      setCameraCountSkipped(false);
+              <div className="mt-7">
+                {sectionHeading(
+                  t("servicePage.selfBuild.steps.camCountTitle"),
+                  t("servicePage.selfBuild.steps.camCountDescription"),
+                )}
+                <div className="mt-4 flex justify-center">
+                  <div className="w-full max-w-[340px]">
+                    <CountStepper
+                      value={cameraCount === null ? "" : String(cameraCount)}
+                      onChange={(v) => {
+                        if (v === "") {
+                          setCameraCount(null);
+                          return;
+                        }
+                        const parsed = Number.parseInt(v, 10);
+                        if (Number.isNaN(parsed)) return;
+                        setCameraCount(
+                          Math.min(SELF_BUILD_MAX_QTY, Math.max(0, parsed)),
+                        );
+                        setCameraCountSkipped(false);
+                      }}
+                      includeNotSure={false}
+                      notSureLabel=""
+                      lessLabel={t("servicePage.estimate.details.lessLabel")}
+                      moreLabel={t("servicePage.estimate.details.moreLabel")}
+                    />
+                  </div>
+                </div>
+                <div className="mt-3 text-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      // Cantidad y elección viven en la MISMA pantalla
+                      // (rediseño 2026-12-18): «lo defino al elegirlas»
+                      // ya no avanza a otro paso, solo lo registra y
+                      // las cámaras quedan justo debajo para escoger.
+                      setCameraCount(null);
+                      setCameraCountSkipped(true);
                     }}
-                    includeNotSure={false}
-                    notSureLabel=""
-                    lessLabel={t("servicePage.estimate.details.lessLabel")}
-                    moreLabel={t("servicePage.estimate.details.moreLabel")}
-                  />
+                    className="inline-flex h-11 items-center px-4 text-sm font-semibold text-primary underline-offset-2 transition hover:underline"
+                  >
+                    {t("servicePage.selfBuild.steps.camCountSkip")}
+                  </button>
                 </div>
               </div>
-              <div className="mt-5 text-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    // Esta vía es para quien sabe; quien no tiene la
-                    // cantidad clara la define al elegirlas, sin que
-                    // el paso lo frene.
-                    setCameraCount(null);
-                    setCameraCountSkipped(true);
-                    advanceTo(stepIndex + 1);
-                  }}
-                  className="inline-flex h-11 items-center px-4 text-sm font-semibold text-primary underline-offset-2 transition hover:underline"
-                >
-                  {t("servicePage.selfBuild.steps.camCountSkip")}
-                </button>
-              </div>
-            </div>
-          ) : currentStep === "cam-pick" ? (
-            <div>
-              {stepHeading(
-                t("servicePage.selfBuild.steps.camPickTitle"),
-                t("servicePage.selfBuild.steps.camPickDescription"),
-              )}
               {cameraProgress.declared !== null ||
               cameraProgress.chosen > 0 ? (
                 <div className="mt-4 rounded-xl border border-primary/20 bg-primary/[0.05] px-4 py-3">
@@ -2037,35 +2356,41 @@ export function SelfBuildConfigurator() {
                   ) : null}
                 </div>
               ) : null}
-              <div className="mt-5">{searchPanelFor("cam-pick")}</div>
+              <div className="mt-7">{pickSection("cam-pick")}</div>
             </div>
-          ) : currentStep === "cam-recorder" ? (
+          ) : currentStep === "cam-equipment" ? (
             <div>
               {stepHeading(
-                t("servicePage.selfBuild.steps.recorderTitle"),
-                t("servicePage.selfBuild.steps.recorderDescription"),
+                t("servicePage.selfBuild.screens.camEquipmentTitle"),
+                t("servicePage.selfBuild.screens.camEquipmentDescription"),
               )}
-              <div className="mt-5">{searchPanelFor("cam-recorder")}</div>
-              {capacityWarning ? (
-                <p className="mt-4 flex items-start gap-2 rounded-xl border border-secondary/50 bg-accent px-3.5 py-2.5 text-[13px] font-medium leading-snug text-accent-foreground">
-                  <Info
-                    className="mt-0.5 h-4 w-4 shrink-0"
-                    strokeWidth={2.5}
-                    aria-hidden
-                  />
-                  {t("servicePage.selfBuild.build.compatWarning")
-                    .replace("{cameras}", String(capacityWarning.cameras))
-                    .replace("{capacity}", String(capacityWarning.capacity))}
-                </p>
-              ) : null}
-            </div>
-          ) : currentStep === "cam-storage" ? (
-            <div>
-              {stepHeading(
-                t("servicePage.selfBuild.steps.storageTitle"),
-                t("servicePage.selfBuild.steps.storageDescription"),
-              )}
-              <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className="mt-7 space-y-10">
+                <div>
+                  {pickSection("cam-recorder")}
+                  {capacityWarning ? (
+                    <p className="mt-4 flex items-start gap-2 rounded-xl border border-secondary/50 bg-accent px-3.5 py-2.5 text-[13px] font-medium leading-snug text-accent-foreground">
+                      <Info
+                        className="mt-0.5 h-4 w-4 shrink-0"
+                        strokeWidth={2.5}
+                        aria-hidden
+                      />
+                      {t("servicePage.selfBuild.build.compatWarning")
+                        .replace("{cameras}", String(capacityWarning.cameras))
+                        .replace(
+                          "{capacity}",
+                          String(capacityWarning.capacity),
+                        )}
+                    </p>
+                  ) : null}
+                </div>
+                <section
+                  aria-label={t("servicePage.selfBuild.steps.storageTitle")}
+                >
+                  {sectionHeading(
+                    t("servicePage.selfBuild.steps.storageTitle"),
+                    t("servicePage.selfBuild.steps.storageDescription"),
+                  )}
+                  <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {SELF_BUILD_DISK_OPTIONS.map((option) => {
                   const line = disks.find((d) => d.tb === option.tb);
                   return (
@@ -2149,51 +2474,19 @@ export function SelfBuildConfigurator() {
                   );
                 })}
               </div>
-              <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-                {t("servicePage.selfBuild.steps.storageOptional")}
-              </p>
-            </div>
-          ) : currentStep === "cam-accessories" ? (
-            <div>
-              {stepHeading(
-                t("servicePage.selfBuild.steps.accessoriesTitle"),
-                t("servicePage.selfBuild.steps.accessoriesDescription"),
-              )}
-              <p className="mt-2 text-sm text-muted-foreground">
-                {t("servicePage.selfBuild.steps.optionalStep")}
-              </p>
-              <div className="mt-4">{searchPanelFor("cam-accessories")}</div>
-            </div>
-          ) : ALARM_STEP_TEXT_KEYS[currentStep] ? (
-            <div>
-              {stepHeading(
-                t(ALARM_STEP_TEXT_KEYS[currentStep]?.title ?? ""),
-                t(ALARM_STEP_TEXT_KEYS[currentStep]?.description ?? ""),
-              )}
-              {currentStep !== "alarm-panel" ? (
-                <p className="mt-2 text-sm text-muted-foreground">
-                  {t("servicePage.selfBuild.steps.optionalStep")}
-                </p>
-              ) : null}
-              <div className="mt-4">
-                {searchPanelFor(currentStep as SelfBuildPickStepId)}
+                  <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+                    {t("servicePage.selfBuild.steps.storageOptional")}
+                  </p>
+                </section>
+                {pickSection("cam-accessories")}
               </div>
             </div>
-          ) : ACCESS_STEP_TEXT_KEYS[currentStep] ? (
-            <div>
-              {stepHeading(
-                t(ACCESS_STEP_TEXT_KEYS[currentStep]?.title ?? ""),
-                t(ACCESS_STEP_TEXT_KEYS[currentStep]?.description ?? ""),
-              )}
-              {currentStep !== "access-controller" ? (
-                <p className="mt-2 text-sm text-muted-foreground">
-                  {t("servicePage.selfBuild.steps.optionalStep")}
-                </p>
-              ) : null}
-              <div className="mt-4">
-                {searchPanelFor(currentStep as SelfBuildPickStepId)}
-              </div>
-            </div>
+          ) : currentStep === "alarm-core" ||
+            currentStep === "alarm-sensors" ||
+            currentStep === "alarm-alerts" ||
+            currentStep === "access-door" ||
+            currentStep === "access-extra" ? (
+            equipmentScreen(currentStep)
           ) : (
             <div id="tu-sistema">
               {stepHeading(
@@ -2441,7 +2734,7 @@ export function SelfBuildConfigurator() {
       {quoteOpen ? (
         <div
           ref={quoteRef}
-          className="mt-6 scroll-mt-24 rounded-2xl border border-border/60 bg-card p-4 shadow-soft sm:p-6"
+          className="mt-6 rounded-2xl border border-border/60 bg-card p-4 shadow-soft sm:p-6"
         >
           <h3
             className={cn(inter.className, "text-lg font-bold text-foreground")}

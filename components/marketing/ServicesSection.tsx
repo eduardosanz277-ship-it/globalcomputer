@@ -87,7 +87,7 @@ export function ServicesSection({
     <section
       id="servicios"
       className={cn(
-        "scroll-mt-32 border-b border-border bg-muted/40 sm:scroll-mt-36",
+        "border-b border-border bg-muted/40",
         landingSectionPaddingYClass,
       )}
     >

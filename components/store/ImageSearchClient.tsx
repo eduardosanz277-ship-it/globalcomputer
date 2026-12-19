@@ -206,7 +206,7 @@ export function ImageSearchClient() {
       ) : null}
 
       {results && !searching ? (
-        <div ref={resultsRef} className="mt-8 scroll-mt-24">
+        <div ref={resultsRef} className="mt-8">
           <h2 className="text-lg font-bold text-foreground">
             {t("storefront.imageSearch.resultsTitle")}
           </h2>

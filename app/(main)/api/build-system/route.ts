@@ -4,11 +4,16 @@ import type { Locale } from "@/components/i18n/translations";
 import { formatServerErrorMessage } from "@/lib/errors/format-server-error";
 import {
   browseBuildSystemProducts,
+  browseSelfBuildStepProducts,
   refreshBuildSystemProducts,
   searchBuildSystemProducts,
   type BuildSystemBrowseTab,
   type BuildSystemScope,
 } from "@/modules/catalog/build-system.service";
+import {
+  SELF_BUILD_STEP_SEARCH,
+  type SelfBuildPickStepId,
+} from "@/components/services/self-build";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -30,6 +35,13 @@ function parseScope(value: string | null): BuildSystemScope {
   return value === "camaras" || value === "alarmas" || value === "acceso"
     ? value
     : "all";
+}
+
+function parseStep(value: string | null): SelfBuildPickStepId | null {
+  if (value && value in SELF_BUILD_STEP_SEARCH) {
+    return value as SelfBuildPickStepId;
+  }
+  return null;
 }
 
 function parseTab(value: string | null): BuildSystemBrowseTab {
@@ -55,6 +67,24 @@ export async function GET(request: Request) {
       );
       const result = await browseBuildSystemProducts(tab, page, locale);
       return NextResponse.json({ mode, tab, page, ...result });
+    }
+    if (mode === "stepbrowse") {
+      // Productos visibles de una sección del formulario (rediseño
+      // 2026-12-18): la sección muestra sus productos para escoger
+      // y su buscador por referencia al lado, en la misma pantalla.
+      const step = parseStep(searchParams.get("step"));
+      if (!step) {
+        return NextResponse.json(
+          { mode, step: null, products: [], total: 0 },
+          { status: 400 },
+        );
+      }
+      const page = Math.max(
+        0,
+        Math.min(200, Number.parseInt(searchParams.get("page") ?? "0", 10) || 0),
+      );
+      const result = await browseSelfBuildStepProducts(step, page, locale);
+      return NextResponse.json({ mode, step, page, ...result });
     }
     if (mode === "refresh") {
       const ids = (searchParams.get("ids") ?? "")

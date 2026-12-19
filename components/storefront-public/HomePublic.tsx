@@ -212,7 +212,7 @@ export async function PublicHomePage({ locale }: { locale: Locale }) {
         Temporal: sección «Explora por marca» oculta; descomentar para restaurar.
         <section
           id="marcas"
-          className="scroll-mt-32 bg-background pb-20 pt-24 sm:scroll-mt-36 sm:pb-24 sm:pt-28"
+          className="bg-background pb-20 pt-24 sm:pb-24 sm:pt-28"
         >
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <HomeSectionHeading
@@ -252,7 +252,7 @@ export async function PublicHomePage({ locale }: { locale: Locale }) {
       <section
         id="destacados"
         className={cn(
-          "scroll-mt-32 border-b border-border/60 bg-background sm:scroll-mt-36",
+          "border-b border-border/60 bg-background",
           landingSectionPaddingYClass,
         )}
       >
@@ -460,7 +460,7 @@ export async function PublicHomePage({ locale }: { locale: Locale }) {
       <section
         id="ofertas"
         className={cn(
-          "scroll-mt-32 border-t border-white/10 bg-gradient-to-br from-brand-hero-from via-[#1a2540] to-brand-hero-to sm:scroll-mt-36",
+          "border-t border-white/10 bg-gradient-to-br from-brand-hero-from via-[#1a2540] to-brand-hero-to",
           landingSectionPaddingYClass,
         )}
       >
@@ -586,7 +586,7 @@ export async function PublicHomePage({ locale }: { locale: Locale }) {
       <section
         id="marcas"
         className={cn(
-          "scroll-mt-32 border-t border-border/60 bg-background sm:scroll-mt-36",
+          "border-t border-border/60 bg-background",
           landingSectionPaddingYClass,
         )}
       >

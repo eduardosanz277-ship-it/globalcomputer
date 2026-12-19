@@ -228,7 +228,7 @@ export function OrderLookupClient() {
           id="order-lookup-result"
           tabIndex={-1}
           aria-live="polite"
-          className="min-w-0 scroll-mt-[7.5rem] outline-none"
+          className="min-w-0 outline-none"
         >
           <GuestOrderDetailsPanel order={order} />
         </div>
