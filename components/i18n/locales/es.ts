@@ -249,6 +249,7 @@ export const es = {
     logout: "Cerrar sesión",
     adminPanel: "Panel de administración",
     staffConsole: "Consola del personal",
+    staffConsoleButton: "Consola",
     backToMainMenu: "Volver al menú principal",
     expandSubitems: "Ver opciones de {name}",
     collapseSubitems: "Ocultar opciones de {name}",

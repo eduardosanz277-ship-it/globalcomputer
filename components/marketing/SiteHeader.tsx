@@ -672,6 +672,34 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
    */
   const isStaffUser = user?.isStaff === true;
 
+  /**
+   * Botón DIRECTO «Consola» en la barra superior (orden de Jose,
+   * 2026-12-19: «cuando entro con la supercuenta, la consola debería
+   * estar como un botón igual que pedidos»): con sesión de personal
+   * la consola deja de estar enterrada en el desplegable de la cuenta
+   * y vive como botón visible de la barra, al mismo nivel que Cuenta
+   * y Carrito, a un clic de /staff. El renglón del menú de cuenta se
+   * mantiene. Sin sesión de personal el botón NO se renderiza.
+   */
+  const staffConsoleButton = (className?: string, withLabel = true) => (
+    <Link
+      href="/staff"
+      aria-label={t("header.staffConsole")}
+      className={cn(
+        buttonVariants({ variant: "ghost", size: "sm" }),
+        "shrink-0 gap-2 rounded-xl px-2.5 hover:bg-transparent hover:text-foreground md:px-3",
+        className,
+      )}
+    >
+      <Users className="h-5 w-5 shrink-0" strokeWidth={2} aria-hidden />
+      {withLabel ? (
+        <span className="text-sm font-medium">
+          {t("header.staffConsoleButton")}
+        </span>
+      ) : null}
+    </Link>
+  );
+
   const accountMenuMotionClass = cn(
     "transition duration-200 ease-out motion-reduce:translate-y-0 motion-reduce:opacity-100 motion-reduce:transition-none",
     accountMenuPresence.entered
@@ -987,8 +1015,15 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
             <div
               className={cn(
                 "mx-auto grid h-[104px] max-w-7xl grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-1.5 gap-y-2 px-2.5 py-2 transition-[height] duration-200 ease-out motion-reduce:transition-none sm:h-[60px] sm:grid-cols-[auto_auto_minmax(10rem,1fr)_auto_auto] sm:items-center sm:gap-x-2.5 sm:px-3 sm:pb-2",
+                /* Con sesión de personal, la barra móvil gana una columna
+                   para el botón directo «Consola» entre Cuenta y Carrito. */
+                isStaffUser &&
+                  "grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] sm:grid-cols-[auto_auto_minmax(10rem,1fr)_auto_auto_auto]",
                 mobileCompact &&
                   "max-sm:h-[60px] max-sm:grid-cols-[auto_auto_minmax(0,1fr)_auto_auto] max-sm:gap-y-0",
+                mobileCompact &&
+                  isStaffUser &&
+                  "max-sm:grid-cols-[auto_auto_minmax(0,1fr)_auto_auto_auto]",
               )}
             >
               <button
@@ -1207,13 +1242,24 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
                 )}
               </div>
 
+              {isStaffUser
+                ? staffConsoleButton(
+                    cn(
+                      "row-start-1 col-start-4 justify-self-end px-2 sm:col-start-5",
+                      mobileCompact && "max-sm:col-start-5",
+                    ),
+                  )
+                : null}
+
               <Button
                 variant="ghost"
                 size="icon"
                 type="button"
                 className={cn(
                   "relative -ml-1.5 row-start-1 col-start-4 shrink-0 justify-self-end rounded-xl hover:bg-transparent sm:col-start-5",
+                  isStaffUser && "col-start-5 sm:col-start-6",
                   mobileCompact && "max-sm:col-start-5",
+                  mobileCompact && isStaffUser && "max-sm:col-start-6",
                 )}
                 aria-label={`${t("header.nav.cart")} (${cartCount} ${cartCount === 1 ? t("header.itemOne") : t("header.itemMany")})`}
                 onClick={handleCartIconClick}
@@ -1304,6 +1350,10 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
                     {t("header.nav.cart")}
                   </span>
                 </Button>
+
+                {isStaffUser
+                  ? staffConsoleButton("md:order-1")
+                  : null}
 
                 <div className="hidden items-center gap-2 md:order-1 md:flex">
                   {user ? (

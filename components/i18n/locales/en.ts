@@ -245,6 +245,7 @@ export const en = {
     logout: "Sign out",
     adminPanel: "Admin panel",
     staffConsole: "Staff console",
+    staffConsoleButton: "Console",
     backToMainMenu: "Back to main menu",
     expandSubitems: "Show options for {name}",
     collapseSubitems: "Hide options for {name}",
