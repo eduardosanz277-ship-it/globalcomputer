@@ -1151,6 +1151,21 @@ function compositionOf(base: CompletionBase): DocumentedComposition | null {
   return parseDocumentedComposition(nameText, descText);
 }
 
+/**
+ * Modelo del grabador que la propia ficha del kit declara traer
+ * («compuesto por el grabador X y cámaras Y»): ese grabador ya viene
+ * en el kit y no es una completación — sugerirlo en «Completa tu
+ * compra» ofrece al cliente lo que ya está comprando (barrido de
+ * escenarios 2026-12-19: los kits Hikvision configurables sugerían su
+ * propio NVR/DVR por las filas documentadas). Devuelve null si la
+ * composición no cierra o no nombra grabador.
+ */
+export function getIncludedRecorderModel(
+  base: CompletionBase,
+): string | null {
+  return compositionOf(base)?.recorderModel ?? null;
+}
+
 async function cardForProductId(
   productId: string,
 ): Promise<StorefrontProduct | null> {
@@ -1965,7 +1980,10 @@ export async function getPurchaseSuggestions(
   // Orden (regla de Jose 2026-12-19): primero lo que EXPANDE o completa
   // la base (cámara de expansión del kit, disco faltante), después lo
   // documentado por el fabricante y al final los demás nodos de cruce.
-  // Ningún producto se sugiere dos veces en la misma ficha.
+  // Ningún producto se sugiere dos veces en la misma ficha. Y nunca se
+  // sugiere el grabador que el propio kit ya trae documentado.
+  const ownRecorderModel =
+    baseClass === "kit" ? getIncludedRecorderModel(product) : null;
   const seenIds = new Set<string>();
   const merged: PurchaseSuggestion[] = [];
   for (const s of [
@@ -1976,6 +1994,13 @@ export async function getPurchaseSuggestions(
   ]) {
     const pid = s.kind === "poe-switch" ? null : s.product.id;
     if (pid) {
+      if (
+        ownRecorderModel &&
+        s.kind !== "poe-switch" &&
+        s.product.sku.toUpperCase() === ownRecorderModel.toUpperCase()
+      ) {
+        continue;
+      }
       if (seenIds.has(pid)) continue;
       seenIds.add(pid);
     }

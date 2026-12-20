@@ -15,6 +15,7 @@ import type { StorefrontProduct } from "@/modules/catalog/storefront-products.se
 import {
   classifyProductClass,
   fetchCompletionBases,
+  getIncludedRecorderModel,
   getKitDiskSuggestion,
   getKitExpansionSuggestion,
   getRecorderDiskSuggestion,
@@ -79,8 +80,17 @@ export async function GET(req: Request) {
     for (const id of ids) {
       const list: StorefrontProduct[] = [];
       const localSeen = new Set<string>();
+      // Se asigna tras clasificar la base: el grabador que el propio
+      // kit ya trae documentado no se sugiere como completación.
+      let ownRecorderModel: string | null = null;
       const pushLocal = (product: StorefrontProduct) => {
         if (inCart.has(product.id) || localSeen.has(product.id)) return;
+        if (
+          ownRecorderModel != null &&
+          product.sku.toUpperCase() === ownRecorderModel.toUpperCase()
+        ) {
+          return;
+        }
         localSeen.add(product.id);
         list.push(product);
       };
@@ -93,6 +103,10 @@ export async function GET(req: Request) {
             typeName: base.brand_type_name,
           })
         : "other";
+      // El grabador que el propio kit ya trae documentado no es una
+      // completación: no se sugiere (misma regla que en la ficha).
+      ownRecorderModel =
+        base && baseClass === "kit" ? getIncludedRecorderModel(base) : null;
 
       // 1. Expansión y completación propias de la base.
       if (base && baseClass === "kit") {
