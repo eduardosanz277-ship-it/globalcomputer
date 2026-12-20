@@ -37,6 +37,16 @@ const MAX_SUGGESTIONS = 6;
  * Sin relleno de «misma categoría» (prohibido por Jose): si no hay
  * expansión ni documentados, van pocas sugerencias o ninguna.
  * Sin duplicados y excluyendo lo que ya está en el carrito.
+ *
+ * Cobertura por producto (Jose 2026-12-19 22:21): la recomendación
+ * cubre TODOS los productos del carrito, no solo el primero que se
+ * procesa. Antes la lista era una sola cola con tope global: la
+ * primera base con muchas sugerencias (una cámara análoga con 6 DVR
+ * emparejados) agotaba el tope y el kit que iba después se quedaba sin
+ * su cámara de expansión. Ahora cada base construye SU lista y la
+ * fusión es round-robin: una sugerencia de cada base por vuelta, así
+ * toda base con escenario aparece antes de que alguna repita, y el
+ * tope global se reparte sin que un producto tape a los demás.
  */
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -59,19 +69,23 @@ export async function GET(req: Request) {
   }
   try {
     const inCart = new Set(ids);
-    const seen = new Set<string>();
-    const products: StorefrontProduct[] = [];
-    const push = (product: StorefrontProduct) => {
-      if (inCart.has(product.id) || seen.has(product.id)) return;
-      seen.add(product.id);
-      products.push(product);
-    };
-
     const bases = await fetchCompletionBases(ids);
-    const demotedColor: StorefrontProduct[] = [];
+
+    // Lista de candidatas POR BASE, en el orden de prioridad de cada
+    // producto. Ninguna base comparte presupuesto con otra en esta
+    // fase: el reparto justo ocurre en la fusión round-robin.
+    const perBase: StorefrontProduct[][] = [];
 
     for (const id of ids) {
-      if (products.length >= MAX_SUGGESTIONS) break;
+      const list: StorefrontProduct[] = [];
+      const localSeen = new Set<string>();
+      const pushLocal = (product: StorefrontProduct) => {
+        if (inCart.has(product.id) || localSeen.has(product.id)) return;
+        localSeen.add(product.id);
+        list.push(product);
+      };
+      const demotedColor: StorefrontProduct[] = [];
+
       const base = bases.get(id);
       const baseClass = base
         ? classifyProductClass({
@@ -83,84 +97,120 @@ export async function GET(req: Request) {
       // 1. Expansión y completación propias de la base.
       if (base && baseClass === "kit") {
         const expansion = await getKitExpansionSuggestion(base);
-        if (expansion) push(expansion.product);
-        if (products.length < MAX_SUGGESTIONS) {
+        if (expansion) pushLocal(expansion.product);
+        if (list.length < MAX_SUGGESTIONS) {
           const disk = await getKitDiskSuggestion(base);
-          if (disk) push(disk.product);
+          if (disk) pushLocal(disk.product);
         }
       } else if (base && baseClass === "recorder") {
         const disk = await getRecorderDiskSuggestion(base);
-        if (disk) push(disk.product);
+        if (disk) pushLocal(disk.product);
       }
-      if (products.length >= MAX_SUGGESTIONS) break;
 
       // 1b. Escenario razonado para ESTE producto (pase producto por
       // producto, 2026-12-19): su lista propia manda sobre los
       // documentados sin ordenar del paso 2.
-      const scenario = getScenarioSuggestions(id);
-      if (scenario.length > 0) {
-        const cards = await getStorefrontProductsByIds(
-          scenario.map((entry) => entry.id),
-        );
-        const cardById = new Map(cards.map((card) => [card.id, card]));
-        for (const entry of scenario) {
-          const card = cardById.get(entry.id);
-          if (card) push(card);
-          if (products.length >= MAX_SUGGESTIONS) break;
-        }
-      }
-      if (products.length >= MAX_SUGGESTIONS) break;
-
-      // 2. Compatibles documentados, sin sustitutos de la misma clase.
-      const baseColor = getProductColor(id);
-      const accessories = await listAccessoryStorefrontProducts(id);
-      for (const accessory of accessories) {
-        if (
-          isSameClassSubstitute(baseClass, {
-            name: accessory.name,
-            typeSlug: accessory.brand_type_slug,
-          })
-        ) {
-          continue;
-        }
-        // Variante de color (Jose 2026-12-19 21:39/21:40): el gemelo
-        // del color contrario de un producto ya sugerido no entra; si
-        // la base tiene color y el documentado existe en su color, se
-        // sugiere ese gemelo; si solo existe en otro color, va al final.
-        const familyIds = getVariantFamilyIds(accessory.id);
-        if (familyIds.some((fid) => fid !== accessory.id && seen.has(fid))) {
-          continue;
-        }
-        let accProduct: StorefrontProduct = accessory;
-        let demoteForColor = false;
-        if (baseColor) {
-          const siblingId = getSameColorSiblingId(accessory.id, baseColor);
-          if (siblingId) {
-            const [siblingCard] =
-              await getStorefrontProductsByIds([siblingId]);
-            if (siblingCard) accProduct = siblingCard;
-          } else {
-            const accColor = getProductColor(accessory.id);
-            if (accColor && accColor !== baseColor) demoteForColor = true;
+      if (list.length < MAX_SUGGESTIONS) {
+        const scenario = getScenarioSuggestions(id);
+        if (scenario.length > 0) {
+          const cards = await getStorefrontProductsByIds(
+            scenario.map((entry) => entry.id),
+          );
+          const cardById = new Map(cards.map((card) => [card.id, card]));
+          for (const entry of scenario) {
+            const card = cardById.get(entry.id);
+            if (card) pushLocal(card);
+            if (list.length >= MAX_SUGGESTIONS) break;
           }
         }
-        if (demoteForColor) {
-          demotedColor.push(accProduct);
-          continue;
-        }
-        push(accProduct);
-        if (products.length >= MAX_SUGGESTIONS) break;
       }
+
+      // 2. Compatibles documentados, sin sustitutos de la misma clase.
+      if (list.length < MAX_SUGGESTIONS) {
+        const baseColor = getProductColor(id);
+        const accessories = await listAccessoryStorefrontProducts(id);
+        for (const accessory of accessories) {
+          if (
+            isSameClassSubstitute(baseClass, {
+              name: accessory.name,
+              typeSlug: accessory.brand_type_slug,
+            })
+          ) {
+            continue;
+          }
+          // Variante de color (Jose 2026-12-19 21:39/21:40): el gemelo
+          // del color contrario de un producto ya sugerido no entra; si
+          // la base tiene color y el documentado existe en su color, se
+          // sugiere ese gemelo; si solo existe en otro color, va al final.
+          const familyIds = getVariantFamilyIds(accessory.id);
+          if (
+            familyIds.some((fid) => fid !== accessory.id && localSeen.has(fid))
+          ) {
+            continue;
+          }
+          let accProduct: StorefrontProduct = accessory;
+          let demoteForColor = false;
+          if (baseColor) {
+            const siblingId = getSameColorSiblingId(accessory.id, baseColor);
+            if (siblingId) {
+              const [siblingCard] =
+                await getStorefrontProductsByIds([siblingId]);
+              if (siblingCard) accProduct = siblingCard;
+            } else {
+              const accColor = getProductColor(accessory.id);
+              if (accColor && accColor !== baseColor) demoteForColor = true;
+            }
+          }
+          if (demoteForColor) {
+            demotedColor.push(accProduct);
+            continue;
+          }
+          pushLocal(accProduct);
+          if (list.length >= MAX_SUGGESTIONS) break;
+        }
+      }
+
+      // Documentados que solo existen en otro color: al final de la
+      // lista de SU base, tras cualquier opción de su color.
+      for (const card of demotedColor) pushLocal(card);
+
+      perBase.push(list);
     }
 
-    // Documentados que solo existen en otro color: al final, tras
-    // cualquier opción del color de la base, y nunca si su gemelo del
-    // color correcto ya entró por otra vía.
-    for (const card of demotedColor) {
-      if (products.length >= MAX_SUGGESTIONS) break;
-      const familyIds = getVariantFamilyIds(card.id);
-      if (familyIds.some((fid) => fid !== card.id && seen.has(fid))) continue;
-      push(card);
+    // Fusión round-robin: una sugerencia de cada base por vuelta, con
+    // puntero por base que salta lo ya emitido, lo que ya va en el
+    // carrito y el gemelo de color de algo ya sugerido por otra base.
+    // Así las primeras posiciones cubren todas las bases con
+    // escenario antes de que cualquier base aporte su segunda.
+    const products: StorefrontProduct[] = [];
+    const emitted = new Set<string>();
+    const pointers = perBase.map(() => 0);
+    let anyLeft = true;
+    while (products.length < MAX_SUGGESTIONS && anyLeft) {
+      anyLeft = false;
+      for (
+        let b = 0;
+        b < perBase.length && products.length < MAX_SUGGESTIONS;
+        b++
+      ) {
+        const list = perBase[b];
+        while (pointers[b] < list.length) {
+          const candidate = list[pointers[b]++];
+          anyLeft = true;
+          if (inCart.has(candidate.id) || emitted.has(candidate.id)) {
+            continue;
+          }
+          const familyIds = getVariantFamilyIds(candidate.id);
+          if (
+            familyIds.some((fid) => fid !== candidate.id && emitted.has(fid))
+          ) {
+            continue;
+          }
+          emitted.add(candidate.id);
+          products.push(candidate);
+          break;
+        }
+      }
     }
 
     // Regla de Jose (auditoría 2026-12-13): el precio de compañía solo lo
