@@ -1000,6 +1000,24 @@ function escapeRegExp(s: string): string {
  * IPC3614LB-AF28K-DL», «6 x IPC3614LB-AF28K-DL … cameras». Si la cantidad
  * y el modelo no aparecen juntos y explícitos, no hay composición.
  */
+const COUNT_WORDS: Record<string, number> = {
+  un: 1, una: 1, uno: 1, one: 1,
+  dos: 2, two: 2, tres: 3, three: 3, cuatro: 4, four: 4,
+  cinco: 5, five: 5, seis: 6, six: 6, siete: 7, seven: 7,
+  ocho: 8, eight: 8, nueve: 9, nine: 9, diez: 10, ten: 10,
+  once: 11, eleven: 11, doce: 12, twelve: 12,
+  dieciseis: 16, sixteen: 16,
+};
+
+function countValue(token: string): number | null {
+  const t = token
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  if (/^\d+$/.test(t)) return Number.parseInt(t, 10);
+  return COUNT_WORDS[t] ?? null;
+}
+
 function cameraBundleIn(
   text: string,
 ): { count: number; model: string } | null {
@@ -1010,9 +1028,15 @@ function cameraBundleIn(
       ...modelsIn(seg, ANALOG_CAMERA_RE),
     ];
     if (models.length === 0) continue;
-    const byCountWord = /(\d+)\s*(?:x\s*)?(?:cámaras?|cameras?)\b/i.exec(seg);
+    // Cantidad en dígitos o en palabra: los kits EKI documentan
+    // «doce cámaras turret DS-2CD1343G2-LIUF» y sin la palabra el
+    // conteo no cerraba y el kit se quedaba sin expansión (barrido
+    // de escenarios 2026-12-19, EKI-K164T412H: 12 de 16 canales).
+    const byCountWord =
+      /((?:\d+|una?|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|dieciséis|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|sixteen))\s*(?:x\s*)?(?:cámaras?|cameras?)\b/i.exec(seg);
     if (byCountWord) {
-      return { count: Number.parseInt(byCountWord[1], 10), model: models[0] };
+      const count = countValue(byCountWord[1]);
+      if (count != null) return { count, model: models[0] };
     }
     for (const model of models) {
       const byTimes = new RegExp(
