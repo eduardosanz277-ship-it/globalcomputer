@@ -15,6 +15,10 @@ import {
   type StorefrontCatalogPageData,
   type StorefrontCatalogSort,
 } from "@/modules/catalog/storefront-catalog.shared";
+import {
+  CAME_AUTOMATION_EQUIPMENT_SKUS,
+  CAME_LINE_SPARE_SKUS,
+} from "@/lib/came-automation-equipment";
 import { listActiveCharacteristicGenerals } from "@/modules/catalog/storefront-security.service";
 import type { StorefrontProduct } from "@/modules/catalog/storefront-product.shared";
 import {
@@ -973,15 +977,25 @@ export async function loadStorefrontCatalogPage(
   // resto después, repuestos al final, en la primera pantalla y en
   // la paginación. Solo queda fuera la búsqueda escrita: si el
   // visitante busca un modelo dentro de la marca, su búsqueda
-  // manda. La clasificación sale del tipo de marca REAL de cada
-  // producto en la base (brand_types.slug): «portones»,
-  // «barreras», «torniquetes», «bolardos» y «puertas-automaticas»
-  // son automatización y «repuestos» es la división Spare
-  // Parts/Components. Dentro de cada grupo se conserva el orden
-  // que traiga el conjunto (el del RPC con el «sort» efectivo,
-  // estable). Como el RPC pagina antes de ordenar, se trae el
-  // conjunto filtrado completo en páginas de 100 (mismo patrón que
-  // el reorden por modelo exacto) y se pagina aquí.
+  // manda. La clasificación fina NO puede salir solo del tipo de
+  // marca: CAME clasifica cada repuesto bajo la línea a la que
+  // pertenece (la junta de cadena 009CGIU es tipo «portones»), y la
+  // primera versión de esta vitrina, que agrupaba solo por tipo,
+  // dejaba 224 repuestos de línea dentro del bloque de
+  // automatización (la ronda 59 los vio abriendo la página incluso
+  // sin «sort», disimulados por el orden de relevancia, que pone el
+  // precio mayor primero). Los grupos salen de
+  // lib/came-automation-equipment (clasificación de envíos CAME
+  // verificada producto por producto): grupo 0 = equipos de
+  // automatización (y, hasta que la regeneración los clasifique,
+  // los productos de tipo de automatización aún no marcados como
+  // repuesto de línea); grupo 2 = la división «repuestos» y los
+  // repuestos de línea; grupo 1 = el resto de la marca. Dentro de
+  // cada grupo se conserva el orden que traiga el conjunto (el del
+  // RPC con el «sort» efectivo, estable). Como el RPC pagina antes
+  // de ordenar, se trae el conjunto filtrado completo en páginas
+  // de 100 (mismo patrón que el reorden por modelo exacto) y se
+  // pagina aquí.
   if (
     scope.kind === "brand" &&
     scope.brandSlug === "came" &&
@@ -996,9 +1010,11 @@ export async function loadStorefrontCatalogPage(
       "puertas-automaticas",
     ]);
     const cameGroupOf = (p: StorefrontProduct): number => {
+      if (CAME_AUTOMATION_EQUIPMENT_SKUS.has(p.sku)) return 0;
+      if (CAME_LINE_SPARE_SKUS.has(p.sku)) return 2;
       const typeSlug = p.brand_type_slug ?? "";
-      if (CAME_AUTOMATION_TYPE_SLUGS.has(typeSlug)) return 0;
       if (typeSlug === "repuestos") return 2;
+      if (CAME_AUTOMATION_TYPE_SLUGS.has(typeSlug)) return 0;
       return 1;
     };
     try {
