@@ -30,6 +30,7 @@ import {
   upsWatts,
   type PowerRequirement,
 } from "@/lib/spec-crossing";
+import { getScenarioSuggestions } from "@/lib/product-scenarios";
 import type { StorefrontProductDetail } from "@/modules/catalog/storefront-product-detail.service";
 import {
   getStorefrontProductsByIds,
@@ -1841,6 +1842,18 @@ export async function getPurchaseSuggestions(
     completionPriority.push(...suggestions.splice(recorderDiskIdx, 1));
   }
 
+  // Capa de ESCENARIO por producto (pase producto por producto, orden
+  // de Jose 2026-12-19 21:04): la lista razonada para ESTE producto
+  // (expansión de su capacidad libre, esencial que declara no traer y
+  // documentados, en ese orden) manda sobre el relleno genérico y sobre
+  // los documentados sin ordenar; la fusión de abajo deduplica contra
+  // la expansión del kit y el disco, que conservan su frase propia.
+  const scenarioSuggestions: PurchaseSuggestion[] = [];
+  for (const entry of getScenarioSuggestions(product.id)) {
+    const [card] = await cardsFor([entry.id]);
+    if (card) scenarioSuggestions.push({ kind: "documented", product: card });
+  }
+
   // Orden (regla de Jose 2026-12-19): primero lo que EXPANDE o completa
   // la base (cámara de expansión del kit, disco faltante), después lo
   // documentado por el fabricante y al final los demás nodos de cruce.
@@ -1849,6 +1862,7 @@ export async function getPurchaseSuggestions(
   const merged: PurchaseSuggestion[] = [];
   for (const s of [
     ...completionPriority,
+    ...scenarioSuggestions,
     ...documentedSuggestions,
     ...suggestions,
   ]) {

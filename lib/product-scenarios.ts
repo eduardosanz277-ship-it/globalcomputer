@@ -1,0 +1,33 @@
+import scenariosData from "@/lib/product-scenarios.json";
+
+/**
+ * Pase PRODUCTO POR PRODUCTO (orden de Jose, 2026-12-19 21:04): para
+ * cada producto activo se razonó el escenario «este producto está en el
+ * carrito» desde su propia ficha y su compatibilidad documentada, y el
+ * resultado quedó guardado en `product-scenarios.json` (generado por
+ * hidden_files/generar_escenarios.py). Orden por producto: expansión
+ * (capacidad libre documentada), esencial (lo que el propio texto
+ * declara no incluido) y documentados. Sin fundamento documentado, el
+ * producto no tiene sugerencias de escenario. Esta capa manda sobre el
+ * relleno genérico; el motor de cruce sigue vivo debajo de ella.
+ */
+export type ScenarioSuggestionEntry = {
+  id: string;
+  kind: "expansion" | "esencial" | "documented";
+  why: string;
+};
+
+type ScenarioFile = {
+  escenarios: Record<
+    string,
+    { sku: string; clase: string; sugerencias: ScenarioSuggestionEntry[] }
+  >;
+};
+
+const data = scenariosData as unknown as ScenarioFile;
+
+export function getScenarioSuggestions(
+  productId: string,
+): ScenarioSuggestionEntry[] {
+  return data.escenarios[productId]?.sugerencias ?? [];
+}

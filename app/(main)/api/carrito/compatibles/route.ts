@@ -3,7 +3,9 @@ import { isNetworkActionError } from "@/lib/errors/network-action-error";
 import { resolveStorefrontPriceTier } from "@/lib/storefront-pricing";
 import { toPublicStorefrontProductList } from "@/lib/storefront-public";
 import { getCurrentUserService } from "@/modules/auth/auth.service";
+import { getScenarioSuggestions } from "@/lib/product-scenarios";
 import { listAccessoryStorefrontProducts } from "@/modules/catalog/storefront-product-accessories.service";
+import { getStorefrontProductsByIds } from "@/modules/catalog/storefront-products.service";
 import type { StorefrontProduct } from "@/modules/catalog/storefront-products.service";
 import {
   classifyProductClass,
@@ -83,6 +85,23 @@ export async function GET(req: Request) {
       } else if (base && baseClass === "recorder") {
         const disk = await getRecorderDiskSuggestion(base);
         if (disk) push(disk.product);
+      }
+      if (products.length >= MAX_SUGGESTIONS) break;
+
+      // 1b. Escenario razonado para ESTE producto (pase producto por
+      // producto, 2026-12-19): su lista propia manda sobre los
+      // documentados sin ordenar del paso 2.
+      const scenario = getScenarioSuggestions(id);
+      if (scenario.length > 0) {
+        const cards = await getStorefrontProductsByIds(
+          scenario.map((entry) => entry.id),
+        );
+        const cardById = new Map(cards.map((card) => [card.id, card]));
+        for (const entry of scenario) {
+          const card = cardById.get(entry.id);
+          if (card) push(card);
+          if (products.length >= MAX_SUGGESTIONS) break;
+        }
       }
       if (products.length >= MAX_SUGGESTIONS) break;
 
