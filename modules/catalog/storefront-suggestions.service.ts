@@ -43,6 +43,10 @@ import {
  * cierra con datos de la ficha de AMBOS productos, no hay sugerencia.
  *
  * Clases:
+ *  - expansion-camera (2026-12-19): kit cuyo grabador documentado tiene
+ *    más canales que cámaras incluidas → la cámara exacta que el kit ya
+ *    trae, para que el cliente agregue las que faltan. Es la primera
+ *    sugerencia de la ficha y del carrito.
  *  - poe-switch: kit IP cuyo grabador tiene menos puertos PoE que la
  *    cantidad de cámaras elegida → switch que cubre el déficit (puertos ≥
  *    déficit, presupuesto ≥ déficit × consumo PoE máx. de ESA cámara y
@@ -111,6 +115,15 @@ export type PurchaseSuggestion =
       bays: number;
       maxPerBayTB: number;
       diskCapacityTB: number;
+    }
+  | {
+      kind: "expansion-camera";
+      product: StorefrontProduct;
+      cameraModel: string;
+      channels: number;
+      /** Kit fijo (sin variantes): se pinta siempre con su única opción. */
+      fixed: boolean;
+      options: { cameras: number; freeChannels: number }[];
     }
   | {
       kind: "analog-psu";
@@ -883,11 +896,386 @@ function classifyAccessory(
   return null;
 }
 
+// ============================================================================
+// REGLA DE JOSE (2026-12-19, universal para todo el catálogo): las
+// sugerencias COMPLETAN o EXPANDEN el producto base, nunca son sustitutos
+// de su misma clase. Un kit sugiere primero la cámara exacta que ya trae
+// (si su grabador tiene canales libres) y el disco que le falta; después
+// los compatibles documentados. Un grabador sugiere su disco y sus
+// documentados; una cámara, sus documentados (montaje, alimentación,
+// grabador documentado), nunca otra cámara. El relleno «más de la misma
+// categoría» queda prohibido en ficha y en carrito.
+// ============================================================================
+
+export type StorefrontProductClass = "kit" | "recorder" | "camera" | "other";
+
+/**
+ * Clase comercial de un producto según su tipo de catálogo y, en su
+ * defecto, su nombre. Solo se usa para (a) disparar la lógica de
+ * completación propia de cada clase y (b) vetar sustitutos de la misma
+ * clase en las sugerencias.
+ */
+export function classifyProductClass(input: {
+  name: string;
+  typeName?: string | null;
+  typeSlug?: string | null;
+}): StorefrontProductClass {
+  const type = `${input.typeName ?? ""} ${input.typeSlug ?? ""}`
+    .toLowerCase()
+    .replace(/-/g, " ");
+  const name = input.name ?? "";
+  if (
+    /\bkits?\b/.test(type) ||
+    (/\bkit\b/i.test(name) &&
+      /c[aá]mara|camera|canal|channel|\bnvr\b|\bdvr\b/i.test(name))
+  ) {
+    return "kit";
+  }
+  if (
+    /\b(nvr|dvr)\b/.test(type) ||
+    (/\b(NVR|DVR|XVR)\b/.test(name) && !/c[aá]mara|camera/i.test(name))
+  ) {
+    return "recorder";
+  }
+  if (
+    /c[aá]mara|camera|fisheye/.test(type) ||
+    /\bserie\b/.test(type) ||
+    modelsIn(name, KIT_CAMERA_MODEL_RE).length > 0 ||
+    modelsIn(name, ANALOG_CAMERA_RE).length > 0 ||
+    /c[aá]mara|camera|turret|bullet|eyeball|\bdomo\b|dome|fisheye|\bptz\b/i.test(
+      name,
+    )
+  ) {
+    return "camera";
+  }
+  return "other";
+}
+
+/** ¿El candidato es un sustituto de la misma clase que la base? */
+export function isSameClassSubstitute(
+  baseClass: StorefrontProductClass,
+  candidate: { name: string; typeName?: string | null; typeSlug?: string | null },
+): boolean {
+  if (baseClass === "other") return false;
+  return classifyProductClass(candidate) === baseClass;
+}
+
+export type DocumentedComposition = {
+  channels: number;
+  camerasIncluded: number;
+  cameraModel: string | null;
+  recorderModel: string | null;
+  /** true = trae disco documentado; false = sin disco documentado; null = no consta. */
+  includesDisk: boolean | null;
+};
+
+const UNIVIEW_RECORDER_RE = /\b(NVR\d{3}-[0-9A-Za-z\-/]+|XVR\d{3}-[0-9A-Za-z\-/]+)/g;
+
+// OJO: CAMERA_MODEL_RE (arriba) exige «IPC-» con guion y NUNCA casa los
+// modelos Uniview reales («IPC3614LB-AF28K-DL», sin guion tras IPC).
+// Para la composición de kits se usa esta variante que sí los casa; no
+// se toca la compartida para no alterar el nodo poe-switch existente.
+const KIT_CAMERA_MODEL_RE = /(DS-2[A-Z][0-9A-Za-z\-/.]*|IPC[0-9][0-9A-Za-z\-/.]*)/g;
+
+function channelsIn(text: string): number | null {
+  const m =
+    /(\d+)\s*canales/i.exec(text) ??
+    /(\d+)[-\s]channels?\b/i.exec(text) ??
+    /(\d+)\s*CH\b/.exec(text);
+  return m ? Number.parseInt(m[1], 10) : null;
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Cantidad de cámaras y modelo exacto que un kit trae, leídos SOLO de su
+ * propio texto documentado (nombre y descripción): «6 cámaras turret …
+ * IPC3614LB-AF28K-DL», «6 x IPC3614LB-AF28K-DL … cameras». Si la cantidad
+ * y el modelo no aparecen juntos y explícitos, no hay composición.
+ */
+function cameraBundleIn(
+  text: string,
+): { count: number; model: string } | null {
+  const segments = text.split(/[•\n.;]+/);
+  for (const seg of segments) {
+    const models = [
+      ...modelsIn(seg, KIT_CAMERA_MODEL_RE),
+      ...modelsIn(seg, ANALOG_CAMERA_RE),
+    ];
+    if (models.length === 0) continue;
+    const byCountWord = /(\d+)\s*(?:x\s*)?(?:cámaras?|cameras?)\b/i.exec(seg);
+    if (byCountWord) {
+      return { count: Number.parseInt(byCountWord[1], 10), model: models[0] };
+    }
+    for (const model of models) {
+      const byTimes = new RegExp(
+        `(\\d+)\\s*x\\s*${escapeRegExp(model)}`,
+        "i",
+      ).exec(seg);
+      if (byTimes) {
+        return { count: Number.parseInt(byTimes[1], 10), model };
+      }
+    }
+  }
+  return null;
+}
+
+function includesDiskIn(text: string): boolean | null {
+  if (
+    /sin disco|disco no incluido|no incluye disco|disco duro no incluido|without (a )?hard drive|no hdd|hard drive not included/i.test(
+      text,
+    )
+  ) {
+    return false;
+  }
+  if (
+    /disco (duro )?de [\d.,]+\s*TB incluido|incluye (un )?disco|disco (duro )?incluido|with (a )?[\d.,]+\s*TB (hard drive|hdd)|hard drive included|hdd included/i.test(
+      text,
+    )
+  ) {
+    return true;
+  }
+  return null;
+}
+
+/**
+ * Composición documentada de un kit (o equipo con grabador) desde su
+ * propio nombre y descripción. Devuelve null si canales y cámaras no
+ * cierran con números explícitos: sin composición no se fuerza nada.
+ */
+export function parseDocumentedComposition(
+  nameText: string,
+  descText: string,
+): DocumentedComposition | null {
+  const channels = channelsIn(nameText) ?? channelsIn(descText);
+  const bundle = cameraBundleIn(nameText) ?? cameraBundleIn(descText);
+  if (channels == null || !bundle) return null;
+  const recorderModel =
+    modelsIn(`${nameText} ${descText}`, RECORDER_MODEL_RE)[0] ??
+    modelsIn(`${nameText} ${descText}`, UNIVIEW_RECORDER_RE)[0] ??
+    null;
+  return {
+    channels,
+    camerasIncluded: bundle.count,
+    cameraModel: bundle.model,
+    recorderModel,
+    includesDisk: includesDiskIn(`${nameText} ${descText}`),
+  };
+}
+
+/** Base mínima para calcular completaciones (ficha o carrito). */
+export type CompletionBase = {
+  id: string;
+  sku: string;
+  name: string;
+  name_en?: string | null;
+  brand_id: string;
+  brand_type_name?: string | null;
+  description?: string | null;
+  description_en?: string | null;
+  specifications?: string | null;
+  specifications_en?: string | null;
+  variants?: { option_values?: Record<string, string> }[] | null;
+};
+
+function compositionOf(base: CompletionBase): DocumentedComposition | null {
+  const nameText = `${base.name} ${base.name_en ?? ""}`;
+  const descText = `${plainText(base.description_en)} ${plainText(base.description)}`;
+  return parseDocumentedComposition(nameText, descText);
+}
+
+async function cardForProductId(
+  productId: string,
+): Promise<StorefrontProduct | null> {
+  const products = await getStorefrontProductsByIds([productId]);
+  return products[0] ?? null;
+}
+
+/**
+ * Cámara de expansión de un kit: la misma cámara que el kit ya trae,
+ * cuando el grabador documentado tiene canales libres. En kits
+ * configurables hay una opción por cantidad elegible; en kits fijos, la
+ * única opción es su cantidad documentada.
+ */
+export async function getKitExpansionSuggestion(
+  base: CompletionBase,
+): Promise<Extract<PurchaseSuggestion, { kind: "expansion-camera" }> | null> {
+  const comp = compositionOf(base);
+  if (!comp || !comp.cameraModel || comp.channels <= 0) return null;
+  const camRow = await getSpecRowBySku(comp.cameraModel);
+  if (!camRow || camRow.id === base.id) return null;
+  const variantQuantities = [
+    ...new Set(
+      (base.variants ?? [])
+        .map((v) => Number.parseInt(v.option_values?.cameras ?? "", 10))
+        .filter((n) => Number.isFinite(n)),
+    ),
+  ].sort((a, b) => a - b);
+  const quantities =
+    variantQuantities.length > 0 ? variantQuantities : [comp.camerasIncluded];
+  const options = quantities
+    .filter((q) => q < comp.channels)
+    .map((q) => ({ cameras: q, freeChannels: comp.channels - q }));
+  if (options.length === 0) return null;
+  const card = await cardForProductId(camRow.id);
+  if (!card) return null;
+  return {
+    kind: "expansion-camera",
+    product: card,
+    cameraModel: comp.cameraModel,
+    channels: comp.channels,
+    fixed: variantQuantities.length === 0,
+    options,
+  };
+}
+
+/**
+ * Disco de completación de un KIT que documenta venir sin disco: bahías
+ * y capacidad salen de la ficha del propio kit o, en su defecto, de la
+ * ficha del grabador que el kit documenta traer.
+ */
+export async function getKitDiskSuggestion(
+  base: CompletionBase,
+): Promise<Extract<PurchaseSuggestion, { kind: "recorder-disk" }> | null> {
+  // Kit configurable con opción de disco: el disco se elige en el
+  // propio configurador, no se sugiere una tarjeta fija.
+  if ((base.variants ?? []).some((v) => v.option_values?.hardDrive)) {
+    return null;
+  }
+  const comp = compositionOf(base);
+  if (!comp || comp.includesDisk !== false) return null;
+  let sata = recorderSata(specRowsForProduct(base));
+  if (!sata && comp.recorderModel) {
+    const recorderRow = await getSpecRowBySku(comp.recorderModel);
+    if (recorderRow) sata = recorderSata(specRowsForProduct(recorderRow));
+  }
+  if (!sata) return null;
+  const disk = pickDisk(await getDiskProducts(), sata.maxPerBayTB);
+  if (!disk || disk.capacityTB == null) return null;
+  const card = await cardForProductId(disk.productId);
+  if (!card) return null;
+  return {
+    kind: "recorder-disk",
+    product: card,
+    bays: sata.bays,
+    maxPerBayTB: sata.maxPerBayTB,
+    diskCapacityTB: disk.capacityTB,
+  };
+}
+
+/**
+ * Disco de completación de un grabador individual sin disco (mismas
+ * guardias que el nodo de la ficha: sin variantes de disco y sin disco
+ * declarado en el nombre).
+ */
+export async function getRecorderDiskSuggestion(
+  base: CompletionBase,
+): Promise<Extract<PurchaseSuggestion, { kind: "recorder-disk" }> | null> {
+  const variants = base.variants ?? [];
+  const hasDiskVariants = variants.some((v) => v.option_values?.hardDrive);
+  const nameSaysDisk = /\bHDD\b|WD PURPLE|disco incluido/i.test(base.name);
+  if (hasDiskVariants || nameSaysDisk) return null;
+  const sata = recorderSata(specRowsForProduct(base));
+  if (!sata) return null;
+  const disk = pickDisk(await getDiskProducts(), sata.maxPerBayTB);
+  if (!disk || disk.capacityTB == null) return null;
+  const card = await cardForProductId(disk.productId);
+  if (!card) return null;
+  return {
+    kind: "recorder-disk",
+    product: card,
+    bays: sata.bays,
+    maxPerBayTB: sata.maxPerBayTB,
+    diskCapacityTB: disk.capacityTB,
+  };
+}
+
+const COMPLETION_SELECT =
+  "id, sku, name, name_en, brand_id, specifications, specifications_en, description, description_en, brand_types ( name )";
+
+/** Bases de completación para un conjunto de productos (uso del carrito). */
+export async function fetchCompletionBases(
+  ids: string[],
+): Promise<Map<string, CompletionBase>> {
+  const out = new Map<string, CompletionBase>();
+  if (ids.length === 0) return out;
+  const supabase = await getCatalogSupabase();
+  const { data, error } = await supabase
+    .from("products")
+    .select(COMPLETION_SELECT)
+    .in("id", ids);
+  if (error || !data) return out;
+  const variantsByProduct = new Map<
+    string,
+    { option_values?: Record<string, string> }[]
+  >();
+  try {
+    const { data: variantRows } = await supabase
+      .from("product_variants")
+      .select("product_id, option_values")
+      .in("product_id", ids);
+    for (const row of (variantRows ?? []) as {
+      product_id: string;
+      option_values?: unknown;
+    }[]) {
+      const list = variantsByProduct.get(String(row.product_id)) ?? [];
+      list.push({
+        option_values:
+          row.option_values && typeof row.option_values === "object"
+            ? (row.option_values as Record<string, string>)
+            : {},
+      });
+      variantsByProduct.set(String(row.product_id), list);
+    }
+  } catch {
+    // Sin tabla de variantes, los kits se tratan como fijos.
+  }
+  for (const row of data as unknown as Record<string, unknown>[]) {
+    const id = String(row.id);
+    const typeRel = row.brand_types as
+      | { name?: unknown }
+      | { name?: unknown }[]
+      | null;
+    const typeRow = Array.isArray(typeRel) ? typeRel[0] : typeRel;
+    out.set(id, {
+      id,
+      sku: String(row.sku ?? ""),
+      name: String(row.name ?? ""),
+      name_en: (row.name_en as string | null) ?? null,
+      brand_id: String(row.brand_id ?? ""),
+      brand_type_name:
+        typeRow?.name != null ? String(typeRow.name) : null,
+      description: (row.description as string | null) ?? null,
+      description_en: (row.description_en as string | null) ?? null,
+      specifications: (row.specifications as string | null) ?? null,
+      specifications_en: (row.specifications_en as string | null) ?? null,
+      variants: variantsByProduct.get(id) ?? [],
+    });
+  }
+  return out;
+}
+
 export async function getPurchaseSuggestions(
   product: StorefrontProductDetail,
   accessoryProducts: StorefrontProduct[],
 ): Promise<PurchaseSuggestion[]> {
   const suggestions: PurchaseSuggestion[] = [];
+  // Completación prioritaria (regla de Jose 2026-12-19): la cámara de
+  // expansión del propio kit y el disco que le falta van ANTES que los
+  // compatibles documentados y que cualquier otro nodo de cruce.
+  const baseClass = classifyProductClass({
+    name: product.name,
+    typeName: product.brand_type_name,
+  });
+  const completionPriority: PurchaseSuggestion[] = [];
+  if (baseClass === "kit") {
+    const expansion = await getKitExpansionSuggestion(product);
+    if (expansion) completionPriority.push(expansion);
+    const kitDisk = await getKitDiskSuggestion(product);
+    if (kitDisk) completionPriority.push(kitDisk);
+  }
   const variants = product.variants ?? [];
   const cameraQuantities = [
     ...new Set(
@@ -1257,6 +1645,17 @@ export async function getPurchaseSuggestions(
     /control de acceso|access control|kit de acceso/i.test(product.name);
   for (const accessory of accessoryProducts) {
     if (accessory.id === product.id) continue;
+    // Veto de sustitutos (regla de Jose 2026-12-19): un documentado que
+    // sea de la misma clase que la base (otro kit, otro grabador, otra
+    // cámara) no es una completación y no se sugiere.
+    if (
+      isSameClassSubstitute(baseClass, {
+        name: accessory.name,
+        typeSlug: accessory.brand_type_slug,
+      })
+    ) {
+      continue;
+    }
     const cls = classifyAccessory(accessory);
     if (isIntercomDoor && classifyIntercomName(accessory.name) === "monitor") {
       documentedSuggestions.push({ kind: "intercom-monitor", product: accessory });
@@ -1433,12 +1832,26 @@ export async function getPurchaseSuggestions(
     }
   }
 
-  // Lo documentado va primero (orden de Jose) y ningún producto se
-  // sugiere dos veces en la misma ficha: si un nodo de cruce también
-  // eligió un producto ya documentado, manda la fila documentada.
+  // El disco del grabador individual también es completación
+  // prioritaria: sale de la lista general y entra tras la expansión.
+  const recorderDiskIdx = suggestions.findIndex(
+    (s) => s.kind === "recorder-disk",
+  );
+  if (recorderDiskIdx >= 0) {
+    completionPriority.push(...suggestions.splice(recorderDiskIdx, 1));
+  }
+
+  // Orden (regla de Jose 2026-12-19): primero lo que EXPANDE o completa
+  // la base (cámara de expansión del kit, disco faltante), después lo
+  // documentado por el fabricante y al final los demás nodos de cruce.
+  // Ningún producto se sugiere dos veces en la misma ficha.
   const seenIds = new Set<string>();
   const merged: PurchaseSuggestion[] = [];
-  for (const s of [...documentedSuggestions, ...suggestions]) {
+  for (const s of [
+    ...completionPriority,
+    ...documentedSuggestions,
+    ...suggestions,
+  ]) {
     const pid = s.kind === "poe-switch" ? null : s.product.id;
     if (pid) {
       if (seenIds.has(pid)) continue;

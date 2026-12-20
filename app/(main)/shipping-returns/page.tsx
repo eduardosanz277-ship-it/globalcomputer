@@ -71,14 +71,36 @@ export default function ShippingReturnsPage() {
                   <>
                     <p>
                       Realizamos envíos únicamente dentro de Estados Unidos y
-                      a Puerto Rico. No realizamos envíos internacionales.
-                      Puerto Rico se rige por las mismas reglas de envío que
-                      Estados Unidos. El costo del envío se muestra al
-                      finalizar la compra, antes de confirmar el pago. El
-                      envío estándar es gratis para clientes finales en
-                      pedidos de $149 o más; por debajo de ese monto, el costo
-                      lo calcula la empresa de transporte según el peso y el
-                      destino. El envío exprés tiene una tarifa plana de $15.
+                      a Puerto Rico. No realizamos envíos internacionales. El
+                      costo del envío se muestra al finalizar la compra, antes
+                      de confirmar el pago.
+                    </p>
+                    <p className="mt-3">
+                      Para la mayoría de las marcas, el envío estándar es
+                      gratis para clientes finales en pedidos de $149 o más
+                      dentro de Estados Unidos y Puerto Rico. Por debajo de ese
+                      monto, el costo lo calcula la empresa de transporte según
+                      el peso y el destino. El envío exprés tiene una tarifa
+                      plana de $15.
+                    </p>
+                    <p className="mt-3">
+                      Los productos CAME se rigen por su propia tabla de
+                      envíos y nunca incluyen envío gratis, sin importar el
+                      total del pedido. Las piezas y accesorios CAME pequeños
+                      se envían por el 10% de su subtotal, con un mínimo de
+                      $14.99 por pedido. Los motores para portones CAME se
+                      envían por $69 por unidad, las barreras por $299 por
+                      unidad, los torniquetes de cintura por $199 por unidad,
+                      los torniquetes sencillos y los bolardos por $499 por
+                      unidad, y los torniquetes dobles por $799 por unidad. A
+                      partir de la segunda unidad del mismo tipo, cada unidad
+                      adicional se envía por un 15% menos. Para pedidos CAME a
+                      Puerto Rico, Alaska o Hawái, y para proyectos de $25,000
+                      o más, el flete se cotiza por separado antes del pago.
+                    </p>
+                    <p className="mt-3">
+                      Cuando un pedido mezcla productos CAME con otras marcas,
+                      cada parte del pedido se rige por su propia regla.
                     </p>
                     <p className="mt-3">
                       Los pedidos realizados antes de las 2:00 PM (hora del
@@ -129,13 +151,33 @@ export default function ShippingReturnsPage() {
                   <>
                     <p>
                       We ship only within the United States and to Puerto
-                      Rico. We do not ship internationally. Puerto Rico
-                      follows the same shipping rules as the United States.
-                      The shipping cost is shown at checkout, before you
-                      confirm payment. Standard shipping is free for end
-                      customers on orders of $149 or more; below that amount,
-                      the cost is calculated by the carrier based on weight
-                      and destination. Express shipping is a flat $15.
+                      Rico. We do not ship internationally. The shipping cost
+                      is shown at checkout, before you confirm payment.
+                    </p>
+                    <p className="mt-3">
+                      For most brands, standard shipping is free for end
+                      customers on orders of $149 or more within the United
+                      States and Puerto Rico. Below that amount, the cost is
+                      calculated by the carrier based on weight and
+                      destination. Express shipping is a flat $15.
+                    </p>
+                    <p className="mt-3">
+                      CAME products follow their own shipping table and never
+                      include free shipping, regardless of the order total.
+                      Small CAME parts and accessories ship for 10% of their
+                      subtotal, with a minimum of $14.99 per order. CAME gate
+                      motors ship for $69 per unit, barriers for $299 per
+                      unit, waist-height turnstiles for $199 per unit, single
+                      turnstiles and bollards for $499 per unit, and double
+                      turnstiles for $799 per unit. From the second unit of
+                      the same type, each additional unit ships for 15% less.
+                      For CAME orders to Puerto Rico, Alaska or Hawaii, and
+                      for projects of $25,000 or more, freight is quoted
+                      separately before payment.
+                    </p>
+                    <p className="mt-3">
+                      When an order mixes CAME products with other brands,
+                      each part of the order follows its own rule.
                     </p>
                     <p className="mt-3">
                       Orders placed before 2:00 PM (Eastern Time) ship the
@@ -426,7 +468,7 @@ export default function ShippingReturnsPage() {
                       Si se aprueba, procesaremos el reembolso al mismo método
                       de pago utilizado en la compra dentro de los 7 días
                       hábiles siguientes a su aprobación. La revisión y el
-                      procesamiento pueden sumar hasta 14 días hábiles desde la
+                      procesamiento pueden sumar hasta 15 días hábiles desde la
                       recepción del artículo, salvo que corresponda un plazo
                       menor conforme a la legislación aplicable.
                     </p>
@@ -461,7 +503,7 @@ export default function ShippingReturnsPage() {
                       If it is approved, we will process the refund to the same
                       payment method used for the purchase within 7 business
                       days of approval. Review and processing may total up to
-                      14 business days from receipt of the item, unless a
+                      15 business days from receipt of the item, unless a
                       shorter period applies under applicable law.
                     </p>
                     <p className="mt-3">

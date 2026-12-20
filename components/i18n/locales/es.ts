@@ -1037,7 +1037,7 @@ export const es = {
       guestBannerSignIn: "Inicia sesión",
       compatiblesTitle: "Completa tu compra",
       compatiblesSubtitle:
-        "Compatibles con lo que llevas según el fabricante, y más de la misma categoría.",
+        "Compatibles con lo que llevas según el fabricante: lo que completa o expande tu compra.",
       compatiblesAdd: "Añadir",
       emptyTitle: "Tu carrito está vacío",
       emptyDescription:
@@ -1201,6 +1201,8 @@ export const es = {
         "Tu grabador {recorder} trae {ports} puertos PoE y elegiste {cameras} cámaras: te faltan {deficit}. Este switch aporta {switchPorts} puertos PoE con {budget} W de presupuesto PoE (necesitas {need} W: {deficit} cámaras × {watts} W, el consumo PoE máximo de la {camera} según su ficha oficial).",
       suggestRecorderDisk:
         "Este grabador se vende sin disco duro. Su ficha oficial admite {bays} bahías de hasta {max} TB por bahía: este disco de vigilancia de {cap} TB encaja en su bahía y es el tamaño recomendado para empezar a grabar.",
+      suggestExpansionCamera:
+        "Este kit trae {cameras} cámaras {camera} y su grabador admite {channels} canales: puedes agregar hasta {free} cámaras {camera} más. Es la misma cámara que ya trae el kit, así que queda idéntica a las demás.",
       suggestAnalogPsu:
         "Elegiste {cameras} cámaras análogas {camera} de {watts} W a 12 V ({amps} A en total según su ficha). Esta fuente trae {channels} canales y {psuAmps} A: cubre las {cameras} cámaras con margen.",
       suggestAnalogBalun:

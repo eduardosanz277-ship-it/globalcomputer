@@ -2,25 +2,33 @@ import { NextResponse } from "next/server";
 import { isNetworkActionError } from "@/lib/errors/network-action-error";
 import { resolveStorefrontPriceTier } from "@/lib/storefront-pricing";
 import { toPublicStorefrontProductList } from "@/lib/storefront-public";
-import { getCatalogSupabase } from "@/lib/supabaseCatalogClient";
 import { getCurrentUserService } from "@/modules/auth/auth.service";
 import { listAccessoryStorefrontProducts } from "@/modules/catalog/storefront-product-accessories.service";
+import type { StorefrontProduct } from "@/modules/catalog/storefront-products.service";
 import {
-  getStorefrontProductsByIds,
-  mapStorefrontProductRow,
-  STOREFRONT_PRODUCT_SELECT,
-  type StorefrontProduct,
-} from "@/modules/catalog/storefront-products.service";
+  classifyProductClass,
+  fetchCompletionBases,
+  getKitDiskSuggestion,
+  getKitExpansionSuggestion,
+  getRecorderDiskSuggestion,
+  isSameClassSubstitute,
+} from "@/modules/catalog/storefront-suggestions.service";
 
 const MAX_SUGGESTIONS = 6;
 
 /**
  * GET /api/carrito/compatibles?ids=uuid1,uuid2
- * Sugerencias bajo el carrito, en este orden (orden de Jose, 2026-12-01):
- * 1. Los realmente compatibles con los productos del carrito
- *    (tabla product_accessories, compatibilidad documentada).
- * 2. Si quedan huecos, productos de la misma categoría (misma marca y
- *    tipo) de los productos del carrito.
+ * Sugerencias bajo el carrito. Regla de Jose (2026-12-19, universal):
+ * las sugerencias COMPLETAN o EXPANDEN lo que el cliente lleva, nunca
+ * son sustitutos de la misma clase. Por cada producto del carrito, en
+ * este orden:
+ * 1. Su expansión natural documentada: en un kit, la cámara exacta que
+ *    el kit ya trae si su grabador tiene canales libres; y el disco de
+ *    vigilancia que le falta a un kit o grabador vendido sin disco.
+ * 2. Los compatibles documentados por el fabricante para ese producto
+ *    (tabla product_accessories), vetando los de su misma clase.
+ * Sin relleno de «misma categoría» (prohibido por Jose): si no hay
+ * expansión ni documentados, van pocas sugerencias o ninguna.
  * Sin duplicados y excluyendo lo que ya está en el carrito.
  */
 const UUID_RE =
@@ -52,43 +60,45 @@ export async function GET(req: Request) {
       products.push(product);
     };
 
-    // 1. Compatibles documentados de cada producto del carrito.
+    const bases = await fetchCompletionBases(ids);
+
     for (const id of ids) {
-      const accessories = await listAccessoryStorefrontProducts(id);
-      for (const accessory of accessories) {
-        push(accessory);
-        if (products.length >= MAX_SUGGESTIONS) break;
+      if (products.length >= MAX_SUGGESTIONS) break;
+      const base = bases.get(id);
+      const baseClass = base
+        ? classifyProductClass({
+            name: base.name,
+            typeName: base.brand_type_name,
+          })
+        : "other";
+
+      // 1. Expansión y completación propias de la base.
+      if (base && baseClass === "kit") {
+        const expansion = await getKitExpansionSuggestion(base);
+        if (expansion) push(expansion.product);
+        if (products.length < MAX_SUGGESTIONS) {
+          const disk = await getKitDiskSuggestion(base);
+          if (disk) push(disk.product);
+        }
+      } else if (base && baseClass === "recorder") {
+        const disk = await getRecorderDiskSuggestion(base);
+        if (disk) push(disk.product);
       }
       if (products.length >= MAX_SUGGESTIONS) break;
-    }
 
-    // 2. Relleno con la misma categoría (marca + tipo) de lo que lleva.
-    if (products.length < MAX_SUGGESTIONS) {
-      const cartProducts = await getStorefrontProductsByIds(ids);
-      const byId = new Map(cartProducts.map((p) => [p.id, p]));
-      const supabase = await getCatalogSupabase();
-      for (const id of ids) {
+      // 2. Compatibles documentados, sin sustitutos de la misma clase.
+      const accessories = await listAccessoryStorefrontProducts(id);
+      for (const accessory of accessories) {
+        if (
+          isSameClassSubstitute(baseClass, {
+            name: accessory.name,
+            typeSlug: accessory.brand_type_slug,
+          })
+        ) {
+          continue;
+        }
+        push(accessory);
         if (products.length >= MAX_SUGGESTIONS) break;
-        const base = byId.get(id);
-        if (!base) continue;
-        let query = supabase
-          .from("products")
-          .select(STOREFRONT_PRODUCT_SELECT)
-          .eq("active", true)
-          .eq("brand_id", base.brand_id);
-        if (base.brand_type_id) {
-          query = query.eq("brand_type_id", base.brand_type_id);
-        } else if (base.category_id) {
-          query = query.eq("category_id", base.category_id);
-        }
-        const { data, error } = await query.order("name").limit(32);
-        if (error || !data?.length) continue;
-        for (const row of data) {
-          push(
-            mapStorefrontProductRow(row as unknown as Record<string, unknown>),
-          );
-          if (products.length >= MAX_SUGGESTIONS) break;
-        }
       }
     }
 

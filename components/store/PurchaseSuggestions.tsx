@@ -104,6 +104,25 @@ export function PurchaseSuggestions({
           psuAmps: fmt(s.psuAmps),
         }),
       });
+    } else if (s.kind === "expansion-camera") {
+      // Kit fijo: su única opción se pinta siempre. Kit configurable:
+      // solo con la cantidad elegida, como el switch PoE.
+      const option = s.fixed
+        ? s.options[0]
+        : selectedCameras == null
+          ? undefined
+          : s.options.find((o) => o.cameras === selectedCameras);
+      if (!option) continue;
+      rendered.push({
+        key: `exp-${s.product.id}`,
+        product: s.product,
+        reason: fill(t("storefront.productDetail.suggestExpansionCamera"), {
+          cameras: String(option.cameras),
+          camera: s.cameraModel,
+          channels: String(s.channels),
+          free: String(option.freeChannels),
+        }),
+      });
     } else if (s.kind === "recorder-disk") {
       rendered.push({
         key: `disk-${s.product.id}`,

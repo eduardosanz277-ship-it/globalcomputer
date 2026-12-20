@@ -1029,7 +1029,7 @@ export const en = {
       guestBannerSignIn: "Sign in",
       compatiblesTitle: "Complete your purchase",
       compatiblesSubtitle:
-        "Compatible with your items per the manufacturer, plus more from the same category.",
+        "Compatible with what you have in your cart, per the manufacturer: what completes or expands your purchase.",
       compatiblesAdd: "Add",
       emptyTitle: "Your cart is empty",
       emptyDescription: "Add products from the catalog to see them here.",
@@ -1194,6 +1194,8 @@ export const en = {
         "Your recorder {recorder} has {ports} PoE ports and you chose {cameras} cameras: you are {deficit} short. This switch adds {switchPorts} PoE ports with a {budget} W PoE budget (you need {need} W: {deficit} cameras × {watts} W, the maximum PoE consumption of the {camera} per its official datasheet).",
       suggestRecorderDisk:
         "This recorder is sold without a hard drive. Its official datasheet supports {bays} bays of up to {max} TB per bay: this {cap} TB surveillance drive fits its bay and is the recommended size to start recording.",
+      suggestExpansionCamera:
+        "This kit includes {cameras} {camera} cameras and its recorder supports {channels} channels: you can add up to {free} more {camera} cameras. It is the same camera the kit already includes, so it matches the rest.",
       suggestAnalogPsu:
         "You chose {cameras} analog {camera} cameras at {watts} W on 12 V ({amps} A in total per its datasheet). This power supply has {channels} channels and {psuAmps} A: it covers all {cameras} cameras with headroom.",
       suggestAnalogBalun:
