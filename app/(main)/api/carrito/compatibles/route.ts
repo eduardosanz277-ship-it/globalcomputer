@@ -4,6 +4,11 @@ import { resolveStorefrontPriceTier } from "@/lib/storefront-pricing";
 import { toPublicStorefrontProductList } from "@/lib/storefront-public";
 import { getCurrentUserService } from "@/modules/auth/auth.service";
 import { getScenarioSuggestions } from "@/lib/product-scenarios";
+import {
+  getProductColor,
+  getSameColorSiblingId,
+  getVariantFamilyIds,
+} from "@/lib/scenario-color-variants";
 import { listAccessoryStorefrontProducts } from "@/modules/catalog/storefront-product-accessories.service";
 import { getStorefrontProductsByIds } from "@/modules/catalog/storefront-products.service";
 import type { StorefrontProduct } from "@/modules/catalog/storefront-products.service";
@@ -63,6 +68,7 @@ export async function GET(req: Request) {
     };
 
     const bases = await fetchCompletionBases(ids);
+    const demotedColor: StorefrontProduct[] = [];
 
     for (const id of ids) {
       if (products.length >= MAX_SUGGESTIONS) break;
@@ -106,6 +112,7 @@ export async function GET(req: Request) {
       if (products.length >= MAX_SUGGESTIONS) break;
 
       // 2. Compatibles documentados, sin sustitutos de la misma clase.
+      const baseColor = getProductColor(id);
       const accessories = await listAccessoryStorefrontProducts(id);
       for (const accessory of accessories) {
         if (
@@ -116,9 +123,44 @@ export async function GET(req: Request) {
         ) {
           continue;
         }
-        push(accessory);
+        // Variante de color (Jose 2026-12-19 21:39/21:40): el gemelo
+        // del color contrario de un producto ya sugerido no entra; si
+        // la base tiene color y el documentado existe en su color, se
+        // sugiere ese gemelo; si solo existe en otro color, va al final.
+        const familyIds = getVariantFamilyIds(accessory.id);
+        if (familyIds.some((fid) => fid !== accessory.id && seen.has(fid))) {
+          continue;
+        }
+        let accProduct: StorefrontProduct = accessory;
+        let demoteForColor = false;
+        if (baseColor) {
+          const siblingId = getSameColorSiblingId(accessory.id, baseColor);
+          if (siblingId) {
+            const [siblingCard] =
+              await getStorefrontProductsByIds([siblingId]);
+            if (siblingCard) accProduct = siblingCard;
+          } else {
+            const accColor = getProductColor(accessory.id);
+            if (accColor && accColor !== baseColor) demoteForColor = true;
+          }
+        }
+        if (demoteForColor) {
+          demotedColor.push(accProduct);
+          continue;
+        }
+        push(accProduct);
         if (products.length >= MAX_SUGGESTIONS) break;
       }
+    }
+
+    // Documentados que solo existen en otro color: al final, tras
+    // cualquier opción del color de la base, y nunca si su gemelo del
+    // color correcto ya entró por otra vía.
+    for (const card of demotedColor) {
+      if (products.length >= MAX_SUGGESTIONS) break;
+      const familyIds = getVariantFamilyIds(card.id);
+      if (familyIds.some((fid) => fid !== card.id && seen.has(fid))) continue;
+      push(card);
     }
 
     // Regla de Jose (auditoría 2026-12-13): el precio de compañía solo lo

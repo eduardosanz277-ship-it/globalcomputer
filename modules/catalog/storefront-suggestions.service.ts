@@ -31,6 +31,10 @@ import {
   type PowerRequirement,
 } from "@/lib/spec-crossing";
 import { getScenarioSuggestions } from "@/lib/product-scenarios";
+import {
+  getProductColor,
+  getSameColorSiblingId,
+} from "@/lib/scenario-color-variants";
 import type { StorefrontProductDetail } from "@/modules/catalog/storefront-product-detail.service";
 import {
   getStorefrontProductsByIds,
@@ -1107,6 +1111,22 @@ export async function getKitExpansionSuggestion(
   if (!comp || !comp.cameraModel || comp.channels <= 0) return null;
   const camRow = await getSpecRowBySku(comp.cameraModel);
   if (!camRow || camRow.id === base.id) return null;
+  // Variante de color (Jose 2026-12-19 21:39): si el kit tiene color
+  // definido y su cámara existe en ese color, la expansión es la
+  // cámara de SU color, nunca la del color contrario.
+  let expansionCardId = camRow.id;
+  let expansionModel = comp.cameraModel;
+  const baseColor = getProductColor(base.id);
+  if (baseColor) {
+    const siblingId = getSameColorSiblingId(camRow.id, baseColor);
+    if (siblingId) {
+      const siblingCard = await cardForProductId(siblingId);
+      if (siblingCard) {
+        expansionCardId = siblingId;
+        expansionModel = siblingCard.sku || comp.cameraModel;
+      }
+    }
+  }
   const variantQuantities = [
     ...new Set(
       (base.variants ?? [])
@@ -1120,12 +1140,12 @@ export async function getKitExpansionSuggestion(
     .filter((q) => q < comp.channels)
     .map((q) => ({ cameras: q, freeChannels: comp.channels - q }));
   if (options.length === 0) return null;
-  const card = await cardForProductId(camRow.id);
+  const card = await cardForProductId(expansionCardId);
   if (!card) return null;
   return {
     kind: "expansion-camera",
     product: card,
-    cameraModel: comp.cameraModel,
+    cameraModel: expansionModel,
     channels: comp.channels,
     fixed: variantQuantities.length === 0,
     options,
@@ -1638,12 +1658,17 @@ export async function getPurchaseSuggestions(
   // solo aparecía, sin explicación, en la parrilla genérica de
   // accesorios: la sugerencia que vende no se veía.
   const documentedSuggestions: PurchaseSuggestion[] = [];
+  const documentedDemoted: PurchaseSuggestion[] = [];
   const isIntercomDoor =
     /^(Intercomunicadores|Videoporteros)$/i.test(typeName) &&
     classifyIntercomName(product.name) === "door";
   const isAccessBaseDoc =
     /control de acceso/i.test(typeName) ||
     /control de acceso|access control|kit de acceso/i.test(product.name);
+  // Variante de color (Jose 2026-12-19 21:39/21:40): si la base tiene
+  // color, el documentado sale en SU color cuando el gemelo existe; si
+  // solo existe en otro color, va detrás de los del mismo color.
+  const baseColor = getProductColor(product.id);
   for (const accessory of accessoryProducts) {
     if (accessory.id === product.id) continue;
     // Veto de sustitutos (regla de Jose 2026-12-19): un documentado que
@@ -1657,27 +1682,41 @@ export async function getPurchaseSuggestions(
     ) {
       continue;
     }
+    let accProduct = accessory;
+    let demoteForColor = false;
+    if (baseColor) {
+      const siblingId = getSameColorSiblingId(accessory.id, baseColor);
+      if (siblingId) {
+        const [siblingCard] = await cardsFor([siblingId]);
+        if (siblingCard) accProduct = siblingCard;
+      } else {
+        const accColor = getProductColor(accessory.id);
+        if (accColor && accColor !== baseColor) demoteForColor = true;
+      }
+    }
+    const target = demoteForColor ? documentedDemoted : documentedSuggestions;
     const cls = classifyAccessory(accessory);
     if (isIntercomDoor && classifyIntercomName(accessory.name) === "monitor") {
-      documentedSuggestions.push({ kind: "intercom-monitor", product: accessory });
+      target.push({ kind: "intercom-monitor", product: accProduct });
     } else if (
       isIntercomDoor &&
       cls === "lock" &&
       relayOutputDocumented(ownRows)
     ) {
-      documentedSuggestions.push({ kind: "intercom-lock", product: accessory });
+      target.push({ kind: "intercom-lock", product: accProduct });
     } else if (cls === "mount") {
-      documentedSuggestions.push({ kind: "mount", product: accessory });
+      target.push({ kind: "mount", product: accProduct });
     } else if (cls && isAccessBaseDoc) {
-      documentedSuggestions.push({
+      target.push({
         kind: "access-part",
-        product: accessory,
+        product: accProduct,
         role: cls,
       });
     } else {
-      documentedSuggestions.push({ kind: "documented", product: accessory });
+      target.push({ kind: "documented", product: accProduct });
     }
   }
+  documentedSuggestions.push(...documentedDemoted);
 
   // ---------- Control de acceso: lector, cerradura, botón, credenciales ----------
   const isAccessFamily = /control de acceso/i.test(typeName);
