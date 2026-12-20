@@ -3163,6 +3163,27 @@ function isGateProduct(nameText: string, typeText: string): boolean {
   ) {
     return false;
   }
+  // REPUESTOS, no operadores (misma corrida, batería posterior):
+  // la línea de repuestos CAME (SKU 119RI…: «Placa de fijación
+  // del operador», «Cubierta del motor de engranajes», «Unidad
+  // de motor - BX») validaba por «operador»/«motor» en la cabeza
+  // y un «BX Montaje del motor 400KG» llegó a presentarse como
+  // el motor de 400 kg pedido: una pieza no abre un portón. Y
+  // fuera de esa línea, la designación que ARRANCA por nombre
+  // de pieza (montaje, cubierta, placa, conjunto…) es una pieza
+  // aunque el resto del nombre nombre el operador al que sirve;
+  // el arranque manda porque un operador legítimo puede llevar
+  // «con cubierta metálica» a mitad de nombre (DoorKing 9150).
+  if (/\b119ri[a-z]*\d+\b/.test(nameText)) {
+    return false;
+  }
+  if (
+    /—\s*(montaje|montura|ensamblaje|conjunto|cubierta|placa|engranaje|brida|carcasa|tapa|radar|grupo|motor assemb|mounting|cover|plate|flange|housing)\b/.test(
+      nameText,
+    )
+  ) {
+    return false;
+  }
   const strong =
     /operador|automatismo|automatizacion|motorreductor|\breductor\b/;
   // El sustantivo manda en la CABEZA del nombre: lo que va tras

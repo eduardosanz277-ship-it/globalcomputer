@@ -818,8 +818,8 @@ export async function handleChatMessage(
   // parciales (la tarjeta recomendada va primera; en los kits por
   // cantidad se caen las no citadas), pero nada cerraba el turno
   // completo. Regla de cierre: si el texto final cita al menos
-  // DOS tarjetas (por su SKU, por el token de modelo principal de
-  // su nombre o por su precio), las tarjetas SON esa lista:
+  // DOS tarjetas (por su SKU o por su precio), las tarjetas SON
+  // esa lista:
   // exactamente las citadas, en el orden en que el texto las
   // nombra. Con menos de dos citas no se toca nada (una mención
   // en prosa no convierte el resto en sobrante).
@@ -831,12 +831,11 @@ export async function handleChatMessage(
         if (pos >= 0 && (best < 0 || pos < best)) best = pos;
       };
       consider(raw.indexOf(card.sku.toLowerCase()));
-      const modelTokens = card.name
-        .toLowerCase()
-        .split(/[^a-z0-9]+/)
-        .filter((tok) => tok.length >= 5 && /\d/.test(tok))
-        .sort((a, b) => b.length - a.length);
-      if (modelTokens.length > 0) consider(raw.indexOf(modelTokens[0]));
+      // La cita es por SKU o por precio, nunca por token de
+      // modelo suelto: las familias comparten prefijo («801MS»)
+      // y el token de una hermana no citada aparecía como
+      // subcadena de las citadas, dejando pasar tarjetas que el
+      // texto no nombraba (visto en la batería del portón).
       const pricePlain = card.price.toFixed(2);
       if (reply && reply.includes(pricePlain)) {
         consider(raw.indexOf(pricePlain));
