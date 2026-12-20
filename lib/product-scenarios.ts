@@ -10,6 +10,12 @@ import scenariosData from "@/lib/product-scenarios.json";
  * declara no incluido) y documentados. Sin fundamento documentado, el
  * producto no tiene sugerencias de escenario. Esta capa manda sobre el
  * relleno genérico; el motor de cruce sigue vivo debajo de ella.
+ *
+ * Incluye el EMPAREJAMIENTO grabador<->cámara de Jose (2026-12-19 21:33,
+ * misma marca estricta 21:36): DVR -> cámaras análogas de su marca hasta
+ * su techo de MP documentado; NVR -> cámaras IP de su marca hasta su
+ * máximo documentado (8 MP por defecto); e inversa cámara -> grabadores
+ * de su marca que la aceptan. Límite: 8 sugerencias por producto.
  */
 export type ScenarioSuggestionEntry = {
   id: string;
