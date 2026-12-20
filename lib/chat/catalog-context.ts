@@ -507,6 +507,15 @@ type AlarmDevice =
   | "hub"
   | "keypad";
 
+/** Dispositivos de acceso que no abren un portón (ver accessKind). */
+type AccessKind =
+  | "barrier"
+  | "barrier-arm"
+  | "barrier-panel"
+  | "turnstile"
+  | "bollard"
+  | "parking-saver";
+
 type DetectedAttributes = {
   brandIds: string[];
   brandLabels: string[];
@@ -574,8 +583,17 @@ type DetectedAttributes = {
    */
   networkDevice: boolean;
   biometric: boolean;
-  /** El cliente pidió una BARRERA (no un motor): subclase de portones. */
-  barrier: boolean;
+  /**
+   * El cliente pidió un dispositivo de automatización de acceso que
+   * NO es un motor de portón: la barrera vehicular, su brazo/pluma
+   * suelto, su panel de control, un torniquete, un bolardo o un
+   * salva-plazas. Cada uno es subclase de portones con registro
+   * propio: sin clase, la mención de familia en el nombre («Panel
+   * de control PARA una barrera…») validaba como si fuera el
+   * dispositivo y el panel lideraba el pedido de barrera (defecto
+   * hermano del UNIPARK, batería 2026-12-20 G8).
+   */
+  accessKind: AccessKind | null;
   /**
    * El cliente pidió la FOTOCELDA del portón (no el motor): es un
    * accesorio con nombre propio dentro de la familia, y sin clase
@@ -671,7 +689,7 @@ function emptyPartial(): PartialAttributes {
     powerDevice: false,
     networkDevice: false,
     biometric: false,
-    barrier: false,
+    accessKind: null,
     photocell: false,
     offlineCapable: false,
     demandingScenario: false,
@@ -697,7 +715,7 @@ function emptyPartial(): PartialAttributes {
  * familia entera quedaba invisible para el chat.
  */
 const GATE_KIND_RE =
-  /\bmotor(?:es)?\b|motorreductor|operador|automatismo|porton|correder|corrediz|batiente|abatible|deslizante|\bgate\b|\bopener\b|barrera|barrier/;
+  /\bmotor(?:es)?\b|motorreductor|operador|automatismo|porton|correder|corrediz|batiente|abatible|deslizante|\bgate\b|\bopener\b|barrera|barrier|torniquete|turnstile|bolardo|bollard|unipark|salva ?plazas/;
 
 /**
  * Familia de videoporteros: el cliente dice «video portero», «frente de
@@ -1303,9 +1321,36 @@ function parseAttributesFromText(text: string): PartialAttributes {
   // dispositivo («cerradura con huella»): las terminales existen
   // en el catálogo y su nombre lo declara.
   attrs.biometric = /huella|fingerprint|biometrico|facial/.test(t);
-  // Barrera: subclase de portones con registro propio (no es un
-  // motor: isGateProduct la excluye a propósito de los motores).
-  attrs.barrier = /\bbarrera|barrier/.test(t);
+  // Automatización de acceso que no es motor de portón: cada
+  // dispositivo con su clase (ver accessKind). El orden importa:
+  // el panel y el brazo nombran la barrera de complemento («panel
+  // de control para barrera», «brazo para barrera») y son el
+  // pedido solo cuando el cliente los nombra como sujeto; la
+  // barrera a secas es el operador completo. Y el brazo/pluma con
+  // destino de paso («brazo para la entrada del parqueo», sin la
+  // palabra barrera) pide la barrera entera, no la pieza suelta:
+  // así lo nombra el cliente que quiere controlar la entrada.
+  attrs.accessKind = /unipark|salva ?plazas|reservar (una )?plazas?|parking (lock|saver)/.test(t)
+    ? "parking-saver"
+    : /torniquete|turnstile/.test(t)
+      ? "turnstile"
+      : /bolardo|bollard/.test(t)
+        ? "bollard"
+        : /(panel|tarjeta|placa|cuadro) de (control|mando)\b[^.?!]{0,40}\b(barrera|barrier)\b|\b(barrera|barrier)\b[^.?!]{0,40}\b(panel|tarjeta|placa|cuadro) de (control|mando)\b/.test(
+              t,
+            )
+          ? "barrier-panel"
+          : /\b(brazo|pluma|boom|arm)\b[^.?!]{0,30}\b(para|de|for|of)\b[^.?!]{0,24}\b(barrera|barrier|gard)\b|repuesto de (brazo|pluma)/.test(
+                t,
+              )
+            ? "barrier-arm"
+            : /\bbarrera|barrier|boom (gate|barrier)|gate arm/.test(t) ||
+                (/\b(brazo|pluma)\b/.test(t) &&
+                  /entrada|parqueo|estacionamiento|parking|condominio|negocio|carros?|vehiculos?|acceso vehicular/.test(
+                    t,
+                  ))
+              ? "barrier"
+              : null;
   // Fotocelda: el accesorio nombrado del portón.
   attrs.photocell = /fotocelda|photocell/.test(t);
   // Funciona SIN internet: la CLASE completa de la petición
@@ -1363,13 +1408,15 @@ function parseAttributesFromText(text: string): PartialAttributes {
     // Videoporteros antes que portones: «video portero» no es un motor de
     // portón aunque comparta la raíz «port-».
     attrs.kind = "intercom";
-  } else if (GATE_KIND_RE.test(t)) {
+  } else if (GATE_KIND_RE.test(t) || attrs.accessKind) {
     // Familia portones primero: «motor para portón» no debe caer en las
     // ramas de video aunque el historial venga hablando de cámaras.
     attrs.kind = "gate";
-    if (GATE_TYPE_RES.sliding.test(t)) attrs.gateType = "sliding";
-    else if (GATE_TYPE_RES.swing.test(t)) attrs.gateType = "swing";
-    attrs.capacityKg = parseCapacityKg(t);
+    if (!attrs.accessKind) {
+      if (GATE_TYPE_RES.sliding.test(t)) attrs.gateType = "sliding";
+      else if (GATE_TYPE_RES.swing.test(t)) attrs.gateType = "swing";
+      attrs.capacityKg = parseCapacityKg(t);
+    }
   } else if (attrs.alarmDevice) {
     // Un dispositivo de alarma nombrado (contacto, PIR, humo…) manda la
     // familia: no es una cámara ni un kit aunque el historial venga de
@@ -1766,7 +1813,7 @@ async function detectAttributes(
         powerDevice: current.powerDevice || fromHistory.powerDevice,
         networkDevice: current.networkDevice || fromHistory.networkDevice,
         biometric: current.biometric || fromHistory.biometric,
-        barrier: current.barrier || fromHistory.barrier,
+        accessKind: current.accessKind ?? fromHistory.accessKind,
         photocell: current.photocell || fromHistory.photocell,
         offlineCapable: current.offlineCapable || fromHistory.offlineCapable,
         demandingScenario:
@@ -1889,7 +1936,7 @@ async function detectAttributes(
     merged.powerDevice ||
     merged.networkDevice ||
     merged.biometric ||
-    merged.barrier ||
+    merged.accessKind !== null ||
     merged.photocell ||
     merged.offlineCapable ||
     merged.demandingScenario ||
@@ -2252,7 +2299,7 @@ async function mergeIntentIntoAttrs(
     out.powerDevice ||
     out.networkDevice ||
     out.biometric ||
-    out.barrier ||
+    out.accessKind !== null ||
     out.photocell ||
     out.offlineCapable ||
     out.format !== null ||
@@ -2579,8 +2626,25 @@ async function fetchEvidenceIds(
   if (attrs.networkDevice) {
     groups.push(orIlike(["switch", "router", "access point"]));
   }
-  if (attrs.barrier) {
-    groups.push(orIlike(["barrera", "barrier"]));
+  if (attrs.accessKind) {
+    // La evidencia del dispositivo de acceso por su nombre de
+    // catálogo; scoreRow filtra después por designación, porque el
+    // pool también trae a quien solo lo menciona de complemento.
+    groups.push(
+      orIlike(
+        attrs.accessKind === "barrier"
+          ? ["barrera", "barrier"]
+          : attrs.accessKind === "barrier-arm"
+            ? ["brazo", "pluma", "boom"]
+            : attrs.accessKind === "barrier-panel"
+              ? ["panel de control", "tarjeta de control", "cuadro de mando"]
+              : attrs.accessKind === "turnstile"
+                ? ["torniquete", "turnstile"]
+                : attrs.accessKind === "bollard"
+                  ? ["bolardo", "bollard"]
+                  : ["unipark", "salva", "reservar plazas"],
+      ),
+    );
   }
   if (attrs.photocell) {
     groups.push(orIlike(["fotocelda", "fotocélula", "photocell"]));
@@ -3150,9 +3214,8 @@ function isGateProduct(nameText: string, typeText: string): boolean {
   // barrera de cadena CAT: la rama fuerte no heredó la exclusión
   // de barrera que la rama de «motor» a secas sí tenía), los
   // torniquetes motorizados y los bolardos. Ninguno abre un
-  // portón: la barrera tiene su propia sub-intención
-  // (attrs.barrier, que NO pasa por esta función) y el resto no
-  // tiene familia en el chat. El veto va sobre el NOMBRE (donde
+  // portón: cada uno tiene su propia sub-intención
+  // (attrs.accessKind, que NO pasa por esta función). El veto va sobre el NOMBRE (donde
   // vive la designación del dispositivo), nunca sobre la ficha:
   // la descripción de un operador legítimo puede mencionar la
   // barrera que coordina sin ser una.
@@ -3210,6 +3273,116 @@ function isGateProduct(nameText: string, typeText: string): boolean {
     return true;
   }
   return false;
+}
+
+/**
+ * ¿El producto ES el dispositivo de acceso pedido (barrera, su
+ * brazo, su panel, torniquete, bolardo, salva-plazas)? La misma
+ * disciplina que isGateProduct: manda la designación en la CABEZA
+ * del nombre (lo que va tras «para/for» es el complemento: el
+ * producto es un accesorio DE la barrera, no la barrera). Antes
+ * bastaba que el nombre mencionara «barrera» y ante «barrera para
+ * controlar la entrada del parqueo» lideraba el panel de control
+ * 801QA-0030 («Panel de control para una barrera…»), seguido de un
+ * obstáculo de carros de compras, un kit de herrajes y una brida:
+ * ninguno controla la entrada de nada (batería 2026-12-20, G8).
+ * Los repuestos CAME 119RI… y 88001… quedan fuera como en
+ * portones, y cada familia veta a las vecinas.
+ */
+function isAccessProduct(kind: AccessKind, nameText: string): boolean {
+  if (/\b119ri[a-z]*\d+\b/.test(nameText) || /\b88001\b/.test(nameText)) {
+    return false;
+  }
+  const head = nameText.split(/\s+(?:para|for)\s+/)[0];
+  // Designación que arranca por nombre de PIEZA: es una pieza del
+  // dispositivo, no el dispositivo (el arranque manda: la barrera
+  // real puede llevar «con panel ZL38» o «brazo de hasta 3 m» a
+  // mitad de nombre). El brazo y el panel pedidos como sujeto se
+  // validan por su propia rama, sin este veto.
+  const partHead =
+    /—\s*(montaje|montura|ensamblaje|conjunto|cubierta|placa|engranaje|brida|carcasa|tapa|articulacion|accesorio|soporte|base|kit de|hoja|corona|codificador|extension|tubo|barra|boom|brazo|pluma|panel|tarjeta|cuadro|fotocelda|fotocelula|detector|receptor|fuente|mounting|cover|plate|flange|housing|bracket|leaf)\b/.test(
+      nameText,
+    );
+  switch (kind) {
+    case "barrier": {
+      if (
+        partHead ||
+        /torniquete|turnstile|bolardo|bollard|unipark|salva ?plazas|reservar plazas|carro de compras|shopping cart|longitud de la pluma|seccion de tubo|brazo de barrera|pluma de barrera|barrier arm(?! operator)/.test(
+          nameText,
+        )
+      ) {
+        return false;
+      }
+      // La barrera real se designa en la cabeza («Barrera
+      // vehicular…», «Barrera automática GARD…», «Operador de
+      // barrera vehicular…»); la de cadena CAT se designa por su
+      // poste con motorreductor y la barrera va de complemento.
+      return (
+        /barrera|barrier/.test(head) ||
+        (/\bposte\b/.test(head) && /motorreductor/.test(head))
+      );
+    }
+    case "barrier-arm": {
+      if (
+        /—\s*(kit de|brida|articulacion|accesorio|soporte|montaje|conjunto)\b/.test(
+          nameText,
+        ) ||
+        /torniquete|turnstile|unipark/.test(nameText)
+      ) {
+        return false;
+      }
+      // El brazo/pluma suelto se designa por la pieza misma al
+      // arrancar («— Brazo para barrera…»), y la pluma tubular de
+      // CAME por su medida («longitud de la pluma», «sección de
+      // tubo») aunque arranque «Barrera de…». El operador completo
+      // menciona el brazo a mitad de nombre («brazo de hasta 3 m
+      // (no incluido)») y no es la pieza.
+      return (
+        (/—\s*(brazo|pluma|boom)\b/.test(nameText) ||
+          /longitud de la pluma|seccion de tubo/.test(nameText)) &&
+        /barrera|barrier|gard|pluma|boom/.test(nameText)
+      );
+    }
+    case "barrier-panel": {
+      return (
+        /panel de control|tarjeta de control|cuadro de mando|control panel|control board/.test(
+          head,
+        ) && /barrera|barrier|gard/.test(nameText)
+      );
+    }
+    case "turnstile": {
+      if (
+        partHead ||
+        /barrera|barrier|bolardo|bollard|unipark|carro de compras|shopping cart/.test(
+          nameText,
+        )
+      ) {
+        return false;
+      }
+      return /torniquete|turnstile/.test(head);
+    }
+    case "bollard": {
+      // La extensión de PVC de un bolardo se designa «PVC
+      // extensión de bolardo»: la pieza va tras el material y el
+      // veto por arranque no la ve.
+      if (
+        partHead ||
+        /extension/.test(nameText) ||
+        /barrera|barrier|torniquete|turnstile|unipark/.test(nameText)
+      ) {
+        return false;
+      }
+      return /bolardo|bollard/.test(head);
+    }
+    case "parking-saver": {
+      if (partHead || /barrera|barrier|torniquete|turnstile|bolardo|bollard/.test(nameText)) {
+        return false;
+      }
+      return /unipark|salva ?plazas|reservar plazas|parking (lock|saver)/.test(
+        nameText,
+      );
+    }
+  }
 }
 
 /**
@@ -3387,8 +3560,8 @@ function scoreRow(
             : attrs.kind === "recorder"
               ? isNvrRow || isDvrRow
               : attrs.kind === "gate"
-                ? attrs.barrier
-                  ? /barrera|barrier/.test(nameText)
+                ? attrs.accessKind
+                  ? isAccessProduct(attrs.accessKind, nameText)
                   : attrs.photocell
                     ? /fotocelda|fotocelula|photocell/.test(nameText)
                     : isGateProduct(nameText, typeText)
@@ -3811,7 +3984,9 @@ function scoreRow(
               ? /\bnvr\b|\bdvr\b|\bxvr\b/.test(nameText) ||
                 /video recorder/.test(nameText)
               : attrs.kind === "gate"
-                ? isGateProduct(nameText, "")
+                ? attrs.accessKind
+                  ? isAccessProduct(attrs.accessKind, nameText)
+                  : isGateProduct(nameText, "")
                 : attrs.kind === "intercom"
                   ? INTERCOM_PRODUCT_RE.test(nameText)
                   : isAlarmProduct(nameText, "", attrs.alarmDevice);
@@ -3879,7 +4054,9 @@ function scoreRow(
     attrs.kind === "intercom"
       ? INTERCOM_DEVICE_RE.test(nameText) &&
         !INTERCOM_COMPONENT_RE.test(nameText)
-      : false;
+      : attrs.accessKind === "barrier"
+        ? isAccessProduct("barrier", nameText)
+        : false;
   // Núcleo = el Hub EN SÍ, no un accesorio que lo nombra: la
   // fuente de alimentación «para Hub 2» calzaba la expresión de
   // hub y, por precio, lideraba el pedido genérico de alarma
@@ -4210,8 +4387,26 @@ async function attributeSearch(
     requested.push(
       locale === "en" ? "network device (switch/router)" : "equipo de red (switch/router)",
     );
-  if (attrs.barrier)
-    requested.push(locale === "en" ? "barrier" : "barrera");
+  if (attrs.accessKind)
+    requested.push(
+      locale === "en"
+        ? {
+            barrier: "vehicle barrier (barrier operator)",
+            "barrier-arm": "barrier arm / boom",
+            "barrier-panel": "barrier control panel",
+            turnstile: "turnstile",
+            bollard: "bollard",
+            "parking-saver": "parking saver (UNIPARK)",
+          }[attrs.accessKind]
+        : {
+            barrier: "barrera vehicular (operador de barrera)",
+            "barrier-arm": "brazo/pluma de barrera",
+            "barrier-panel": "panel de control de barrera",
+            turnstile: "torniquete",
+            bollard: "bolardo",
+            "parking-saver": "salva-plazas (UNIPARK)",
+          }[attrs.accessKind],
+    );
   if (attrs.photocell)
     requested.push(locale === "en" ? "photocell" : "fotocelda");
   if (attrs.offlineCapable)
@@ -4255,7 +4450,7 @@ async function attributeSearch(
     requested.push(
       locale === "en" ? "video recorder (NVR/DVR)" : "grabador (NVR/DVR)",
     );
-  if (attrs.kind === "gate")
+  if (attrs.kind === "gate" && !attrs.accessKind && !attrs.photocell)
     requested.push(
       locale === "en"
         ? "electric gate motor/operator"
@@ -4943,7 +5138,7 @@ function isBrandOnly(attrs: DetectedAttributes): boolean {
     !attrs.powerDevice &&
     !attrs.networkDevice &&
     !attrs.biometric &&
-    !attrs.barrier &&
+    attrs.accessKind === null &&
     !attrs.photocell &&
     attrs.format === null &&
     attrs.kind === null &&
@@ -4994,7 +5189,7 @@ function emptyDetectedAttributes(): DetectedAttributes {
     powerDevice: false,
     networkDevice: false,
     biometric: false,
-    barrier: false,
+    accessKind: null,
     photocell: false,
     offlineCapable: false,
     demandingScenario: false,
