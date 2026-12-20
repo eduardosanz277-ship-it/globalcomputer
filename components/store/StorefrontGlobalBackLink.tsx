@@ -141,6 +141,7 @@ export function StorefrontGlobalBackLink() {
   const [isOwner, setIsOwner] = useState(true);
   const instanceIdRef = useRef<string | null>(null);
   const bandRef = useRef<HTMLDivElement | null>(null);
+  const lastHandledAtRef = useRef(0);
 
   useIsomorphicLayoutEffect(() => {
     if (!show) return;
@@ -251,6 +252,20 @@ export function StorefrontGlobalBackLink() {
     }
 
     event.preventDefault();
+
+    /**
+     * Un toque, un paso (corrección del 2026-12-19, defecto «el botón
+     * de retorno a veces salta 2 pasos»): un duplicado fantasma del
+     * mismo gesto sobre esta misma banda se ignora, con el
+     * `preventDefault` ya aplicado para que tampoco navegue por su
+     * cuenta al respaldo. La guarda va ANTES de delegar en el
+     * asistente: un duplicado no puede bajar dos pasos del asistente
+     * ni dos pasos de la cadena. Un segundo toque deliberado llega
+     * tras la navegación del primero, sobre otra instancia.
+     */
+    const now = Date.now();
+    if (now - lastHandledAtRef.current < 400) return;
+    lastHandledAtRef.current = now;
 
     /**
      * «Arma tu sistema» registra un paso atrás propio mientras está

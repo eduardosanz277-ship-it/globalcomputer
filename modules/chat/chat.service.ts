@@ -811,6 +811,54 @@ export async function handleChatMessage(
   // cliente, venga de la capa que venga.
   reply = sanitizePriceLabels(reply);
 
+  // ALINEACIÓN TEXTO↔TARJETAS (defecto cazado por Jose en vivo,
+  // 2026-12-20): el texto final listaba 4 motores en un orden y
+  // las tarjetas enseñaban 6 productos en el orden de puntuación:
+  // lo que el cliente leía no era lo que veía. Ya existían piezas
+  // parciales (la tarjeta recomendada va primera; en los kits por
+  // cantidad se caen las no citadas), pero nada cerraba el turno
+  // completo. Regla de cierre: si el texto final cita al menos
+  // DOS tarjetas (por su SKU, por el token de modelo principal de
+  // su nombre o por su precio), las tarjetas SON esa lista:
+  // exactamente las citadas, en el orden en que el texto las
+  // nombra. Con menos de dos citas no se toca nada (una mención
+  // en prosa no convierte el resto en sobrante).
+  if (reply && finalCards.length > 1) {
+    const raw = reply.toLowerCase();
+    const citePos = (card: ChatProductCard): number => {
+      let best = -1;
+      const consider = (pos: number) => {
+        if (pos >= 0 && (best < 0 || pos < best)) best = pos;
+      };
+      consider(raw.indexOf(card.sku.toLowerCase()));
+      const modelTokens = card.name
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((tok) => tok.length >= 5 && /\d/.test(tok))
+        .sort((a, b) => b.length - a.length);
+      if (modelTokens.length > 0) consider(raw.indexOf(modelTokens[0]));
+      const pricePlain = card.price.toFixed(2);
+      if (reply && reply.includes(pricePlain)) {
+        consider(raw.indexOf(pricePlain));
+      }
+      const priceGrouped = card.price.toLocaleString("en-US", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+      if (reply && reply.includes(priceGrouped)) {
+        consider(raw.indexOf(priceGrouped.toLowerCase()));
+      }
+      return best;
+    };
+    const cited = finalCards
+      .map((card, i) => ({ card, i, pos: citePos(card) }))
+      .filter((e) => e.pos >= 0);
+    if (cited.length >= 2) {
+      cited.sort((a, b) => a.pos - b.pos || a.i - b.i);
+      finalCards = cited.map((e) => e.card);
+    }
+  }
+
   void persistMessage({
     sessionId: input.sessionId,
     locale,

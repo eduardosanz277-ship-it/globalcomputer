@@ -967,6 +967,19 @@ export function SelfBuildConfigurator() {
   /* Integración de pasos con el historial (la misma del asistente). */
   const sentRef = useRef(false);
   const historyStepRef = useRef<number | null>(null);
+  /**
+   * Sello del último paso atrás ejecutado (corrección del 2026-12-19,
+   * «un toque, un paso»): el botón propio y el «Volver» global que
+   * delega aquí comparten esta guarda, para que un duplicado
+   * fantasma del mismo gesto no baje dos pasos del flujo.
+   */
+  const lastStepBackAtRef = useRef(0);
+  const stepBackOnce = () => {
+    const now = Date.now();
+    if (now - lastStepBackAtRef.current < 400) return;
+    lastStepBackAtRef.current = now;
+    window.history.back();
+  };
   const flowPathRef = useRef<string | null>(null);
   const topRef = useRef<HTMLDivElement>(null);
   const prevStepRef = useRef<number | null>(null);
@@ -1160,7 +1173,7 @@ export function SelfBuildConfigurator() {
   useEffect(() => {
     if (!hydrated || sent || stepIndex === 0) return;
     return registerWizardStepBack(() => {
-      window.history.back();
+      stepBackOnce();
     });
   }, [hydrated, sent, stepIndex]);
 
@@ -1195,7 +1208,7 @@ export function SelfBuildConfigurator() {
   const goBack = () => {
     if (stepIndex === 0) return;
     if (historyStepRef.current === stepIndex) {
-      window.history.back();
+      stepBackOnce();
       return;
     }
     const target = stepIndex - 1;

@@ -327,7 +327,55 @@ export function historyBackTarget(currentHref: string): string | null {
   const trail = readHistoryTrail();
   const { stack } = trail;
   let index = trail.index;
-  if (index <= 0 || index >= stack.length) return null;
+  if (index < 0 || index >= stack.length) return null;
+  if (stack[index] !== currentHref && typeof window !== "undefined") {
+    /**
+     * Reparación al toque (2026-12-19, la otra mitad del «a veces
+     * salta 2 pasos» de Jose): la sincronización del rastro corre en
+     * efectos tras cada navegación y puede ir POR DETRÁS de la
+     * pantalla real (ficha pesada, dispositivo lento, toque rápido):
+     * el tope del rastro queda en la página ANTERIOR y la página
+     * actual aún no está registrada. Sin reparación, el objetivo se
+     * calculaba desde ese tope viejo: el «Volver» de la ficha saltaba
+     * al paso anterior al listado (la marca), dos niveles desde el
+     * asiento del usuario, y solo «a veces» — cuando la sincronización
+     * llegaba tarde. La reparación usa solo hechos del propio
+     * historial de la pestaña, nunca adivina:
+     * - Si `history.length` creció desde la última sincronización,
+     *   hubo un push sin registrar: la página actual se apila como lo
+     *   haría la sincronización (descartando el «adelante») y el paso
+     *   atrás es el tope anterior, la página de la que se vino.
+     * - Si no creció y la URL actual ya está en la pila, fue una
+     *   travesía cuya sincronización «pop» va detrás: el índice se
+     *   mueve a su ocurrencia más cercana, igual que hace la rama
+     *   `pop` de `syncHistoryTrail`.
+     * En cualquier otro desfase se conserva el cálculo de siempre.
+     */
+    const lastLen =
+      typeof trail.lastHistoryLength === "number"
+        ? trail.lastHistoryLength
+        : -1;
+    if (window.history.length > lastLen) {
+      const nextStack = [...stack.slice(0, index + 1), currentHref];
+      writeHistoryTrail({
+        stack: nextStack,
+        index: index + 1,
+        lastHistoryLength: window.history.length,
+      });
+      return stack[index] ?? null;
+    }
+    const found = nearestStackIndex(stack, currentHref, index);
+    if (found >= 0) {
+      index = found;
+      writeHistoryTrail({
+        ...trail,
+        stack,
+        index,
+        lastHistoryLength: window.history.length,
+      });
+    }
+  }
+  if (index <= 0) return null;
   let repaired = false;
   while (index > 0 && stack[index - 1] === currentHref) {
     index -= 1;

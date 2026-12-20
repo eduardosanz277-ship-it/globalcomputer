@@ -14,7 +14,7 @@ import { cn } from "@/utils/cn";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { MouseEvent } from "react";
+import { useRef, type MouseEvent } from "react";
 
 type Props = {
   /**
@@ -42,6 +42,7 @@ type Props = {
 export function StorefrontListingBackLink({ fallbackHref, className }: Props) {
   const { t } = useI18n();
   const router = useRouter();
+  const lastHandledAtRef = useRef(0);
 
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
     if (
@@ -55,6 +56,21 @@ export function StorefrontListingBackLink({ fallbackHref, className }: Props) {
     }
 
     event.preventDefault();
+
+    /**
+     * Un toque, un paso (corrección del 2026-12-19, defecto «el botón
+     * de retorno a veces salta 2 pasos»): si el mismo gesto vuelve a
+     * disparar el clic sobre esta misma banda (duplicado fantasma que
+     * iOS puede sintetizar al navegar), se ignora; el
+     * `preventDefault` de arriba ya impidió que el duplicado navegara
+     * por su cuenta al destino de respaldo del enlace. La ventana es
+     * corta a propósito: un segundo toque deliberado llega tras la
+     * navegación que el primero disparó, ya sobre otra instancia de
+     * la banda, y ejecuta el siguiente paso de la cadena.
+     */
+    const now = Date.now();
+    if (now - lastHandledAtRef.current < 400) return;
+    lastHandledAtRef.current = now;
 
     if (canGoBackInternally()) {
       const currentHref = `${window.location.pathname}${window.location.search}`;

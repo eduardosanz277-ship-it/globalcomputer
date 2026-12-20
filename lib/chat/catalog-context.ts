@@ -3139,6 +3139,30 @@ type ScoredProduct = {
  * fueran con su capacidad «cumplida».
  */
 function isGateProduct(nameText: string, typeText: string): boolean {
+  // EXCLUSIONES DE FAMILIA (defecto cazado por Jose en vivo,
+  // 2026-12-20): hay dispositivos CON motor que no abren ningún
+  // portón y colaban por la palabra fuerte del nombre. El caso
+  // patrón: el CAME 001UNIP, «Motorreductor UNIPARK … para
+  // reservar plazas de estacionamiento», es un SALVA-PLAZAS de
+  // parking y el chat lo presentó PRIMERO ante «Necesito un
+  // motor para el portón de mi casa». La misma fuga dejaba pasar
+  // los operadores de BARRERA (DoorKing 1601/1602, GARD, la
+  // barrera de cadena CAT: la rama fuerte no heredó la exclusión
+  // de barrera que la rama de «motor» a secas sí tenía), los
+  // torniquetes motorizados y los bolardos. Ninguno abre un
+  // portón: la barrera tiene su propia sub-intención
+  // (attrs.barrier, que NO pasa por esta función) y el resto no
+  // tiene familia en el chat. El veto va sobre el NOMBRE (donde
+  // vive la designación del dispositivo), nunca sobre la ficha:
+  // la descripción de un operador legítimo puede mencionar la
+  // barrera que coordina sin ser una.
+  if (
+    /unipark|reservar plazas|plazas de estacionamiento|salva ?plazas|parking (lock|saver)|\bbarrera\b|\bbarrier\b|torniquete|turnstile|\bbolardo\b|\bbollard\b/.test(
+      nameText,
+    )
+  ) {
+    return false;
+  }
   const strong =
     /operador|automatismo|automatizacion|motorreductor|\breductor\b/;
   // El sustantivo manda en la CABEZA del nombre: lo que va tras

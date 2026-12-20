@@ -510,6 +510,27 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
   const [mobileNavStack, setMobileNavStack] = useState<MobileNavPanel[]>([
     { kind: "root" },
   ]);
+  /**
+   * Desplazamiento visual del retroceso de panel en curso (ver
+   * `popMobileNavPanel`): 1 mientras la tira se desliza hacia el panel
+   * anterior con el panel saliente aún montado; la pila se confirma al
+   * terminar la animación.
+   */
+  const [mobileNavPopShift, setMobileNavPopShift] = useState(0);
+  /** Bloqueo de toques sobre la tira durante el deslizamiento de entrada de un panel. */
+  const [mobileNavPushLock, setMobileNavPushLock] = useState(false);
+  const mobileNavPopTimerRef = useRef<number | null>(null);
+  const mobileNavPushTimerRef = useRef<number | null>(null);
+  const mobileNavPopAnimRef = useRef(false);
+  const mobileNavPendingPopsRef = useRef(0);
+  const mobileNavStackRef = useRef(mobileNavStack);
+  mobileNavStackRef.current = mobileNavStack;
+  /**
+   * Sujeción de la restauración del menú al volver: cuando el efecto de
+   * restauración fija la pila, el efecto que reinicia la pila al cerrar
+   * no debe pisarla en el mismo ciclo (ver ambos efectos más abajo).
+   */
+  const mobileNavRestoreHoldRef = useRef(false);
   const [navData, setNavData] = useState<NavigationData | null>(
     () => initialNavData ?? null,
   );
@@ -766,12 +787,103 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const pushMobileNavPanel = (panel: MobileNavPanel) => {
-    setMobileNavStack((prev) => [...prev, panel]);
+  /** Cancela cualquier retroceso de panel en curso o encolado (cierre del menú, restauración, desmontaje). */
+  const cancelMobileNavPop = () => {
+    if (mobileNavPopTimerRef.current !== null) {
+      window.clearTimeout(mobileNavPopTimerRef.current);
+      mobileNavPopTimerRef.current = null;
+    }
+    mobileNavPopAnimRef.current = false;
+    mobileNavPendingPopsRef.current = 0;
+    setMobileNavPopShift(0);
   };
 
+  /** Confirma el retroceso deslizado: la pila baja un panel y el siguiente toque encolado, si lo hay, empieza su propio deslizamiento. */
+  const commitMobileNavPop = () => {
+    mobileNavPopTimerRef.current = null;
+    mobileNavPopAnimRef.current = false;
+    setMobileNavPopShift(0);
+    setMobileNavStack((prev) =>
+      prev.length > 1 ? prev.slice(0, -1) : prev,
+    );
+    if (mobileNavPendingPopsRef.current > 0) {
+      mobileNavPendingPopsRef.current -= 1;
+      /**
+       * El espejo de la pila aún incluye el panel saliente: tras
+       * confirmar quedan `length - 1` paneles, y otro paso solo es
+       * posible si ese nuevo tope no es ya el panel raíz.
+       */
+      if (mobileNavStackRef.current.length > 2) {
+        startMobileNavPop();
+      } else {
+        mobileNavPendingPopsRef.current = 0;
+      }
+    }
+  };
+
+  const startMobileNavPop = () => {
+    mobileNavPopAnimRef.current = true;
+    setMobileNavPopShift(1);
+    mobileNavPopTimerRef.current = window.setTimeout(
+      commitMobileNavPop,
+      320,
+    );
+  };
+
+  /**
+   * Retroceso de panel del menú móvil (corrección del 2026-12-19,
+   * defecto de Jose «el botón de retorno a veces salta 2 pasos»): el
+   * panel saliente NO se desmonta en el mismo gesto que lo toca. La
+   * tira primero se desliza un panel hacia atrás con el panel aún
+   * montado — el botón tocado sigue existiendo bajo el dedo durante
+   * todo el gesto — y la pila se confirma al terminar la animación.
+   * Con el desmontaje inmediato anterior, iOS podía re-apuntar el
+   * mismo toque a la fila que se deslizaba debajo (un enlace del
+   * panel raíz o el velo) y un solo toque producía dos acciones:
+   * retroceder el panel Y cerrar el menú o navegar. Los toques
+   * repetidos durante el deslizamiento se encolan: cada toque
+   * retrocede exactamente un panel, en orden, sin duplicar ni
+   * perder pasos, también a toques rápidos.
+   */
   const popMobileNavPanel = () => {
-    setMobileNavStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
+    if (mobileNavStackRef.current.length <= 1) return;
+    if (mobileNavPopAnimRef.current) {
+      mobileNavPendingPopsRef.current += 1;
+      return;
+    }
+    startMobileNavPop();
+  };
+
+  const pushMobileNavPanel = (panel: MobileNavPanel) => {
+    if (mobileNavPopAnimRef.current) {
+      /** Un retroceso en curso se confirma al instante antes de apilar: la pila nunca queda a mitad de un gesto. */
+      if (mobileNavPopTimerRef.current !== null) {
+        window.clearTimeout(mobileNavPopTimerRef.current);
+        mobileNavPopTimerRef.current = null;
+      }
+      mobileNavPopAnimRef.current = false;
+      mobileNavPendingPopsRef.current = 0;
+      setMobileNavPopShift(0);
+      setMobileNavStack((prev) => [
+        ...(prev.length > 1 ? prev.slice(0, -1) : prev),
+        panel,
+      ]);
+    } else {
+      setMobileNavStack((prev) => [...prev, panel]);
+    }
+    /**
+     * Durante el deslizamiento de entrada la tira no acepta toques:
+     * el panel que entra aún no está en su sitio y un toque
+     * re-apuntado podría caer en una fila equivocada.
+     */
+    setMobileNavPushLock(true);
+    if (mobileNavPushTimerRef.current !== null) {
+      window.clearTimeout(mobileNavPushTimerRef.current);
+    }
+    mobileNavPushTimerRef.current = window.setTimeout(() => {
+      mobileNavPushTimerRef.current = null;
+      setMobileNavPushLock(false);
+    }, 320);
   };
 
   /** Cierra estado hover del mega menú y bloquea el :hover de la franja hasta movimiento o timeout (evita reapertura al quedar el puntero sobre el trigger). */
@@ -814,6 +926,14 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
     return () => {
       suppressNavStripCleanupRef.current?.();
       suppressNavStripCleanupRef.current = null;
+      if (mobileNavPopTimerRef.current !== null) {
+        window.clearTimeout(mobileNavPopTimerRef.current);
+        mobileNavPopTimerRef.current = null;
+      }
+      if (mobileNavPushTimerRef.current !== null) {
+        window.clearTimeout(mobileNavPushTimerRef.current);
+        mobileNavPushTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -883,14 +1003,30 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
     clearCategoriesMenuSnapshot();
     const arrival = readLastPopArrival();
     const backArrival = readLastBackArrival();
+    const arrivedBySiteBackButton =
+      backArrival !== null &&
+      backArrival.href === href &&
+      backArrival.at > snapshot.savedAt;
     const arrivedByBackStep =
       (arrival !== null &&
         arrival.href === href &&
         arrival.at > snapshot.savedAt) ||
-      (backArrival !== null &&
-        backArrival.href === href &&
-        backArrival.at > snapshot.savedAt) ||
       peekLastPopHref() === href;
+    /**
+     * Puerta del 2026-12-19 (especificación de Jose: el botón de
+     * retorno camina la cadena de páginas, un paso por cada toque):
+     * si la llegada la produjo el propio botón «Volver» del sitio, el
+     * menú NO se reabre solo. La banda «Volver» de la página de
+     * aterrizaje queda libre para el siguiente toque de la cadena;
+     * con el menú restaurado encima, ese toque caía en el drawer y la
+     * cadena se rompía a mitad (verificado en producción con la
+     * cadena Marcas → marca → tipo → producto: el tercer «Volver»
+     * quedaba interceptado por el menú reabierto). La restauración
+     * queda para las travesías reales del navegador (atrás/adelante),
+     * que es su propósito original: ahí la llegada «pop» es la señal
+     * y el menú vuelve tal como quedó.
+     */
+    if (arrivedBySiteBackButton && !arrivedByBackStep) return;
     if (!arrivedByBackStep) return;
     /**
      * La pila de paneles se reconstruye desde la foto tal como quedó,
@@ -911,6 +1047,24 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
     const stack = snapshot.mobilePanelKinds
       .map((kind) => panelByKind[kind])
       .filter((panel): panel is MobileNavPanel => Boolean(panel));
+    /**
+     * La sujeción se levanta ANTES de fijar la pila: el efecto que
+     * reinicia la pila al cerrar corre tras este en el mismo vaciado
+     * y, sin ella, su `[{ kind: "root" }]` era la última palabra: el
+     * menú se reabría pero en el panel raíz, no en el de la foto (la
+     * carrera que hacía que el retorno «a veces» no respetara el
+     * nivel en que el menú había quedado).
+     */
+    cancelMobileNavPop();
+    mobileNavRestoreHoldRef.current = true;
+    /**
+     * La sujeción solo protege este ciclo: si el efecto de reinicio
+     * no corre ahora (la apertura nunca pasó por un render cerrado),
+     * caduca sola para no saltarse un reinicio legítimo posterior.
+     */
+    window.setTimeout(() => {
+      mobileNavRestoreHoldRef.current = false;
+    }, 600);
     setMobileNavStack(stack.length > 0 ? stack : [{ kind: "root" }]);
     setMobileCategoriesOpenFamilyIds(snapshot.mobileFamilyIds);
     setMobileNavOpen(true);
@@ -922,6 +1076,18 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
 
   useEffect(() => {
     if (!mobileNavOpen) {
+      /**
+       * Si la restauración acaba de fijar la pila en este mismo ciclo
+       * de apertura, este reinicio no la pisa: consume la sujeción y
+       * sale. El reinicio solo corre en los cierres de verdad (equis,
+       * velo, navegación por una hoja), para que el menú siempre
+       * vuelva a nacer en el panel raíz.
+       */
+      if (mobileNavRestoreHoldRef.current) {
+        mobileNavRestoreHoldRef.current = false;
+        return;
+      }
+      cancelMobileNavPop();
       setMobileNavStack([{ kind: "root" }]);
     }
   }, [mobileNavOpen]);
@@ -1974,7 +2140,7 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
                 o la flecha). Orden de Jose, 2026-12-01: que se vea todo. */}
             <aside
               className={cn(
-                "fixed inset-y-0 left-0 z-[101] w-[100dvw] max-w-[100dvw] border-r border-border/70 bg-[#e4e7ec] text-foreground shadow-2xl transition-transform duration-300 ease-out sm:w-[min(92dvw,26rem)]",
+                "gc-mobile-nav-drawer fixed inset-y-0 left-0 z-[101] w-[100dvw] max-w-[100dvw] border-r border-border/70 bg-[#e4e7ec] text-foreground shadow-2xl transition-transform duration-300 ease-out sm:w-[min(92dvw,26rem)]",
                 mobileNavOpen ? "translate-x-0" : "-translate-x-full",
               )}
               aria-label={t("header.mobileMenuLabel")}
@@ -2010,10 +2176,11 @@ export function SiteHeader({ user, initialNavData, staticSearch }: Props) {
                   <div
                     className={cn(
                       "flex h-full transition-transform duration-300 ease-out motion-reduce:transition-none",
+                      mobileNavPushLock && "pointer-events-none",
                     )}
                     style={{
                       width: `${mobileNavStack.length * 100}%`,
-                      transform: `translateX(-${((mobileNavStack.length - 1) * 100) / mobileNavStack.length}%)`,
+                      transform: `translateX(-${((mobileNavStack.length - 1 - mobileNavPopShift) * 100) / mobileNavStack.length}%)`,
                     }}
                   >
                     {mobileNavStack.map((panel) => (

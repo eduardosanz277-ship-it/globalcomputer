@@ -21,7 +21,7 @@ import { cn } from "@/utils/cn";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, type MouseEvent } from "react";
+import { useEffect, useRef, type MouseEvent } from "react";
 
 type Props = {
   className?: string;
@@ -46,6 +46,8 @@ export function StorefrontProductBackLink({
         : taxonomyPath && isStorefrontListingPath(taxonomyPath)
           ? taxonomyPath
           : STOREFRONT_CATALOG_PATH;
+
+  const lastHandledAtRef = useRef(0);
 
   useEffect(() => {
     recordStorefrontProductVisit(fromPath);
@@ -76,6 +78,19 @@ export function StorefrontProductBackLink({
     }
 
     event.preventDefault();
+
+    /**
+     * Un toque, un paso (corrección del 2026-12-19, defecto «el botón
+     * de retorno a veces salta 2 pasos»): un duplicado fantasma del
+     * mismo gesto sobre esta misma banda se ignora, con el
+     * `preventDefault` ya aplicado para que tampoco navegue por su
+     * cuenta al respaldo. Un segundo toque deliberado llega tras la
+     * navegación del primero, sobre otra instancia, y da el
+     * siguiente paso de la cadena.
+     */
+    const now = Date.now();
+    if (now - lastHandledAtRef.current < 400) return;
+    lastHandledAtRef.current = now;
 
     /**
      * Vuelta por el camino real: el destino es la entrada anterior del

@@ -154,6 +154,19 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
    * resincronizar en memoria.
    */
   const historyStepRef = useRef<number | null>(null);
+  /**
+   * Sello del último paso atrás ejecutado (corrección del 2026-12-19,
+   * «un toque, un paso»): el botón propio y el «Volver» global que
+   * delega aquí comparten esta guarda, para que un duplicado
+   * fantasma del mismo gesto no baje dos pasos del asistente.
+   */
+  const lastStepBackAtRef = useRef(0);
+  const stepBackOnce = () => {
+    const now = Date.now();
+    if (now - lastStepBackAtRef.current < 400) return;
+    lastStepBackAtRef.current = now;
+    window.history.back();
+  };
   /** Ruta de la página al montar: distingue un `popstate` que aterriza en la entrada base del asistente de uno que sale de la página. */
   const wizardPathRef = useRef<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
@@ -423,7 +436,7 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
   useEffect(() => {
     if (!hydrated || sent || step === 0) return;
     return registerWizardStepBack(() => {
-      window.history.back();
+      stepBackOnce();
     });
   }, [hydrated, sent, step]);
 
@@ -546,7 +559,7 @@ export function BuildSystemWizard({ phoneDisplay, phoneTel }: Props) {
   const goBack = () => {
     if (step === 0) return;
     if (historyStepRef.current === step) {
-      window.history.back();
+      stepBackOnce();
       return;
     }
     const target = step - 1;

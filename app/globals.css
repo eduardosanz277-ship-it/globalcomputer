@@ -87,6 +87,18 @@
 }
 
 /**
+ * Controles del menú móvil (corrección del 2026-12-19): sin zoom por
+ * doble toque ni gestos del navegador sobre los botones y enlaces del
+ * drawer. Un toque es un toque: el navegador no debe reinterpretarlo
+ * (doble toque = zoom, esperas de gesto) porque esa reinterpretación
+ * era una de las vías del «salta 2 pasos» en los retornos del menú.
+ */
+.gc-mobile-nav-drawer button,
+.gc-mobile-nav-drawer a {
+  touch-action: manipulation;
+}
+
+/**
  * Barra fija de compra de la ficha (mejora 2026-12-12): cuando está
  * visible (`ProductStickyBuyBar` marca el `body`), el botón flotante
  * del chat sube por encima de la barra para no tapar su botón de
