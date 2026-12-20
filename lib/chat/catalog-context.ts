@@ -3177,6 +3177,16 @@ function isGateProduct(nameText: string, typeText: string): boolean {
   if (/\b119ri[a-z]*\d+\b/.test(nameText)) {
     return false;
   }
+  // La serie 88001 de CAME es su línea de repuestos (verificado
+  // sobre el catálogo activo: 73 de 73 son ensamblajes, cubiertas,
+  // montajes, acoplamientos, juntas de control y transformadores;
+  // ninguno es un operador completo). Sus nombres de pieza
+  // («Axo Serie Motor Transm. Acoplamiento») colaban por «motor»
+  // tras el nombre de la línea, donde el veto por arranque de
+  // designación no llega.
+  if (/\b88001\b/.test(nameText)) {
+    return false;
+  }
   if (
     /—\s*(montaje|montura|ensamblaje|conjunto|cubierta|placa|engranaje|brida|carcasa|tapa|radar|grupo|motor assemb|mounting|cover|plate|flange|housing)\b/.test(
       nameText,
