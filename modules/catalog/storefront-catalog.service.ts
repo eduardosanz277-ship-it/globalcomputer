@@ -961,22 +961,31 @@ export async function loadStorefrontCatalogPage(
   // después el resto de equipos y AL FINAL los repuestos, porque los
   // ejecutivos de CAME revisan este catálogo y el río por defecto
   // abría con las tarjetas técnicas de repuesto (597 de 1,251
-  // productos). Solo con el orden por defecto («relevance») y sin
-  // búsqueda escrita: si el visitante elige otro orden (precio,
-  // nombre, fecha) o busca un modelo, su elección manda. La
-  // clasificación sale del tipo de marca REAL de cada producto en la
-  // base (brand_types.slug): «portones», «barreras», «torniquetes»,
-  // «bolardos» y «puertas-automaticas» son automatización y
-  // «repuestos» es la división Spare Parts/Components. Dentro de
-  // cada grupo se conserva el orden de vitrina del RPC (estable).
-  // Como el RPC pagina antes de ordenar, se trae el conjunto
-  // filtrado completo en páginas de 100 (mismo patrón que el
-  // reorden por modelo exacto) y se pagina aquí.
+  // productos). La agrupación manda con CUALQUIER ordenamiento
+  // (refuerzo de Jose tras la ronda UX 59, 2026-12-19): la primera
+  // versión solo agrupaba con el orden por defecto («relevance») y
+  // cualquier «sort» explícito enterraba la automatización, tanto
+  // el elegido en el selector como el recordado del visitante que
+  // el cliente aplica al montar (lib/catalog-prefs), que aterrizaba
+  // en «/brands/came?sort=price_asc» con 6 repuestos y accesorios
+  // abriendo la página. Ahora el orden elegido ordena DENTRO de
+  // cada grupo y los grupos no se mueven: automatización primero,
+  // resto después, repuestos al final, en la primera pantalla y en
+  // la paginación. Solo queda fuera la búsqueda escrita: si el
+  // visitante busca un modelo dentro de la marca, su búsqueda
+  // manda. La clasificación sale del tipo de marca REAL de cada
+  // producto en la base (brand_types.slug): «portones»,
+  // «barreras», «torniquetes», «bolardos» y «puertas-automaticas»
+  // son automatización y «repuestos» es la división Spare
+  // Parts/Components. Dentro de cada grupo se conserva el orden
+  // que traiga el conjunto (el del RPC con el «sort» efectivo,
+  // estable). Como el RPC pagina antes de ordenar, se trae el
+  // conjunto filtrado completo en páginas de 100 (mismo patrón que
+  // el reorden por modelo exacto) y se pagina aquí.
   if (
     scope.kind === "brand" &&
     scope.brandSlug === "came" &&
     !query.q &&
-    effectiveSort === "relevance" &&
     page.filteredCount > 1
   ) {
     const CAME_AUTOMATION_TYPE_SLUGS = new Set([
