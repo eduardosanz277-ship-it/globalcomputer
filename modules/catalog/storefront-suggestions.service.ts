@@ -1166,6 +1166,21 @@ export function getIncludedRecorderModel(
   return compositionOf(base)?.recorderModel ?? null;
 }
 
+/**
+ * ¿El SKU candidato es el grabador incluido del kit? La comparación
+ * normaliza el prefijo «iDS» del modelo: el texto del kit lo escribe
+ * a menudo «IDS-7208…» y el regex de grabador captura «DS-7208…»,
+ * mientras el SKU del producto es «iDS-7208…».
+ */
+export function isIncludedRecorderSku(
+  sku: string,
+  recorderModel: string,
+): boolean {
+  const norm = (s: string) =>
+    s.toUpperCase().replace(/^I(?=DS-)/, "").trim();
+  return norm(sku) === norm(recorderModel);
+}
+
 async function cardForProductId(
   productId: string,
 ): Promise<StorefrontProduct | null> {
@@ -1997,7 +2012,7 @@ export async function getPurchaseSuggestions(
       if (
         ownRecorderModel &&
         s.kind !== "poe-switch" &&
-        s.product.sku.toUpperCase() === ownRecorderModel.toUpperCase()
+        isIncludedRecorderSku(s.product.sku, ownRecorderModel)
       ) {
         continue;
       }

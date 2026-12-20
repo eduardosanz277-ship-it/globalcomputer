@@ -19,6 +19,7 @@ import {
   getKitDiskSuggestion,
   getKitExpansionSuggestion,
   getRecorderDiskSuggestion,
+  isIncludedRecorderSku,
   isSameClassSubstitute,
 } from "@/modules/catalog/storefront-suggestions.service";
 
@@ -87,7 +88,7 @@ export async function GET(req: Request) {
         if (inCart.has(product.id) || localSeen.has(product.id)) return;
         if (
           ownRecorderModel != null &&
-          product.sku.toUpperCase() === ownRecorderModel.toUpperCase()
+          isIncludedRecorderSku(product.sku, ownRecorderModel)
         ) {
           return;
         }
