@@ -1027,6 +1027,62 @@ function cameraBundleIn(
   return null;
 }
 
+const LABELED_CAMERA_RES = [
+  /c[aá]mara del sistema\s*:\s*/i,
+  /camera of the system\s*:\s*/i,
+  /c[aá]mara incluida\s*:\s*/i,
+  /included camera\s*:\s*/i,
+];
+const CHOOSE_QTY_RE =
+  /(?:cantidad de c[aá]maras a elegir|cameras? to choose|c[aá]maras a elegir)\s*:\s*([\d][\d,\s]*)/i;
+
+/**
+ * Cámara de un kit CONFIGURABLE declarada con etiqueta explícita en su
+ * propio texto («Cámara del sistema: DS-2CD2183G0-I» o el nombre
+ * «…con cámaras DS-2CD2183G0-I y grabador…») junto a la lista de
+ * cantidades a elegir («Cantidad de cámaras a elegir: 8, 12, …, 32»).
+ * Es el formato documentado de los kits Hikvision configurables: sin
+ * este pase, `cameraBundleIn` no cierra (la cantidad y el modelo no
+ * aparecen en la misma frase) y el kit se quedaba sin su cámara de
+ * expansión — el KIT-DS-2CD2183G0-I solo sugería otro grabador
+ * (barrido de escenarios 2026-12-19). La cantidad que se devuelve es
+ * la menor elegible: con variantes, las opciones salen de las
+ * variantes; sin variantes, es la configuración documentada mínima.
+ * Sin lista de cantidades no hay base para canales libres: no se
+ * fuerza nada.
+ */
+function labeledCameraBundleIn(
+  text: string,
+): { count: number; model: string } | null {
+  const qtyMatch = CHOOSE_QTY_RE.exec(text);
+  if (!qtyMatch) return null;
+  const quantities = qtyMatch[1]
+    .split(",")
+    .map((s) => Number.parseInt(s.trim(), 10))
+    .filter((n) => Number.isFinite(n) && n > 0);
+  if (quantities.length === 0) return null;
+  const count = Math.min(...quantities);
+  const isCameraModel = (token: string) =>
+    modelsIn(token, KIT_CAMERA_MODEL_RE).includes(token) ||
+    modelsIn(token, ANALOG_CAMERA_RE).includes(token);
+  for (const labelRe of LABELED_CAMERA_RES) {
+    const m = labelRe.exec(text);
+    if (!m) continue;
+    const rest = text.slice(m.index + m[0].length);
+    const token = /^\s*([0-9A-Za-z][0-9A-Za-z\-/.]*)/
+      .exec(rest)?.[1]
+      ?.replace(/[./]+$/, "");
+    if (token && isCameraModel(token)) return { count, model: token };
+  }
+  const nameMatch =
+    /con c[aá]maras?\s+([0-9A-Za-z][0-9A-Za-z\-/.]*)\s+y grabador/i.exec(text);
+  if (nameMatch) {
+    const model = nameMatch[1].replace(/[./]+$/, "");
+    if (isCameraModel(model)) return { count, model };
+  }
+  return null;
+}
+
 function includesDiskIn(text: string): boolean | null {
   if (
     /sin disco|disco no incluido|no incluye disco|disco duro no incluido|without (a )?hard drive|no hdd|hard drive not included/i.test(
@@ -1055,12 +1111,16 @@ export function parseDocumentedComposition(
   descText: string,
 ): DocumentedComposition | null {
   const channels = channelsIn(nameText) ?? channelsIn(descText);
-  const bundle = cameraBundleIn(nameText) ?? cameraBundleIn(descText);
+  const bundle =
+    cameraBundleIn(nameText) ??
+    cameraBundleIn(descText) ??
+    labeledCameraBundleIn(`${nameText} ${descText}`);
   if (channels == null || !bundle) return null;
   const recorderModel =
     modelsIn(`${nameText} ${descText}`, RECORDER_MODEL_RE)[0] ??
     modelsIn(`${nameText} ${descText}`, UNIVIEW_RECORDER_RE)[0] ??
     null;
+  if (recorderModel && bundle.model === recorderModel) return null;
   return {
     channels,
     camerasIncluded: bundle.count,
@@ -1512,6 +1572,13 @@ export async function getPurchaseSuggestions(
   const ownDesc = descText;
 
   // ---------- Alimentación individual: inyector PoE / fuente 12-24 V ----------
+  // La exclusión de kits y grabadores se juzga por la CLASE del
+  // producto (baseClass), no solo por `isKit`: `isKit` solo detecta
+  // kits CONFIGURABLES (con variantes de cantidad de cámaras) y un kit
+  // FIJO sin variantes se colaba a este transversal y recibía un
+  // inyector PoE aunque su grabador ya trae puertos PoE (barrido de
+  // escenarios 2026-12-19: EK-S31P8DLT46 y EKI-K42T44H sugerían el
+  // inyector WI-POE31-48V en la ficha).
   const POWER_SKIP_TYPES = new Set([
     "Fuentes de Poder",
     "Inyectores PoE",
@@ -1525,6 +1592,8 @@ export async function getPurchaseSuggestions(
   ]);
   if (
     !isKit &&
+    baseClass !== "kit" &&
+    baseClass !== "recorder" &&
     !POWER_SKIP_TYPES.has(typeName) &&
     product.brand_name !== "CAME" &&
     !/solar/i.test(product.name)
@@ -1624,7 +1693,7 @@ export async function getPurchaseSuggestions(
   }
 
   // ---------- Batería de respaldo requerida (sistema 12 V verificado) ----------
-  if (!isKit && backupBatteryRequired(ownRows)) {
+  if (!isKit && baseClass !== "kit" && backupBatteryRequired(ownRows)) {
     const req = powerRequirement(ownRows, ownDesc);
     const ownOutputs = psuOutputs(ownRows, ownDesc);
     const is12V =
